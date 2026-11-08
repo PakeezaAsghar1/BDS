@@ -96,22 +96,25 @@ Ready to save lives? Click the button below to register on our **Donate** page.`
     iconName: 'Calendar',
     answerMarkdown: `**Upcoming BDS UET Narowal Blood Drives & Events**
 
-We have two major life-saving campaigns scheduled on campus:
+We have three upcoming life-saving campaigns scheduled on campus:
 
-1. **Annual Grand UET Narowal Blood Drive 2026**
-   - **Date**: September 15, 2026
-   - **Timings**: 09:00 AM – 05:00 PM
-   - **Venue**: Main Campus Lawn & Student Affairs Center, UET Narowal Campus
-   - **Partner**: DHQ Hospital Narowal
-   - **Target**: 300 Blood Units for district hospital trauma units and thalassemic children
-   - **Donor Perks**: Free complete medical checkup, official Certificate of Appreciation, donor grouping card, and refreshments lounge
+1. **Blood Drive**
+   - **Date**: 25th Nov 2026
+   - **Timings**: 12:00 to 1:00 PM
+   - **Venue**: CS Department, UET Narowal
+   - **Slots**: 300 slots available
 
-2. **UET Narowal Thalassemia Support & Screening Drive**
-   - **Date**: September 24, 2026
-   - **Timings**: 10:00 AM – 04:00 PM
-   - **Venue**: Auditorium Hall, Admin Block, UET Narowal Campus
-   - **Partner**: Red Crescent Narowal & District Health Authority
-   - **Target**: 180 Units for pediatric thalassemia patients requiring monthly transfusions
+2. **Thalassemia & Diseases Free UET**
+   - **Date**: 7th December 2026
+   - **Timings**: 12:00 to 1:00 PM
+   - **Venue**: Signature, UET Narowal
+   - **Slots**: 200 slots available
+
+3. **Teach to transform**
+   - **Date**: 19th Dec 2026
+   - **Timings**: 12:00 to 1:00 PM
+   - **Venue**: Al Bruni Hall, UET Narowal
+   - **Slots**: 200 slots available
 
 You can reserve your preferred time slot and view full details on our **Events** page.`,
     actionButton: {

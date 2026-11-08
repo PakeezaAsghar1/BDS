@@ -104,7 +104,7 @@ export const CampaignDetailPage: React.FC = () => {
                   />
                   <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-xs text-slate-900 font-extrabold text-xs px-3 py-1.5 rounded-xl shadow-xs flex items-center gap-1.5">
                     <Calendar className="w-4 h-4 text-[#B4232C]" />
-                    <span>{new Date(campaign.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+                    <span>{new Date(campaign.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
                   </div>
                 </div>
 

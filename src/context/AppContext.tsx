@@ -169,8 +169,8 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 const STORAGE_KEYS = {
   DONORS: 'bds_uet_donors_v1',
   REQUESTS: 'bds_uet_requests_v1',
-  CAMPAIGNS: 'bds_uet_campaigns_v1',
-  REGISTRATIONS: 'bds_uet_registrations_v1',
+  CAMPAIGNS: 'bds_uet_campaigns_v6',
+  REGISTRATIONS: 'bds_uet_registrations_v2',
   VOLUNTEERS: 'bds_uet_volunteers_v1',
   NOTIFICATIONS: 'bds_uet_notifications_v1',
   AUDIT_LOGS: 'bds_uet_audit_logs_v1',
@@ -227,21 +227,80 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
 
   const [campaigns, setCampaigns] = useState<Campaign[]>(() => {
+    // Purge deprecated storage keys
+    try {
+      localStorage.removeItem('bds_uet_campaigns_v1');
+      localStorage.removeItem('bds_uet_campaigns_v2');
+      localStorage.removeItem('bds_uet_campaigns_v3');
+      localStorage.removeItem('bds_uet_campaigns_v4');
+      localStorage.removeItem('bds_uet_campaigns_v5');
+    } catch {
+      // ignore
+    }
+
     const saved = localStorage.getItem(STORAGE_KEYS.CAMPAIGNS);
-    if (!saved) return INITIAL_CAMPAIGNS;
+    if (!saved) {
+      localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(INITIAL_CAMPAIGNS));
+      return INITIAL_CAMPAIGNS;
+    }
     try {
       const parsed: Campaign[] = JSON.parse(saved);
-      const existingIds = new Set(parsed.map((c) => c.id));
+      const initialMap = new Map(INITIAL_CAMPAIGNS.map((c) => [c.id, c]));
+      const sanitized = parsed
+        .filter((c) => {
+          // Drop any old demo campaign ids or deprecated slugs
+          if (
+            [
+              'camp-4',
+              'camp-5',
+              'camp-002',
+              'camp-past-2',
+              'camp-past-3',
+              'camp-past-4',
+              'camp-past-5',
+            ].includes(c.id)
+          ) {
+            return false;
+          }
+          if (
+            c.slug === 'annual-uet-narowal-blood-drive-2026' ||
+            c.slug === 'narowal-winter-blood-drive' ||
+            c.slug === 'cs-it-departmental-blood-drive-2026' ||
+            c.slug === 'narowal-district-youth-emergency-drive' ||
+            c.slug === 'narowal-campus-thalassemia-support-drive'
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .map((c) => {
+          // Sync canonical events with up-to-date definitions
+          if (initialMap.has(c.id)) {
+            return initialMap.get(c.id)!;
+          }
+          return c;
+        });
+
+      const existingIds = new Set(sanitized.map((c) => c.id));
       const missingInitial = INITIAL_CAMPAIGNS.filter((c) => !existingIds.has(c.id));
-      return missingInitial.length > 0 ? [...parsed, ...missingInitial] : parsed;
+      const finalCampaigns = missingInitial.length > 0 ? [...sanitized, ...missingInitial] : sanitized;
+      localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(finalCampaigns));
+      return finalCampaigns;
     } catch {
+      localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(INITIAL_CAMPAIGNS));
       return INITIAL_CAMPAIGNS;
     }
   });
 
   const [campaignRegistrations, setCampaignRegistrations] = useState<CampaignRegistration[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.REGISTRATIONS);
-    return saved ? JSON.parse(saved) : [];
+    if (!saved) return [];
+    try {
+      const parsed: CampaignRegistration[] = JSON.parse(saved);
+      return parsed.filter((r) => r.campaignId !== 'camp-002' && r.campaignId !== 'camp-2');
+    } catch {
+      return [];
+    }
   });
 
   const [volunteers, setVolunteers] = useState<Volunteer[]>(() => {
@@ -504,12 +563,53 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setDonationRecords(remoteDonations);
         }
         if (remoteCampaigns && remoteCampaigns.length > 0) {
-          const remoteIds = new Set(remoteCampaigns.map((c) => c.id));
-          const remoteSlugs = new Set(remoteCampaigns.map((c) => c.slug));
-          const missingInitial = INITIAL_CAMPAIGNS.filter(
-            (c) => !remoteIds.has(c.id) && !remoteSlugs.has(c.slug)
+          const canonicalMap = new Map(INITIAL_CAMPAIGNS.map((c) => [c.id, c]));
+          const deprecatedIds = new Set([
+            'camp-4',
+            'camp-5',
+            'camp-002',
+            'camp-past-2',
+            'camp-past-3',
+            'camp-past-4',
+            'camp-past-5',
+          ]);
+          const deprecatedSlugs = new Set([
+            'annual-uet-narowal-blood-drive-2026',
+            'narowal-winter-blood-drive',
+            'cs-it-departmental-blood-drive-2026',
+            'narowal-district-youth-emergency-drive',
+            'narowal-campus-thalassemia-support-drive',
+          ]);
+
+          // Cleanup deprecated demo campaigns from remote Supabase table
+          for (const camp of remoteCampaigns) {
+            if (deprecatedIds.has(camp.id) || deprecatedSlugs.has(camp.slug)) {
+              SupabaseDataService.deleteCampaign(camp.id).catch(() => {});
+            }
+          }
+
+          // Push canonical updates to Supabase
+          for (const canonical of INITIAL_CAMPAIGNS) {
+            SupabaseDataService.saveCampaign(canonical).catch(() => {});
+          }
+
+          const validRemoteNonCanonical = remoteCampaigns.filter(
+            (c) =>
+              !deprecatedIds.has(c.id) &&
+              !deprecatedSlugs.has(c.slug) &&
+              !canonicalMap.has(c.id)
           );
-          setCampaigns([...remoteCampaigns, ...missingInitial]);
+
+          const syncedCampaigns = [...INITIAL_CAMPAIGNS, ...validRemoteNonCanonical];
+          setCampaigns(syncedCampaigns);
+          localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(syncedCampaigns));
+        } else if (remoteCampaigns) {
+          // If remote is empty, seed canonical campaigns into Supabase
+          for (const canonical of INITIAL_CAMPAIGNS) {
+            SupabaseDataService.saveCampaign(canonical).catch(() => {});
+          }
+          setCampaigns(INITIAL_CAMPAIGNS);
+          localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(INITIAL_CAMPAIGNS));
         }
         if (remoteArticles && remoteArticles.length > 0) {
           setArticles(remoteArticles);
