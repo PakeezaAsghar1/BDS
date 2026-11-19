@@ -26,7 +26,7 @@ import {
 import { useApp } from '../../context/AppContext';
 
 // Mascot image uploaded by user (optimized WebP)
-const BOT_AVATAR = '/assets/aistudio/file_0000000074808211b237624af39030a2_2ddffe91.webp';
+const BOT_AVATAR = '/images/chatbot/bds-assistant-avatar.webp';
 
 export interface ActionButton {
   label: string;

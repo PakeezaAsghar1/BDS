@@ -20,7 +20,6 @@ import {
   UserCheck,
   Award,
   ChevronRight,
-  Flame,
 } from 'lucide-react';
 
 export const GuidePage: React.FC = () => {
@@ -49,18 +48,10 @@ export const GuidePage: React.FC = () => {
     return articles.filter((a) => a.approvalStatus === 'pending');
   }, [articles]);
 
-  // Featured Article: "Why is Blood Donation Important?"
-  const featuredArticle = useMemo(() => {
-    return (
-      articles.find((a) => a.slug === 'why-is-blood-donation-important-lifesaving-impact') ||
-      approvedArticles[0]
-    );
-  }, [articles, approvedArticles]);
-
   const displayedArticles = useMemo(() => {
     const sourceList = viewTab === 'pending' ? pendingArticles : approvedArticles;
 
-    return sourceList.filter((a) => {
+    const filtered = sourceList.filter((a) => {
       // Category filter
       if (selectedCategory !== 'all') {
         const catLower = selectedCategory.toLowerCase();
@@ -83,6 +74,18 @@ export const GuidePage: React.FC = () => {
 
       return true;
     });
+
+    const art1Idx = filtered.findIndex((a) => a.id === 'art-1');
+    const art5Idx = filtered.findIndex((a) => a.id === 'art-5');
+    if (art1Idx !== -1 && art5Idx !== -1 && art5Idx !== art1Idx + 1) {
+      const reordered = [...filtered];
+      const [art5] = reordered.splice(art5Idx, 1);
+      const insertAt = art5Idx < art1Idx ? art1Idx : art1Idx + 1;
+      reordered.splice(insertAt, 0, art5);
+      return reordered;
+    }
+
+    return filtered;
   }, [approvedArticles, pendingArticles, viewTab, selectedCategory, searchQuery]);
 
   return (
@@ -249,7 +252,7 @@ export const GuidePage: React.FC = () => {
 
                 <div className="pt-2">
                   <button
-                    onClick={() => navigate('article-detail', { articleSlug: 'what-to-do-before-during-and-after-donating-blood' })}
+                    onClick={() => navigate('article-detail', { articleSlug: 'who-can-donate-blood-complete-eligibility-guide' })}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B4232C] hover:text-[#8F1D25] hover:underline cursor-pointer"
                   >
                     <span>Read Complete Preparation & Recovery Guide</span>
@@ -303,7 +306,7 @@ export const GuidePage: React.FC = () => {
 
                 <div className="pt-2">
                   <button
-                    onClick={() => navigate('article-detail', { articleSlug: 'what-to-do-before-during-and-after-donating-blood' })}
+                    onClick={() => navigate('article-detail', { articleSlug: 'who-can-donate-blood-complete-eligibility-guide' })}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B4232C] hover:text-[#8F1D25] hover:underline cursor-pointer"
                   >
                     <span>Read Complete Preparation & Recovery Guide</span>
@@ -313,80 +316,6 @@ export const GuidePage: React.FC = () => {
               </div>
             </div>
           )}
-
-          {/* Featured Guide Spotlight: "Why is Blood Donation Important?" (shown in 'all' view) */}
-          {featuredArticle && viewTab === 'approved' && selectedCategory === 'all' && (
-            <div className="bg-gradient-to-br from-white to-red-50/40 rounded-3xl p-6 sm:p-8 border border-red-100 shadow-sm relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-80 h-80 bg-red-100/30 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
-
-              <div className="flex flex-col lg:flex-row items-center gap-8 relative z-10">
-                <div className="w-full lg:w-5/12 h-64 sm:h-80 rounded-2xl overflow-hidden relative shadow-md">
-                  <img
-                    src={featuredArticle.featuredImage}
-                    alt={featuredArticle.title}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-3 left-3 bg-[#B4232C] text-white text-[11px] font-extrabold px-3 py-1 rounded-xl shadow-xs flex items-center gap-1.5">
-                    <Flame className="w-3.5 h-3.5 fill-current" />
-                    <span>Essential Foundation</span>
-                  </div>
-                </div>
-
-                <div className="w-full lg:w-7/12 space-y-4">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span className="font-bold text-[#8F1D25] bg-red-100/80 px-2.5 py-0.5 rounded-lg">
-                      {featuredArticle.category}
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>{featuredArticle.readTime}</span>
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{featuredArticle.author}</span>
-                    </span>
-                  </div>
-
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-snug">
-                    {featuredArticle.title}
-                  </h2>
-
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-3">
-                    {featuredArticle.summary}
-                  </p>
-
-                  {/* Key takeaways callout chips */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                    <div className="bg-white/90 border border-red-100 rounded-xl p-2.5 text-xs">
-                      <span className="font-extrabold text-[#B4232C] block">1 Bag = 3 Lives</span>
-                      <span className="text-slate-500 text-[11px]">RBCs, Platelets, Plasma separated</span>
-                    </div>
-                    <div className="bg-white/90 border border-red-100 rounded-xl p-2.5 text-xs">
-                      <span className="font-extrabold text-[#B4232C] block">100k+ Thalassemia</span>
-                      <span className="text-slate-500 text-[11px]">Children require bi-weekly transfusions</span>
-                    </div>
-                    <div className="bg-white/90 border border-red-100 rounded-xl p-2.5 text-xs">
-                      <span className="font-extrabold text-[#B4232C] block">Donor Health Bonus</span>
-                      <span className="text-slate-500 text-[11px]">Cell renewal & vascular benefits</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2">
-                    <button
-                      onClick={() => navigate('article-detail', { articleSlug: featuredArticle.slug })}
-                      className="inline-flex items-center gap-2 bg-[#B4232C] hover:bg-[#8F1D25] text-white font-bold text-xs sm:text-sm px-6 py-3 rounded-xl transition-all shadow-xs group cursor-pointer"
-                    >
-                      <span>Read Complete Medical Guide</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
 
           {/* Pending Verification Notice banner if in pending view */}
           {viewTab === 'pending' && (
@@ -438,12 +367,22 @@ export const GuidePage: React.FC = () => {
                   id={`article-card-${article.id}`}
                 >
                   <div>
-                    <div className="h-44 overflow-hidden bg-slate-100 relative">
+                    <div
+                      className={
+                        article.id === 'art-1' || article.id === 'art-3' || article.id === 'art-5' || article.id === 'art-7'
+                          ? 'aspect-video w-full overflow-hidden bg-white relative'
+                          : 'h-44 overflow-hidden bg-slate-100 relative'
+                      }
+                    >
                       <img
                         src={article.featuredImage}
                         alt={article.title}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className={
+                          article.id === 'art-1' || article.id === 'art-3' || article.id === 'art-5' || article.id === 'art-7'
+                            ? 'w-full h-full object-contain'
+                            : 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300'
+                        }
                       />
                       <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-xs text-slate-900 font-bold text-[11px] px-2.5 py-1 rounded-lg shadow-xs">
                         {article.category}
@@ -469,12 +408,6 @@ export const GuidePage: React.FC = () => {
                         <span>•</span>
                         <span className="font-semibold text-slate-700">{article.author}</span>
                       </div>
-
-                      {article.authorRole && (
-                        <div className="text-[11px] text-slate-500 mb-2 truncate font-medium">
-                          {article.authorRole} {article.authorAffiliation ? `• ${article.authorAffiliation}` : ''}
-                        </div>
-                      )}
 
                       <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug group-hover:text-[#B4232C] transition-colors line-clamp-2">
                         {article.title}

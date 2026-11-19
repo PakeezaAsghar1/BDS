@@ -245,24 +245,6 @@ export const Navbar: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => handleNavClick('login')}
-                  className="px-3 py-2 bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  id="mobile-nav-login-btn"
-                >
-                  <LogIn className="w-3.5 h-3.5 text-[#B4232C]" />
-                  <span>Login</span>
-                </button>
-                <button
-                  onClick={() => handleNavClick('register')}
-                  className="px-3 py-2 bg-[#B4232C] hover:bg-[#8F1D25] text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  id="mobile-nav-register-btn"
-                >
-                  <UserPlus className="w-3.5 h-3.5 text-white" />
-                  <span>Register</span>
-                </button>
-              </div>
             </div>
           ) : (
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2">

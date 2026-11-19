@@ -455,6 +455,15 @@ export const SupabaseDataService = {
     }
   },
 
+  async deleteDonor(id: string): Promise<void> {
+    try {
+      const { error } = await supabase.from('donors').delete().eq('id', id);
+      if (error) console.warn('Supabase deleteDonor notice:', error.message);
+    } catch (err) {
+      console.warn('Supabase deleteDonor error:', err);
+    }
+  },
+
   // 2.1 DONATION RECORDS
   async getDonationRecords(donorId?: string): Promise<DonationRecord[] | null> {
     try {

@@ -644,7 +644,7 @@ export const INITIAL_CAMPAIGNS: Campaign[] = [
     registeredCount: 0,
     capacity: 300,
     status: 'Upcoming',
-    featuredImage: '/assets/aistudio/1000077366-150kb_b0e7ba6e.jpeg',
+    featuredImage: '/images/events/blood-drive-cs-dept-2026.jpeg',
     organizer: 'Blood Donor Society (BDS) UET Narowal',
     eligibilityNotes: [
       'Age between 18 and 60 years',
@@ -684,7 +684,7 @@ export const INITIAL_CAMPAIGNS: Campaign[] = [
     registeredCount: 0,
     capacity: 200,
     status: 'Upcoming',
-    featuredImage: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/events/thalassemia-free-uet-2026.jpeg',
     organizer: 'Blood Donor Society (BDS) UET Narowal',
     eligibilityNotes: [
       'Must have valid UET student or faculty ID',
@@ -719,7 +719,7 @@ export const INITIAL_CAMPAIGNS: Campaign[] = [
     registeredCount: 0,
     capacity: 200,
     status: 'Upcoming',
-    featuredImage: '/assets/aistudio/1000077361-150kb_76f49902.jpeg',
+    featuredImage: '/images/events/teach-to-transform-2026.jpeg',
     organizer: 'Blood Donor Society (BDS) UET Narowal',
     eligibilityNotes: [
       'Open to all students, university staff, and faculty',
@@ -753,7 +753,7 @@ export const INITIAL_CAMPAIGNS: Campaign[] = [
     registeredCount: 150,
     capacity: 150,
     status: 'Completed',
-    featuredImage: '/assets/aistudio/1000077362-50kb_3fb66aa5.jpeg',
+    featuredImage: '/images/events/help-desk-2026.jpeg',
     organizer: 'Blood Donor Society (BDS) UET Narowal — Computing Chapter',
     eligibilityNotes: [
       'Concluded successfully with all 150 slots completed.',
@@ -803,107 +803,13 @@ You should postpone your donation if:
 *Medical Notice: Final clinical eligibility is always confirmed through an on-site physical evaluation by certified blood bank professionals.*
     `,
     readTime: '4 min read',
-    author: 'Dr. Shahbaz Khalid',
-    authorRole: 'Consultant Hematologist & BDS UET Medical Advisor',
+    author: 'Pakeeza Asghar',
+    authorRole: '',
     authorEmail: 'dr.shahbaz.khalid@gmail.com',
     publishedDate: '2026-08-10',
     updatedDate: '2026-08-28',
     tags: ['Eligibility', 'Health Check', 'Guidelines', 'Safety'],
-    featuredImage: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=1000&q=80',
-  },
-  {
-    id: 'art-2',
-    slug: 'what-to-do-before-during-and-after-donating-blood',
-    title: 'What to Do Before, During, and After Donating Blood',
-    category: 'Health & Safety',
-    summary:
-      'A practical step-by-step preparation guide for first-time donors to guarantee a smooth, comfortable, and energetic experience.',
-    content: `
-### Step-by-Step Donor Preparation Guide
-
-### Before Your Donation
-1. **Hydrate Generously:** Drink an extra 2–3 glasses of water or fresh juice 2 hours before your appointment. Well-hydrated veins make donation swift and easy.
-2. **Eat a Balanced Meal:** Never donate on an empty stomach. Have a wholesome breakfast or lunch rich in complex carbohydrates and iron 1–2 hours beforehand. Avoid greasy foods.
-3. **Get Rest:** Aim for 7–8 hours of uninterrupted sleep the night before.
-4. **Wear Comfortable Clothes:** Choose a shirt with loose sleeves that can easily be rolled up past your elbow.
-
-### During Donation (8–10 Minutes)
-- Relax in the reclined donor chair. Breathe naturally.
-- Squeeze the foam stress ball rhythmically as instructed by the phlebotomist.
-- Inform the staff immediately if you feel lightheaded, warm, or dizzy.
-
-### After Donation & Recovery
-- Rest in the recovery lounge for 10–15 minutes while enjoying juice and biscuits.
-- Keep the bandage on for at least 4 hours.
-- Avoid strenuous weightlifting, intense gym workouts, or running for the rest of the day.
-- Drink extra fluids over the next 24 hours.
-    `,
-    readTime: '3 min read',
-    author: 'Fatima Noor',
-    authorRole: 'BDS UET Senior Emergency Coordinator',
-    authorEmail: 'fatima.noor.coord@narowal.uet.edu.pk',
-    publishedDate: '2026-07-22',
-    updatedDate: '2026-08-15',
-    tags: ['Preparation', 'Recovery', 'First Time Donors'],
-    featuredImage: 'https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1000&q=80',
-  },
-  {
-    id: 'art-3',
-    slug: 'debunking-common-blood-donation-myths',
-    title: 'Debunking Common Blood Donation Myths: Science vs Fiction',
-    category: 'Science & Myths',
-    summary:
-      'Does donating blood make you weak? Can you catch infections? We dismantle widespread misconceptions with medical facts.',
-    content: `
-### Common Myths vs Medical Reality
-
-#### Myth 1: "Donating blood makes you permanently weak or sick."
-**Fact:** The adult human body contains approximately 4.5 to 5.5 liters of blood. A single standard donation takes only 450 ml (less than 10% of total volume). Your body replaces the liquid plasma within 24–48 hours and completely renews all red blood cells within weeks. Regular donors often have lower risks of cardiovascular buildup.
-
-#### Myth 2: "I can contract infections during donation."
-**Fact:** Impossible at accredited blood banks. BDS UET mandates that every single needle, blood collection bag, and swab is 100% sterile, factory-sealed, used once, and safely incinerated in medical bio-waste bins immediately after.
-
-#### Myth 3: "Blood donation takes several hours."
-**Fact:** The actual blood drawing takes only 6 to 10 minutes. The rest of the visit involves brief registration, a rapid finger-prick hemoglobin check, and relaxing with refreshments.
-
-#### Myth 4: "People taking everyday medications can never donate."
-**Fact:** Many medications like common antihistamines, birth control, or mild blood pressure regulators do not disqualify you once evaluated by on-site doctors.
-    `,
-    readTime: '4 min read',
-    author: 'Engr. Haris Tariq',
-    authorRole: 'President BDS UET',
-    authorEmail: 'president.bds@narowal.uet.edu.pk',
-    publishedDate: '2026-06-18',
-    updatedDate: '2026-08-20',
-    tags: ['Myths', 'Facts', 'Science', 'Awareness'],
-    featuredImage: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1000&q=80',
-  },
-  {
-    id: 'art-4',
-    slug: 'how-emergency-blood-requests-work-in-pakistan',
-    title: 'How Emergency Blood Coordination Works When Every Minute Matters',
-    category: 'Emergency Guide',
-    summary:
-      'An inside look at the verified rapid-response workflow of BDS UET during critical surgeries, trauma cases, and rare blood needs.',
-    content: `
-### Behind the Scenes: BDS Emergency Dispatch Protocol
-
-When a family faces a critical medical emergency in Lahore or surrounding Punjab districts, finding matching donors within hours is often life-saving.
-
-1. **Intake & Triage:** Requests submitted to BDS UET are assigned an immediate urgency rank (Critical, Urgent, Scheduled) based on surgical timeline, platelet count, and cross-match readiness.
-2. **Hospital & Prescription Verification:** Coordinators confirm the patient's admission, ward location, and blood requisition slip with the attending hospital blood bank.
-3. **Geo-Targeted Donor Matching:** The BDS UET platform filters active, verified donors residing within close radius of the hospital whose last donation was >90 days ago.
-4. **Direct Volunteer Dispatch:** Coordinators connect with the donor directly, facilitating transport, cross-match, and hospital coordination while keeping the family updated in real-time.
-    `,
-    readTime: '5 min read',
-    author: 'Usman Ghani',
-    authorRole: 'Executive Blood Coordinator',
-    authorEmail: 'usman.ghani@narowal.uet.edu.pk',
-    publishedDate: '2026-08-01',
-    updatedDate: '2026-08-25',
-    tags: ['Emergency', 'Workflow', 'Hospitals', 'BDS Process'],
-    featuredImage: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=1000&q=80',
-    approvalStatus: 'approved',
+    featuredImage: '/images/guide/donate-blood-save-a-life.jpg',
   },
   {
     id: 'art-5',
@@ -960,14 +866,45 @@ Altruism also yields tangible health benefits for your own physiology:
 Voluntary, non-remunerated donors are statistically the safest donors. Unlike replacement donors coerced under acute family distress or illegal commercial sellers who may conceal high-risk lifestyle factors, voluntary student donors give out of pure social responsibility, ensuring blood products of the utmost clinical purity and reliability.
     `,
     readTime: '6 min read',
-    author: 'Dr. Shahbaz Khalid & BDS Medical Advisory Board',
-    authorRole: 'Consultant Hematologist & BDS UET Advisor',
+    author: 'Pakeeza Asghar',
+    authorRole: '',
     authorEmail: 'dr.shahbaz.khalid@gmail.com',
     publishedDate: '2026-09-15',
     updatedDate: '2026-10-01',
     tags: ['Importance', 'Lifesaving Impact', 'Thalassemia', 'Health Benefits', 'Clinical Science'],
-    featuredImage: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/guide/why-donate-blood.jpeg',
     approvalStatus: 'approved',
+  },
+  {
+    id: 'art-3',
+    slug: 'debunking-common-blood-donation-myths',
+    title: 'Debunking Common Blood Donation Myths: Science vs Fiction',
+    category: 'Science & Myths',
+    summary:
+      'Does donating blood make you weak? Can you catch infections? We dismantle widespread misconceptions with medical facts.',
+    content: `
+### Common Myths vs Medical Reality
+
+#### Myth 1: "Donating blood makes you permanently weak or sick."
+**Fact:** The adult human body contains approximately 4.5 to 5.5 liters of blood. A single standard donation takes only 450 ml (less than 10% of total volume). Your body replaces the liquid plasma within 24–48 hours and completely renews all red blood cells within weeks. Regular donors often have lower risks of cardiovascular buildup.
+
+#### Myth 2: "I can contract infections during donation."
+**Fact:** Impossible at accredited blood banks. BDS UET mandates that every single needle, blood collection bag, and swab is 100% sterile, factory-sealed, used once, and safely incinerated in medical bio-waste bins immediately after.
+
+#### Myth 3: "Blood donation takes several hours."
+**Fact:** The actual blood drawing takes only 6 to 10 minutes. The rest of the visit involves brief registration, a rapid finger-prick hemoglobin check, and relaxing with refreshments.
+
+#### Myth 4: "People taking everyday medications can never donate."
+**Fact:** Many medications like common antihistamines, birth control, or mild blood pressure regulators do not disqualify you once evaluated by on-site doctors.
+    `,
+    readTime: '4 min read',
+    author: 'Pakeeza Asghar',
+    authorRole: '',
+    authorEmail: 'president.bds@narowal.uet.edu.pk',
+    publishedDate: '2026-06-18',
+    updatedDate: '2026-08-20',
+    tags: ['Myths', 'Facts', 'Science', 'Awareness'],
+    featuredImage: '/images/guide/myth-vs-facts.jpeg',
   },
   {
     id: 'art-6',
@@ -996,13 +933,13 @@ BDS UET partners closely with recognized non-profit blood transfusions centers:
 Every university student who adopts a quarterly donation schedule effectively sponsors a child\'s complete school term of transfusions.
     `,
     readTime: '5 min read',
-    author: 'Dr. Zainab Akhtar',
-    authorRole: 'Pediatric Hematology Specialist',
+    author: 'Pakeeza Asghar',
+    authorRole: '',
     authorEmail: 'dr.zainab.akhtar@gmail.com',
     publishedDate: '2026-09-20',
     updatedDate: '2026-10-05',
     tags: ['Thalassemia', 'Pediatric Care', 'Sundas Foundation', 'Lifeline'],
-    featuredImage: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/guide/thalassemia-lifeline.jpg',
     approvalStatus: 'approved',
   },
   {
@@ -1034,13 +971,13 @@ Plant-based non-heme iron requires an acidic gastric environment for optimal abs
 - **Calcium Supplements or Heavy Milk:** High doses of calcium compete with iron absorption; space them between meals.
     `,
     readTime: '4 min read',
-    author: 'Nutritionist Mariam Tariq',
-    authorRole: 'Clinical Dietitian & BDS Health Contributor',
+    author: 'Pakeeza Asghar',
+    authorRole: '',
     authorEmail: 'mariam.tariq.diet@gmail.com',
     publishedDate: '2026-09-28',
     updatedDate: '2026-10-08',
     tags: ['Nutrition', 'Hemoglobin', 'Diet', 'Health Prep'],
-    featuredImage: 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/guide/balanced-diet-hemoglobin.jpeg',
     approvalStatus: 'approved',
   },
   {
@@ -1065,11 +1002,11 @@ Unlike whole blood donation where all components are drawn together:
 Donors must have a baseline platelet count > 200,000/μL and good venous access. Because red blood cells are returned, donors can donate platelets as frequently as every 14 days!
     `,
     readTime: '5 min read',
-    author: 'Dr. Ayesha Munir',
-    authorRole: 'Postgraduate Resident, Hematology',
+    author: 'Pakeeza Asghar',
+    authorRole: '',
     authorEmail: 'ayesha.munir.md@gmail.com',
     authorPhone: '+92 301 4455890',
-    authorAffiliation: 'Services Hospital Lahore / BDS Alum',
+    authorAffiliation: '',
     authorVerificationNotes: 'PMDC Reg #98412-P. BDS UET Batch 2019 Alumna. Verified clinical doctor at Services Hospital hematology unit.',
     authorCnicOrRoll: 'PMDC: 98412-P / Roll: 2019-BDS-08',
     publishedDate: '2026-10-14',

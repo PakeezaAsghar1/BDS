@@ -18,7 +18,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Clinical Blood Collection & Phlebotomy',
     category: 'camps',
     categoryLabel: 'Blood Donation',
-    image: '/assets/aistudio/Blood_screening_2_079b9e9a.jpeg',
+    image: '/images/gallery/blood-screening/blood-screening-2.jpeg',
     location: 'Main Auditorium, UET Narowal',
     date: 'March 2026',
     description: 'A student donor comfortably completing whole blood donation under sterile phlebotomy care.',
@@ -30,7 +30,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Kashif Iqbal Thalassemia Care Pre-Screening Desk',
     category: 'camps',
     categoryLabel: 'Pre-Screening',
-    image: '/assets/aistudio/Blood_screening_1_0b693c2f.jpeg',
+    image: '/images/gallery/blood-screening/blood-screening-1.jpeg',
     location: 'Auditorium Foyer, UET Narowal',
     date: 'March 2026',
     description: 'Clinical medical staff conducting donor screening, vitals, and arm check under the "Get Tested NOW!" campaign.',
@@ -42,7 +42,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Hemoglobin Agglutination & Blood Grouping Test',
     category: 'camps',
     categoryLabel: 'Diagnostics',
-    image: '/assets/aistudio/Blood_screening_3_ef087934.jpeg',
+    image: '/images/gallery/blood-screening/blood-screening-3.jpeg',
     location: 'Diagnostics Station, UET Narowal',
     date: 'March 2026',
     description: 'Laboratory technician testing blood groups and hemoglobin levels on antigen testing cards.',
@@ -54,7 +54,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Rapid Capillary Finger-Prick Screening',
     category: 'camps',
     categoryLabel: 'Health Screening',
-    image: '/assets/aistudio/Blood_Screening_4_fbf5da61.jpeg',
+    image: '/images/gallery/blood-screening/blood-screening-4.jpeg',
     location: 'Screening Station 2, UET Narowal',
     date: 'March 2026',
     description: 'Sterile finger-prick blood typing check to verify donor eligibility and safety.',
@@ -66,7 +66,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Microscopic Slide Sample Preparation',
     category: 'camps',
     categoryLabel: 'Lab Diagnostics',
-    image: '/assets/aistudio/Blood_Screening_5_bcc17977.jpeg',
+    image: '/images/gallery/blood-screening/blood-screening-5.jpeg',
     location: 'Pathology Bench, UET Narowal',
     date: 'March 2026',
     description: 'Student volunteer preparing blood smear slide and testing plate with capillary pipettes.',
@@ -80,7 +80,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'International Thalassemia Day Main Boulevard Walk',
     category: 'rallies',
     categoryLabel: 'Awareness Walk',
-    image: '/assets/aistudio/Thalasemia_5_fdf8fbc4.jpeg',
+    image: '/images/gallery/thalassemia/thalassemia-awareness-5.jpeg',
     location: 'University Main Boulevard',
     date: 'May 2025',
     description: 'Faculty deans, leadership, and hundreds of students march across campus boulevard with banners.',
@@ -92,7 +92,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Disease-Free UET 3.0 Grand Concourse Rally',
     category: 'rallies',
     categoryLabel: 'Public Rally',
-    image: '/assets/aistudio/Thalasemia_2_4ab689f8.jpeg',
+    image: '/images/gallery/thalassemia/thalassemia-awareness-2.jpeg',
     location: 'Academic Concourse to Main Gate',
     date: 'May 2025',
     description: 'Student coordinators, volunteers, and faculty assemble on campus steps holding campaign banners.',
@@ -104,7 +104,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Thalassemia Day Awareness March & Placards',
     category: 'rallies',
     categoryLabel: 'Youth Advocacy',
-    image: '/assets/aistudio/Thalasemia_1_635b3d26.jpeg',
+    image: '/images/gallery/thalassemia/thalassemia-awareness-1.jpeg',
     location: 'Campus Main Entrance to Boulevard',
     date: 'May 2025',
     description: 'Students raising placards: "Get Tested Before Marriage", "Stop Thalassaemia", and "Protect Future Generation".',
@@ -116,7 +116,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Disease-Free UET 3.0 Recognition Ceremony',
     category: 'volunteers',
     categoryLabel: 'Honors & Awards',
-    image: '/assets/aistudio/Thalasemia_4_c79fba4e.jpeg',
+    image: '/images/gallery/thalassemia/thalassemia-awareness-4.jpeg',
     location: 'Auditorium Stage, UET Narowal',
     date: 'May 2025',
     description: 'Auditorium stage ceremony awarding shields and certificates of merit to coordinators and society leaders.',
@@ -128,7 +128,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Kashif Iqbal Thalassemia Care Registration Desk',
     category: 'camps',
     categoryLabel: 'Intake Counter',
-    image: '/assets/aistudio/Thalasemia_3_9a767eea.jpeg',
+    image: '/images/gallery/thalassemia/thalassemia-awareness-3.jpeg',
     location: 'Central Screening Bay, UET Narowal',
     date: 'May 2025',
     description: 'BDS student volunteers managing the screening intake desk and blood sampling test-tube racks.',
@@ -142,7 +142,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'BDS Delegation at Children Home (Male) Narowal',
     category: 'volunteers',
     categoryLabel: 'Social Outreach',
-    image: '/assets/aistudio/Orphange_1_1e9e275f.jpeg',
+    image: '/images/gallery/orphanage/orphanage-visit-1.jpeg',
     location: 'Children Home (Male), Narowal',
     date: 'January 2026',
     description: 'Full volunteer society contingent in front of the Children Home (Male) facility in Narowal.',
@@ -154,7 +154,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Gift Bags & Celebration Moments',
     category: 'volunteers',
     categoryLabel: 'Care & Treats',
-    image: '/assets/aistudio/Orphange_3_8a14051f.jpeg',
+    image: '/images/gallery/orphanage/orphanage-visit-3.jpeg',
     location: 'Children Home (Male), Narowal',
     date: 'January 2026',
     description: 'Distributing personalized gift bags, stationeries, and sweet treats to the smiling children.',
@@ -166,7 +166,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Creative Activity & Drawing Workshop',
     category: 'volunteers',
     categoryLabel: 'Art Workshop',
-    image: '/assets/aistudio/Orphange_4_a18d044b.jpeg',
+    image: '/images/gallery/orphanage/orphanage-visit-4.jpeg',
     location: 'Activity Hall, Children Home',
     date: 'January 2026',
     description: 'Students and children gathered around the activity table for craft-making, drawing, and origami.',
@@ -178,7 +178,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Individual Academic & Creative Mentorship',
     category: 'volunteers',
     categoryLabel: 'Student Mentorship',
-    image: '/assets/aistudio/Orphange_2_7ddc3e98.jpeg',
+    image: '/images/gallery/orphanage/orphanage-visit-2.jpeg',
     location: 'Children Home Study Room',
     date: 'January 2026',
     description: 'Dedicated volunteer guiding a young resident with gentle encouragement and study help.',
@@ -190,7 +190,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Gift Box Package Distribution Squad',
     category: 'volunteers',
     categoryLabel: 'Gifts & Toys',
-    image: '/assets/aistudio/Orphange_5_91c1b6c7.jpeg',
+    image: '/images/gallery/orphanage/orphanage-visit-5.jpeg',
     location: 'Children Home Courtyard',
     date: 'January 2026',
     description: 'Volunteers arriving with boxes packed with clothing, sports gear, and essential items.',
@@ -202,7 +202,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Sharing Warmth & Respect with Seniors',
     category: 'volunteers',
     categoryLabel: 'Elder Care',
-    image: '/assets/aistudio/Orphange_6_c5a6440e.jpeg',
+    image: '/images/gallery/orphanage/orphanage-visit-6.jpeg',
     location: 'Care Home Facility, Narowal',
     date: 'January 2026',
     description: 'Volunteers spending caring, respectful time listening to stories and sharing laughter with senior citizens.',
@@ -216,7 +216,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'BDS Help Desk 2025 Volunteer Contingent',
     category: 'campus',
     categoryLabel: 'Help Desk 2025',
-    image: '/assets/aistudio/Help_Desk_1_1e19cff6.jpeg',
+    image: '/images/gallery/help-desk/help-desk-1.jpeg',
     location: 'Main Admin Courtyard, UET Narowal',
     date: 'October 2025',
     description: 'Executive team and volunteer corps stationed at campus archways with welcome standees.',
@@ -228,7 +228,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Help Desk Day 2 Student Registration Counter',
     category: 'campus',
     categoryLabel: 'Campus Help Desk',
-    image: '/assets/aistudio/Help_Desk_2_d232fdfd.jpeg',
+    image: '/images/gallery/help-desk/help-desk-2.jpeg',
     location: 'Academic Block Concourse',
     date: 'October 2025',
     description: 'Student coordinators guiding fresh recruits, explaining donor eligibility, and registering pledges.',
@@ -240,7 +240,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Indoor Donor Intake & Eligibility Station',
     category: 'campus',
     categoryLabel: 'Donor Registration',
-    image: '/assets/aistudio/Help_Desk_3_96719314.jpeg',
+    image: '/images/gallery/help-desk/help-desk-3.jpeg',
     location: 'Central Hall Intake Counter',
     date: 'October 2025',
     description: 'Volunteers recording student donor profiles and managing intake paperwork beneath society insignia.',
@@ -252,7 +252,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     title: 'Screening Camp 2K25 Campus Concourse Crowd',
     category: 'campus',
     categoryLabel: 'Concourse Crowd',
-    image: '/assets/aistudio/Help_Desk_4_20fa81bc.jpeg',
+    image: '/images/gallery/help-desk/help-desk-4.jpeg',
     location: 'Main Concourse, UET Narowal',
     date: 'October 2025',
     description: 'Hundreds of students gathering at the concourse to participate in voluntary blood screening.',
@@ -296,36 +296,36 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
     },
     journalNote: 'Students from all engineering departments queued in the auditorium hall. Over 280 units were collected and preserved safely for regional thalassemia centers.',
-    coverImage: '/assets/aistudio/Blood_screening_1_0b693c2f.jpeg',
-    middleImage: '/assets/aistudio/Blood_screening_2_079b9e9a.jpeg',
-    secondaryImage: '/assets/aistudio/Blood_screening_3_ef087934.jpeg',
+    coverImage: '/images/gallery/blood-screening/blood-screening-1.jpeg',
+    middleImage: '/images/gallery/blood-screening/blood-screening-2.jpeg',
+    secondaryImage: '/images/gallery/blood-screening/blood-screening-3.jpeg',
     extraCount: 2,
     location: 'Main Auditorium, UET Narowal',
     stats: '280+ Bags Collected',
     description: 'Our annual blood donation camp arranged with District Headquarter Hospital and Kashif Iqbal Thalassemia Care Centre.',
     allImages: [
       {
-        url: '/assets/aistudio/Blood_screening_1_0b693c2f.jpeg',
+        url: '/images/gallery/blood-screening/blood-screening-1.jpeg',
         title: 'Kashif Iqbal Thalassemia Care Pre-Screening Desk',
         caption: 'Medical staff conducting initial donor screening and arm check under "Get Tested NOW!" campaign.'
       },
       {
-        url: '/assets/aistudio/Blood_screening_2_079b9e9a.jpeg',
+        url: '/images/gallery/blood-screening/blood-screening-2.jpeg',
         title: 'Clinical Phlebotomy & Sample Drawing',
         caption: 'Phlebotomist collecting donor blood sample safely with sterile tourniquet.'
       },
       {
-        url: '/assets/aistudio/Blood_screening_3_ef087934.jpeg',
+        url: '/images/gallery/blood-screening/blood-screening-3.jpeg',
         title: 'Hemoglobin Agglutination & Blood Grouping Test',
         caption: 'Laboratory technician testing blood groups and hemoglobin levels on antigen testing cards.'
       },
       {
-        url: '/assets/aistudio/Blood_Screening_4_fbf5da61.jpeg',
+        url: '/images/gallery/blood-screening/blood-screening-4.jpeg',
         title: 'Rapid Finger-Prick Screening',
         caption: 'Medical technician performing sterile capillary blood test for rapid health assessment.'
       },
       {
-        url: '/assets/aistudio/Blood_Screening_5_bcc17977.jpeg',
+        url: '/images/gallery/blood-screening/blood-screening-5.jpeg',
         title: 'Microscopic Slide Sample Preparation',
         caption: 'Student volunteer preparing blood smear slide and testing plate with capillary tubes.'
       }
@@ -343,36 +343,36 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
     },
     journalNote: 'Walking the boulevard with banners and united voices. We broke long-held myths about blood donation and inspired first-time donors across every department.',
-    coverImage: '/assets/aistudio/Thalasemia_5_fdf8fbc4.jpeg',
-    middleImage: '/assets/aistudio/Thalasemia_2_4ab689f8.jpeg',
-    secondaryImage: '/assets/aistudio/Thalasemia_1_635b3d26.jpeg',
+    coverImage: '/images/gallery/thalassemia/thalassemia-awareness-5.jpeg',
+    middleImage: '/images/gallery/thalassemia/thalassemia-awareness-2.jpeg',
+    secondaryImage: '/images/gallery/thalassemia/thalassemia-awareness-1.jpeg',
     extraCount: 2,
     location: 'University Main Boulevard',
     stats: '600+ Walkers',
     description: 'Campus-wide awareness march joining administration, faculty members, and student societies for regional health equity.',
     allImages: [
       {
-        url: '/assets/aistudio/Thalasemia_5_fdf8fbc4.jpeg',
+        url: '/images/gallery/thalassemia/thalassemia-awareness-5.jpeg',
         title: 'International Thalassemia Day Main Boulevard Walk',
         caption: 'Faculty deans, leadership, and hundreds of students march across campus boulevard with banners advocating thalassemia awareness and prevention.'
       },
       {
-        url: '/assets/aistudio/Thalasemia_2_4ab689f8.jpeg',
+        url: '/images/gallery/thalassemia/thalassemia-awareness-2.jpeg',
         title: 'Disease-Free UET 3.0 Grand Concourse Rally',
         caption: 'Student coordinators, volunteers, and faculty assemble on the campus steps holding campaign banners for regional health equity.'
       },
       {
-        url: '/assets/aistudio/Thalasemia_1_635b3d26.jpeg',
+        url: '/images/gallery/thalassemia/thalassemia-awareness-1.jpeg',
         title: 'Thalassemia Day Awareness March & Placards',
         caption: 'Students raising placards: "Get Tested Before Marriage", "Stop Thalassaemia", and "Protect Future Generation".'
       },
       {
-        url: '/assets/aistudio/Thalasemia_4_c79fba4e.jpeg',
+        url: '/images/gallery/thalassemia/thalassemia-awareness-4.jpeg',
         title: 'Disease-Free UET 3.0 Recognition Ceremony',
         caption: 'Auditorium stage ceremony awarding shields and certificates of merit to coordinators and society leaders.'
       },
       {
-        url: '/assets/aistudio/Thalasemia_3_9a767eea.jpeg',
+        url: '/images/gallery/thalassemia/thalassemia-awareness-3.jpeg',
         title: 'Kashif Iqbal Thalassemia Care Registration Desk',
         caption: 'BDS student volunteers managing the screening intake desk and blood sampling test-tube racks with partner care center.'
       }
@@ -390,41 +390,41 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
       avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
     },
     journalNote: 'Beyond blood drives, our society embraces human care. Spending time with the wonderful children at Children Home (Male) Narowal brought immense joy and purpose to our volunteer delegation.',
-    coverImage: '/assets/aistudio/Orphange_1_1e9e275f.jpeg',
-    middleImage: '/assets/aistudio/Orphange_3_8a14051f.jpeg',
-    secondaryImage: '/assets/aistudio/Orphange_4_a18d044b.jpeg',
+    coverImage: '/images/gallery/orphanage/orphanage-visit-1.jpeg',
+    middleImage: '/images/gallery/orphanage/orphanage-visit-3.jpeg',
+    secondaryImage: '/images/gallery/orphanage/orphanage-visit-4.jpeg',
     extraCount: 3,
     location: 'Children Home (Male), Narowal',
     stats: 'Heartwarming Smiles',
     description: 'BDS UET Narowal delegation visiting Children Home (Male) Narowal, organizing arts sessions, distributing gifts, and sharing heartwarming companionship.',
     allImages: [
       {
-        url: '/assets/aistudio/Orphange_1_1e9e275f.jpeg',
+        url: '/images/gallery/orphanage/orphanage-visit-1.jpeg',
         title: 'BDS Delegation at Children Home (Male) Narowal',
         caption: 'Full volunteer society contingent in front of the Children Home (Male) facility in Narowal.'
       },
       {
-        url: '/assets/aistudio/Orphange_3_8a14051f.jpeg',
+        url: '/images/gallery/orphanage/orphanage-visit-3.jpeg',
         title: 'Gift Bags & Celebration Moments',
         caption: 'Distributing personalized gift bags, stationeries, and sweet treats to the children.'
       },
       {
-        url: '/assets/aistudio/Orphange_4_a18d044b.jpeg',
+        url: '/images/gallery/orphanage/orphanage-visit-4.jpeg',
         title: 'Creative Activity Workshop',
         caption: 'Students and children gathered around the activity table for craft-making and drawing.'
       },
       {
-        url: '/assets/aistudio/Orphange_2_7ddc3e98.jpeg',
+        url: '/images/gallery/orphanage/orphanage-visit-2.jpeg',
         title: 'Individual Academic & Creative Mentorship',
         caption: 'Dedicated volunteer guiding a young resident with gentle encouragement.'
       },
       {
-        url: '/assets/aistudio/Orphange_5_91c1b6c7.jpeg',
+        url: '/images/gallery/orphanage/orphanage-visit-5.jpeg',
         title: 'Gift Box Package Distribution Squad',
         caption: 'Volunteers arriving with boxes packed with gifts, sports gear, and essential items.'
       },
       {
-        url: '/assets/aistudio/Orphange_6_c5a6440e.jpeg',
+        url: '/images/gallery/orphanage/orphanage-visit-6.jpeg',
         title: 'Sharing Warmth & Respect with Seniors',
         caption: 'Volunteers spending caring, respectful time with elderly residents.'
       }
@@ -442,31 +442,31 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
       avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
     },
     journalNote: 'Welcoming the new batch to UET Narowal and showing them that true engineers build solutions for humanity. The passion at the help desk and concourse was unforgettable.',
-    coverImage: '/assets/aistudio/Help_Desk_1_1e19cff6.jpeg',
-    middleImage: '/assets/aistudio/Help_Desk_2_d232fdfd.jpeg',
-    secondaryImage: '/assets/aistudio/Help_Desk_3_96719314.jpeg',
+    coverImage: '/images/gallery/help-desk/help-desk-1.jpeg',
+    middleImage: '/images/gallery/help-desk/help-desk-2.jpeg',
+    secondaryImage: '/images/gallery/help-desk/help-desk-3.jpeg',
     extraCount: 1,
     location: 'Main Auditorium & Concourse',
     stats: '100% Student Led',
     description: 'BDS Help Desk 2025, campus awareness counters, and freshman donor onboarding across UET Narowal.',
     allImages: [
       {
-        url: '/assets/aistudio/Help_Desk_1_1e19cff6.jpeg',
+        url: '/images/gallery/help-desk/help-desk-1.jpeg',
         title: 'BDS Help Desk 2025 Volunteer Contingent',
         caption: 'Executive team and volunteer corps stationed at the campus archways with welcome standees and registration counters.'
       },
       {
-        url: '/assets/aistudio/Help_Desk_2_d232fdfd.jpeg',
+        url: '/images/gallery/help-desk/help-desk-2.jpeg',
         title: 'Help Desk Day 2 Student Registration Counter',
         caption: 'Student coordinators guiding fresh recruits, answering blood donation questions, and logging donor pledges on campus.'
       },
       {
-        url: '/assets/aistudio/Help_Desk_3_96719314.jpeg',
+        url: '/images/gallery/help-desk/help-desk-3.jpeg',
         title: 'Indoor Donor Intake & Eligibility Station',
         caption: 'Volunteers recording student donor profiles and managing intake paperwork beneath the BDS society insignia.'
       },
       {
-        url: '/assets/aistudio/Help_Desk_4_20fa81bc.jpeg',
+        url: '/images/gallery/help-desk/help-desk-4.jpeg',
         title: 'Screening Camp 2K25 Campus Concourse Crowd',
         caption: 'Hundreds of students gathering at the main concourse to participate in voluntary blood screening and awareness sessions.'
       }

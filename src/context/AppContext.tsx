@@ -134,6 +134,7 @@ interface AppContextType {
   toggleDonorAvailability: (donorId: string, status: DonorAvailability) => void;
   toggleDonorEmergency: (donorId: string, emergencyAvailable: boolean) => void;
   verifyDonor: (donorId: string, status: VerificationStatus, reasonOrNotes?: string) => void;
+  deleteDonor: (donorId: string) => Promise<void>;
   
   registerForCampaign: (regData: Partial<CampaignRegistration>) => Promise<CampaignRegistration>;
   createCampaign: (campData: Partial<Campaign>) => Promise<Campaign>;
@@ -169,7 +170,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 const STORAGE_KEYS = {
   DONORS: 'bds_uet_donors_v1',
   REQUESTS: 'bds_uet_requests_v1',
-  CAMPAIGNS: 'bds_uet_campaigns_v6',
+  CAMPAIGNS: 'bds_uet_campaigns_v8',
   REGISTRATIONS: 'bds_uet_registrations_v2',
   VOLUNTEERS: 'bds_uet_volunteers_v1',
   NOTIFICATIONS: 'bds_uet_notifications_v1',
@@ -234,6 +235,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       localStorage.removeItem('bds_uet_campaigns_v3');
       localStorage.removeItem('bds_uet_campaigns_v4');
       localStorage.removeItem('bds_uet_campaigns_v5');
+      localStorage.removeItem('bds_uet_campaigns_v6');
+      localStorage.removeItem('bds_uet_campaigns_v7');
     } catch {
       // ignore
     }
@@ -390,12 +393,35 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           (a) =>
             a.id !== 'art-pre-donation' &&
             a.id !== 'art-post-donation' &&
+            a.id !== 'art-2' &&
+            a.id !== 'art-4' &&
             a.slug !== 'pre-donation-checklist-preparation-protocol' &&
-            a.slug !== 'post-donation-care-rapid-recovery-protocol'
+            a.slug !== 'post-donation-care-rapid-recovery-protocol' &&
+            a.slug !== 'what-to-do-before-during-and-after-donating-blood' &&
+            a.slug !== 'how-emergency-blood-requests-work-in-pakistan'
         );
-        const existingSlugs = new Set(filtered.map((a) => a.slug));
+        const canonicalArticleMap = new Map(INITIAL_ARTICLES.map((a) => [a.slug, a]));
+        const canonicalImageSlugs = new Set([
+          'who-can-donate-blood-complete-eligibility-guide',
+          'why-is-blood-donation-important-lifesaving-impact',
+          'debunking-common-blood-donation-myths',
+          'blood-donation-for-thalassemia-patients-lifeline-guide',
+          'dietary-guide-to-boost-hemoglobin-before-donation',
+        ]);
+        const synced = filtered.map((a) => {
+          const canonical = canonicalArticleMap.get(a.slug);
+          if (!canonical) return a;
+          return {
+            ...a,
+            author: canonical.author,
+            authorRole: canonical.authorRole,
+            authorAffiliation: canonical.authorAffiliation,
+            ...(canonicalImageSlugs.has(a.slug) ? { featuredImage: canonical.featuredImage } : {}),
+          };
+        });
+        const existingSlugs = new Set(synced.map((a) => a.slug));
         const missing = INITIAL_ARTICLES.filter((a) => !existingSlugs.has(a.slug));
-        return [...filtered, ...missing];
+        return [...synced, ...missing];
       } catch {
         return INITIAL_ARTICLES;
       }
@@ -612,7 +638,48 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(INITIAL_CAMPAIGNS));
         }
         if (remoteArticles && remoteArticles.length > 0) {
-          setArticles(remoteArticles);
+          const removedArticleIds = new Set(['art-2', 'art-4']);
+          const removedArticleSlugs = new Set([
+            'what-to-do-before-during-and-after-donating-blood',
+            'how-emergency-blood-requests-work-in-pakistan',
+          ]);
+          for (const art of remoteArticles) {
+            if (removedArticleIds.has(art.id) || removedArticleSlugs.has(art.slug)) {
+              SupabaseDataService.deleteArticle(art.id).catch(() => {});
+            }
+          }
+          const activeRemoteArticles = remoteArticles.filter(
+            (a) => !removedArticleIds.has(a.id) && !removedArticleSlugs.has(a.slug)
+          );
+          const canonicalImageSlugs = new Set([
+            'who-can-donate-blood-complete-eligibility-guide',
+            'why-is-blood-donation-important-lifesaving-impact',
+            'debunking-common-blood-donation-myths',
+            'blood-donation-for-thalassemia-patients-lifeline-guide',
+            'dietary-guide-to-boost-hemoglobin-before-donation',
+          ]);
+          const canonicalArticleMap = new Map(INITIAL_ARTICLES.map((a) => [a.slug, a]));
+          const syncedArticles = activeRemoteArticles.map((a) => {
+            const canonicalArticle = canonicalArticleMap.get(a.slug);
+            if (!canonicalArticle) return a;
+            const needsImageUpdate =
+              canonicalImageSlugs.has(a.slug) && a.featuredImage !== canonicalArticle.featuredImage;
+            const needsAuthorUpdate =
+              a.author !== canonicalArticle.author || a.authorRole !== canonicalArticle.authorRole;
+            if (needsImageUpdate || needsAuthorUpdate) {
+              const updated = {
+                ...a,
+                author: canonicalArticle.author,
+                authorRole: canonicalArticle.authorRole,
+                authorAffiliation: canonicalArticle.authorAffiliation,
+                ...(needsImageUpdate ? { featuredImage: canonicalArticle.featuredImage } : {}),
+              };
+              SupabaseDataService.saveArticle(updated).catch(() => {});
+              return updated;
+            }
+            return a;
+          });
+          setArticles(syncedArticles);
         }
         if (remoteMessages && remoteMessages.length > 0) {
           setContactMessages(remoteMessages);
@@ -1427,6 +1494,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  const deleteDonor = async (donorId: string): Promise<void> => {
+    const target = donors.find((d) => d.id === donorId);
+    setDonors((prev) => prev.filter((d) => d.id !== donorId));
+    await SupabaseDataService.deleteDonor(donorId);
+    recordAudit(
+      'DONOR_DELETED',
+      `Donor "${target?.name || donorId}" (${target?.bloodGroup || 'Unknown'}) removed from registry.`,
+      donorId
+    );
+    showToast('Donor Deleted', `${target?.name || 'Donor'} has been removed from the donor registry.`, 'info');
+  };
+
   // Campaign registrations
   const registerForCampaign = async (regData: Partial<CampaignRegistration>): Promise<CampaignRegistration> => {
     const regCode = `CAMP-${Math.floor(10000 + Math.random() * 90000)}`;
@@ -1913,6 +1992,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         toggleDonorAvailability,
         toggleDonorEmergency,
         verifyDonor,
+        deleteDonor,
         registerForCampaign,
         createCampaign,
         updateCampaign,

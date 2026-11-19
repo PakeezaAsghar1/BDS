@@ -258,53 +258,53 @@ export const TEAM_MEMBERS: TeamMember[] = [
 
 export const PATRON_MEMBERS: TeamMember[] = [
   {
-    id: 'dr-shahbaz-khalid',
-    name: 'Dr. Shahbaz Khalid',
-    role: 'Chief Medical Advisor',
-    department: 'Consultant Hematologist & Clinical Advisor',
-    session: 'BDS Medical Advisory Board',
+    id: 'ehsan-elahi',
+    name: 'Ehsan Elahi',
+    role: 'Vice President',
+    department: 'BDS UET Narowal',
+    session: 'BDS Executive Leadership',
     bloodGroup: 'A+',
     photo: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=600&h=700&fit=crop&crop=faces',
     activityPhoto1: uetBloodCampImg,
     activityPhoto2: bloodDonorArmImg,
     haloColor: 'bg-emerald-200/80',
     doodleType: 'rays',
-    bio: 'Oversees medical screening protocols, transfusion safety compliance, donor health criteria, and hospital affiliations for BDS UET Narowal.',
-    email: 'dr.shahbaz.khalid@gmail.com',
+    bio: 'Supports executive leadership, coordinates society operations, and leads inter-departmental blood donation mobilization at BDS UET Narowal.',
+    email: 'ehsan.vp@narowal.uet.edu.pk',
     phone: '+92 301 4455890',
     linkedin: 'https://linkedin.com',
   },
   {
-    id: 'prof-dr-shahid-imran',
-    name: 'Prof. Dr. Shahid Imran',
-    role: 'Patron-in-Chief',
-    department: 'Campus Director, UET Narowal Campus',
-    session: 'Campus Directorate',
+    id: 'rana-arham',
+    name: 'Rana Arham',
+    role: 'President BDS',
+    department: 'BDS UET Narowal',
+    session: 'BDS Executive Leadership',
     bloodGroup: 'O+',
     photo: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=600&h=700&fit=crop&crop=faces',
     activityPhoto1: uetCampusTowerImg,
     activityPhoto2: bdsVolunteersImg,
     haloColor: 'bg-red-200/80',
     doodleType: 'rays',
-    bio: 'Provides institutional patronage, campus administrative support, and strategic university backing to the student-led blood donor movement at UET Narowal.',
-    email: 'director@narowal.uet.edu.pk',
-    phone: '+92 542 920051',
+    bio: 'Leads overall strategic vision, emergency hospital partnerships, campus donation drives, and volunteer coordination at BDS UET Narowal.',
+    email: 'rana.arham@narowal.uet.edu.pk',
+    phone: '+92 300 9200510',
     linkedin: 'https://linkedin.com',
   },
   {
-    id: 'engr-haris-tariq',
-    name: 'Engr. Haris Tariq',
-    role: 'Staff & Faculty Advisor',
-    department: 'Department of Electrical Engineering',
-    session: 'BDS Faculty Mentor',
+    id: 'narien-amina',
+    name: 'Narien Amina',
+    role: 'Female Vice President',
+    department: 'BDS UET Narowal',
+    session: 'BDS Executive Leadership',
     bloodGroup: 'B+',
-    photo: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&h=700&fit=crop&crop=faces',
+    photo: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=600&h=700&fit=crop&crop=faces',
     activityPhoto1: uetAwarenessRallyImg,
     activityPhoto2: emergencyTransitImg,
     haloColor: 'bg-blue-200/80',
     doodleType: 'sparkle',
-    bio: 'Guides student society governance, administrative coordination with university authorities, and community health initiatives.',
-    email: 'haris.tariq@narowal.uet.edu.pk',
+    bio: 'Oversees female wing coordination, women donor outreach, and inclusive campus blood donation and health screening initiatives.',
+    email: 'narien.fvp@narowal.uet.edu.pk',
     phone: '+92 300 1234567',
     linkedin: 'https://linkedin.com',
   },
@@ -519,13 +519,13 @@ export const TeamPage: React.FC = () => {
                   </div>
                   <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2 mb-1 shadow-2xs" />
                   <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
-                    Medical Advisor
+                    {PATRON_MEMBERS[0].role}
                   </span>
                   <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
                     {PATRON_MEMBERS[0].name}
                   </h4>
                   <p className="text-[9px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                    {PATRON_MEMBERS[0].role}
+                    {PATRON_MEMBERS[0].department}
                   </p>
                   <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
                     <a href={PATRON_MEMBERS[0].linkedin || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
@@ -534,7 +534,7 @@ export const TeamPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Mid: Patron-in-Chief (Elevated larger circle) */}
+                {/* Mid: President BDS (Elevated larger circle) */}
                 <div
                   onClick={() => setSelectedMember(PATRON_MEMBERS[1])}
                   className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-3 z-10"
@@ -549,13 +549,13 @@ export const TeamPage: React.FC = () => {
                   </div>
                   <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2 mb-1 shadow-2xs" />
                   <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60">
-                    Patron-in-Chief
+                    {PATRON_MEMBERS[1].role}
                   </span>
                   <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
                     {PATRON_MEMBERS[1].name}
                   </h4>
                   <p className="text-[10px] text-slate-600 font-semibold line-clamp-1 mt-0.5">
-                    {PATRON_MEMBERS[1].role}
+                    {PATRON_MEMBERS[1].department}
                   </p>
                   <div className="flex items-center gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
                     <a href={PATRON_MEMBERS[1].linkedin || '#'} className="w-5.5 h-5.5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
@@ -564,7 +564,7 @@ export const TeamPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Right: Faculty Advisor */}
+                {/* Right: Female Vice President */}
                 <div
                   onClick={() => setSelectedMember(PATRON_MEMBERS[2])}
                   className="flex flex-col items-center flex-1 cursor-pointer group text-center"
@@ -579,13 +579,13 @@ export const TeamPage: React.FC = () => {
                   </div>
                   <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 mb-1 shadow-2xs" />
                   <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
-                    Faculty Advisor
+                    {PATRON_MEMBERS[2].role}
                   </span>
                   <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
                     {PATRON_MEMBERS[2].name}
                   </h4>
                   <p className="text-[9px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                    {PATRON_MEMBERS[2].role}
+                    {PATRON_MEMBERS[2].department}
                   </p>
                   <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
                     <a href={PATRON_MEMBERS[2].linkedin || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
@@ -882,7 +882,7 @@ export const TeamPage: React.FC = () => {
             </div>
 
             <div className="flex items-end justify-center gap-6 sm:gap-10 my-2">
-              {/* Left: Medical Advisor */}
+              {/* Left: Vice President */}
               <div
                 onClick={() => setSelectedMember(PATRON_MEMBERS[0])}
                 className="flex flex-col items-center flex-1 cursor-pointer group text-center"
@@ -897,13 +897,13 @@ export const TeamPage: React.FC = () => {
                 </div>
                 <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2.5 mb-1 shadow-2xs" />
                 <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
-                  Medical Advisor
+                  {PATRON_MEMBERS[0].role}
                 </span>
                 <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
                   {PATRON_MEMBERS[0].name}
                 </h4>
                 <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                  {PATRON_MEMBERS[0].role}
+                  {PATRON_MEMBERS[0].department}
                 </p>
                 <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
                   <a href={PATRON_MEMBERS[0].linkedin || '#'} className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
@@ -912,7 +912,7 @@ export const TeamPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Mid: Patron-in-Chief */}
+              {/* Mid: President BDS */}
               <div
                 onClick={() => setSelectedMember(PATRON_MEMBERS[1])}
                 className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-4 z-10"
@@ -927,13 +927,13 @@ export const TeamPage: React.FC = () => {
                 </div>
                 <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2.5 mb-1 shadow-2xs" />
                 <span className="text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200/60">
-                  Patron-in-Chief
+                  {PATRON_MEMBERS[1].role}
                 </span>
                 <h4 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
                   {PATRON_MEMBERS[1].name}
                 </h4>
                 <p className="text-[11px] text-slate-600 font-semibold line-clamp-1 mt-0.5">
-                  {PATRON_MEMBERS[1].role}
+                  {PATRON_MEMBERS[1].department}
                 </p>
                 <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
                   <a href={PATRON_MEMBERS[1].linkedin || '#'} className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
@@ -942,7 +942,7 @@ export const TeamPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Right: Faculty Advisor */}
+              {/* Right: Female Vice President */}
               <div
                 onClick={() => setSelectedMember(PATRON_MEMBERS[2])}
                 className="flex flex-col items-center flex-1 cursor-pointer group text-center"
@@ -957,13 +957,13 @@ export const TeamPage: React.FC = () => {
                 </div>
                 <div className="w-2 h-2 rounded-full bg-blue-500 mt-2.5 mb-1 shadow-2xs" />
                 <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
-                  Faculty Advisor
+                  {PATRON_MEMBERS[2].role}
                 </span>
                 <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
                   {PATRON_MEMBERS[2].name}
                 </h4>
                 <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                  {PATRON_MEMBERS[2].role}
+                  {PATRON_MEMBERS[2].department}
                 </p>
                 <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
                   <a href={PATRON_MEMBERS[2].linkedin || '#'} className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
