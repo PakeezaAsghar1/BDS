@@ -19,7 +19,9 @@ import {
   LogOut,
   LogIn,
   UserPlus,
-  ChevronDown
+  ChevronDown,
+  Bell,
+  Check
 } from 'lucide-react';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 
@@ -30,12 +32,16 @@ export const Navbar: React.FC = () => {
     currentRole,
     currentUser,
     switchUserRole,
-    stats,
+    notifications,
+    unreadNotificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
   } = useApp();
 
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -197,6 +203,111 @@ export const Navbar: React.FC = () => {
             </div>
           )}
 
+          {/* Live Notifications Bell for Logged-in Users */}
+          {currentRole !== 'guest' && (
+            <div className="relative">
+              <button
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className="relative p-2 rounded-xl border border-slate-200/90 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
+                aria-label={`Notifications (${unreadNotificationCount} unread)`}
+                id="navbar-notifications-btn"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotificationCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#B4232C] text-white text-[9px] font-black flex items-center justify-center shadow-xs animate-pulse">
+                    {unreadNotificationCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setNotifOpen(false)}
+                  />
+                  <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-88 bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-2.5 z-50 flex flex-col max-h-[26rem]">
+                    <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-slate-900">
+                        Live Notifications {unreadNotificationCount > 0 ? `(${unreadNotificationCount})` : ''}
+                      </span>
+                      {unreadNotificationCount > 0 && (
+                        <button
+                          onClick={markAllNotificationsRead}
+                          className="text-[11px] font-bold text-[#B4232C] hover:underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-slate-500">
+                          <Check className="w-5 h-5 text-emerald-500 mx-auto mb-1" />
+                          <span>No notifications right now.</span>
+                        </div>
+                      ) : (
+                        notifications.slice(0, 8).map((n) => (
+                          <button
+                            key={n.id}
+                            onClick={() => {
+                              markNotificationRead(n.id);
+                              setNotifOpen(false);
+                              const target =
+                                n.actionLink ||
+                                (currentRole === 'admin'
+                                  ? 'admin'
+                                  : currentRole === 'coordinator'
+                                  ? 'team-dashboard'
+                                  : currentRole === 'donor'
+                                  ? 'donor-dashboard'
+                                  : 'requester-dashboard');
+                              handleNavClick(target);
+                            }}
+                            className={`w-full text-left px-4 py-2.5 hover:bg-slate-50 transition-colors flex items-start gap-2.5 cursor-pointer ${
+                              !n.read ? 'bg-red-50/40' : ''
+                            }`}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900 line-clamp-1">{n.title}</span>
+                                <span className="text-[10px] text-slate-400 shrink-0">
+                                  {new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{n.message}</p>
+                              {n.actorName && (
+                                <p className="text-[10px] font-semibold text-slate-400 mt-0.5">By {n.actorName}</p>
+                              )}
+                            </div>
+                            {!n.read && <span className="w-2 h-2 rounded-full bg-[#B4232C] shrink-0 mt-1.5" />}
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="px-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+                      <button
+                        onClick={() => {
+                          setNotifOpen(false);
+                          if (currentRole === 'admin') handleNavClick('admin');
+                          else if (currentRole === 'coordinator') handleNavClick('team-dashboard');
+                          else if (currentRole === 'donor') handleNavClick('donor-dashboard');
+                          else handleNavClick('requester-dashboard');
+                        }}
+                        className="text-[11px] font-bold text-[#B4232C] hover:underline cursor-pointer"
+                      >
+                        Open Dashboard Portal
+                      </button>
+                      <span className="text-[10px] text-slate-400">{notifications.length} total</span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Primary Action Button: Need Blood? */}
           <button
             onClick={() => handleNavClick('request-blood')}
@@ -244,6 +355,24 @@ export const Navbar: React.FC = () => {
                     Login or register as Admin, Team, or Donor
                   </div>
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => handleNavClick('login')}
+                  className="px-3 py-2 bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  id="mobile-nav-login-btn"
+                >
+                  <LogIn className="w-3.5 h-3.5 text-[#B4232C]" />
+                  <span>Login</span>
+                </button>
+                <button
+                  onClick={() => handleNavClick('register')}
+                  className="px-3 py-2 bg-[#B4232C] hover:bg-[#8F1D25] text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  id="mobile-nav-register-btn"
+                >
+                  <UserPlus className="w-3.5 h-3.5 text-white" />
+                  <span>Register</span>
+                </button>
               </div>
             </div>
           ) : (

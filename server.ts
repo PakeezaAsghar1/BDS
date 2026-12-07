@@ -1,8 +1,10 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { WebSocketServer, WebSocket } from 'ws';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,6 +13,123 @@ const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10) || 3000;
 
 app.use(express.json());
+
+interface ServerNotificationPayload {
+  id: string;
+  userId?: string;
+  recipientRole?: string;
+  targetUserId?: string;
+  targetDonorId?: string;
+  targetEmail?: string;
+  actorName?: string;
+  actorRole?: string;
+  sourceClientId?: string;
+  entityType?: string;
+  title: string;
+  message: string;
+  type: 'emergency' | 'match' | 'campaign' | 'system' | 'reminder';
+  category?: string;
+  targetTab?: string;
+  read: boolean;
+  actionLink?: string;
+  timestamp: string;
+}
+
+const MAX_SERVER_NOTIFICATIONS = 120;
+const serverNotifications: ServerNotificationPayload[] = [];
+const serverNotificationIds = new Set<string>();
+const wsClients = new Set<WebSocket>();
+
+function recordServerNotification(raw: Partial<ServerNotificationPayload>): {
+  notification: ServerNotificationPayload;
+  isNew: boolean;
+} {
+  const id =
+    typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim()
+      : `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const existing = serverNotifications.find((n) => n.id === id);
+  if (existing) {
+    return { notification: existing, isNew: false };
+  }
+
+  const normalized: ServerNotificationPayload = {
+    id,
+    userId: raw.userId,
+    recipientRole: raw.recipientRole,
+    targetUserId: raw.targetUserId,
+    targetDonorId: raw.targetDonorId,
+    targetEmail: raw.targetEmail,
+    actorName: raw.actorName,
+    actorRole: raw.actorRole,
+    sourceClientId: raw.sourceClientId,
+    entityType: raw.entityType,
+    title: String(raw.title || 'BDS Notification'),
+    message: String(raw.message || ''),
+    type: (raw.type as ServerNotificationPayload['type']) || 'system',
+    category: raw.category,
+    targetTab: raw.targetTab,
+    read: Boolean(raw.read),
+    actionLink: raw.actionLink,
+    timestamp: raw.timestamp || new Date().toISOString(),
+  };
+
+  serverNotificationIds.add(id);
+  serverNotifications.unshift(normalized);
+  if (serverNotifications.length > MAX_SERVER_NOTIFICATIONS) {
+    const removed = serverNotifications.pop();
+    if (removed) serverNotificationIds.delete(removed.id);
+  }
+  return { notification: normalized, isNew: true };
+}
+
+function broadcastWsEvent(event: string, payload: unknown, excludeSocket?: WebSocket) {
+  const serialized = JSON.stringify({ event, payload });
+  for (const client of wsClients) {
+    if (client !== excludeSocket && client.readyState === WebSocket.OPEN) {
+      try {
+        client.send(serialized);
+      } catch {
+        // ignore closed client socket
+      }
+    }
+  }
+}
+
+app.get('/api/notifications', (_req, res) => {
+  res.json({ notifications: serverNotifications });
+});
+
+app.post('/api/notifications', (req, res) => {
+  const body = req.body;
+  if (!body || typeof body.title !== 'string' || !body.title.trim()) {
+    return res.status(400).json({ error: 'Notification title is required' });
+  }
+  const { notification, isNew } = recordServerNotification(body);
+  if (isNew) {
+    broadcastWsEvent('notification:created', notification);
+  }
+  return res.status(isNew ? 201 : 200).json({ notification, isNew });
+});
+
+app.patch('/api/notifications/read', (req, res) => {
+  const { id, all } = req.body || {};
+  if (all) {
+    for (const n of serverNotifications) {
+      n.read = true;
+    }
+    broadcastWsEvent('notification:read', { all: true });
+    return res.json({ ok: true });
+  }
+  if (typeof id === 'string' && id.trim()) {
+    const target = serverNotifications.find((n) => n.id === id);
+    if (target) target.read = true;
+    broadcastWsEvent('notification:read', { id });
+    return res.json({ ok: true });
+  }
+  return res.status(400).json({ error: 'Provide notification id or all: true' });
+});
 
 // Initialize Gemini client with user-agent
 const ai = new GoogleGenAI({
@@ -133,7 +252,75 @@ if (!isProduction) {
   });
 }
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+const httpServer = http.createServer(app);
+
+const wss = new WebSocketServer({
+  server: httpServer,
+  path: '/ws/notifications',
+});
+
+wss.on('connection', (socket) => {
+  wsClients.add(socket);
+
+  try {
+    socket.send(
+      JSON.stringify({
+        event: 'notifications:init',
+        payload: serverNotifications,
+      })
+    );
+  } catch {
+    // ignore initial send error
+  }
+
+  socket.on('message', (rawData) => {
+    try {
+      const parsed = JSON.parse(String(rawData));
+      if (!parsed || typeof parsed.event !== 'string') return;
+
+      if (parsed.event === 'ping') {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ event: 'pong' }));
+        }
+        return;
+      }
+
+      if (parsed.event === 'notification:emit' && parsed.payload && parsed.payload.title) {
+        const { notification, isNew } = recordServerNotification(parsed.payload);
+        if (isNew) {
+          broadcastWsEvent('notification:created', notification, socket);
+        }
+        return;
+      }
+
+      if (parsed.event === 'notification:read' && parsed.payload) {
+        const { id, all } = parsed.payload;
+        if (all) {
+          for (const n of serverNotifications) {
+            n.read = true;
+          }
+          broadcastWsEvent('notification:read', { all: true }, socket);
+        } else if (typeof id === 'string' && id.trim()) {
+          const target = serverNotifications.find((n) => n.id === id);
+          if (target) target.read = true;
+          broadcastWsEvent('notification:read', { id }, socket);
+        }
+      }
+    } catch {
+      // ignore malformed messages
+    }
+  });
+
+  socket.on('close', () => {
+    wsClients.delete(socket);
+  });
+
+  socket.on('error', () => {
+    wsClients.delete(socket);
+  });
+});
+
+const server = httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`Server listening on 0.0.0.0:${PORT} (${isProduction ? 'production' : 'development'})`);
 });
 
@@ -142,12 +329,14 @@ server.on('error', (err) => {
 });
 
 process.on('SIGTERM', () => {
+  wss.close();
   server.close(() => {
     process.exit(0);
   });
 });
 
 process.on('SIGINT', () => {
+  wss.close();
   server.close(() => {
     process.exit(0);
   });

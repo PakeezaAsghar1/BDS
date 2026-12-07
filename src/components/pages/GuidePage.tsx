@@ -458,8 +458,8 @@ export const GuidePage: React.FC = () => {
         </div>
 
         {/* Interactive Compatibility Matrix Section */}
-        <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/80 shadow-xs">
-          <div className="max-w-2xl mb-6">
+        <div className="bg-white rounded-3xl p-4 sm:p-8 lg:p-10 border border-slate-200/80 shadow-xs">
+          <div className="max-w-2xl mb-4 sm:mb-6">
             <span className="text-xs font-bold uppercase tracking-wider text-[#B4232C]">Interactive Tool</span>
             <h2 className="text-2xl font-extrabold text-slate-900 mt-1">Check Blood Compatibility</h2>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">

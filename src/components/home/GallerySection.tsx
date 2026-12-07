@@ -6,53 +6,63 @@ import {
   Share2,
   ArrowRight,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  SlidersHorizontal
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ScrollReveal } from '../common/ScrollReveal';
-import { GALLERY_ITEMS, GalleryItem } from '../../data/galleryData';
+import { GalleryItem } from '../../data/galleryData';
 
 export const GallerySection: React.FC = () => {
-  const { navigate, showToast } = useApp();
+  const { navigate, showToast, galleryItems, currentRole } = useApp();
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
+  const canManageGallery = currentRole === 'admin' || currentRole === 'coordinator';
 
   // Divide images equally: Half on 1st layer (top), half on 2nd layer (below)
-  const halfCount = Math.ceil(GALLERY_ITEMS.length / 2);
-  const firstLayerBase = GALLERY_ITEMS.slice(0, halfCount); // 1st layer: 4 images
-  const secondLayerBase = GALLERY_ITEMS.slice(halfCount);    // 2nd layer: 4 images
+  const halfCount = Math.ceil(galleryItems.length / 2);
+  const firstLayerBase = galleryItems.slice(0, halfCount);
+  const secondLayerBase =
+    galleryItems.slice(halfCount).length > 0 ? galleryItems.slice(halfCount) : firstLayerBase;
 
   // 2x duplication is mathematically optimal for continuous marquee without DOM bloating
-  const firstLayer = [...firstLayerBase, ...firstLayerBase];
-  const secondLayer = [...secondLayerBase, ...secondLayerBase];
+  const firstLayer = firstLayerBase.length > 0 ? [...firstLayerBase, ...firstLayerBase] : [];
+  const secondLayer = secondLayerBase.length > 0 ? [...secondLayerBase, ...secondLayerBase] : [];
+
+  const safeSelectedIndex =
+    selectedPhotoIndex !== null && galleryItems.length > 0
+      ? Math.min(selectedPhotoIndex, galleryItems.length - 1)
+      : null;
 
   // Lightbox keyboard controls
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (selectedPhotoIndex === null) return;
+      if (safeSelectedIndex === null || galleryItems.length === 0) return;
       if (e.key === 'Escape') setSelectedPhotoIndex(null);
       if (e.key === 'ArrowRight') {
-        setSelectedPhotoIndex((prev) => (prev !== null ? (prev + 1) % GALLERY_ITEMS.length : null));
+        setSelectedPhotoIndex((prev) =>
+          prev !== null ? (prev + 1) % galleryItems.length : null
+        );
       }
       if (e.key === 'ArrowLeft') {
         setSelectedPhotoIndex((prev) =>
-          prev !== null ? (prev - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length : null
+          prev !== null ? (prev - 1 + galleryItems.length) % galleryItems.length : null
         );
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedPhotoIndex]);
+  }, [safeSelectedIndex, galleryItems.length]);
 
   const handleSharePhoto = (item: GalleryItem, e: React.MouseEvent) => {
     e.stopPropagation();
     if (navigator.clipboard) {
       navigator.clipboard.writeText(window.location.origin + '#gallery');
-      showToast('Photo details link copied to clipboard!', 'info');
+      showToast('Link Copied', `Share link for "${item.title}" copied to clipboard!`, 'info');
     }
   };
 
   const renderCard = (item: GalleryItem, idx: number, layer: 'top' | 'bottom') => {
-    const originalIndex = GALLERY_ITEMS.findIndex((g) => g.id === item.id);
+    const originalIndex = galleryItems.findIndex((g) => g.id === item.id);
     return (
       <div
         key={`${layer}-${item.id}-${idx}`}
@@ -124,8 +134,18 @@ export const GallerySection: React.FC = () => {
             </ScrollReveal>
           </div>
 
-          {/* View All Button - Redirects to dedicated Our Gallery Page */}
-          <div className="flex-shrink-0 flex items-center gap-3">
+          {/* Action Buttons */}
+          <div className="flex-shrink-0 flex flex-wrap items-center gap-3">
+            {canManageGallery && (
+              <button
+                onClick={() => navigate('gallery')}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white border border-neutral-300 text-neutral-800 hover:bg-neutral-50 font-semibold text-sm shadow-xs transition-all cursor-pointer"
+                title="Manage, add, replace, or edit gallery photos"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-red-600" />
+                <span>Manage Gallery</span>
+              </button>
+            )}
             <button
               onClick={() => navigate('gallery')}
               className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 text-white font-semibold text-sm sm:text-base shadow-md hover:shadow-lg hover:from-red-700 hover:to-rose-700 active:scale-95 transition-all cursor-pointer group btn-subtle-lift"
@@ -139,28 +159,43 @@ export const GallerySection: React.FC = () => {
       </div>
 
       {/* DUAL LAYER MOVING CARDS CONTAINER */}
-      <div className="relative z-10 w-full overflow-hidden py-2 space-y-6 sm:space-y-8">
-        {/* Edge Gradient Overlays for Smooth Cinematic Fade Out */}
-        <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-12 sm:w-24 md:w-36 bg-gradient-to-r from-[#FAF9F7] via-[#FAF9F7]/80 to-transparent z-20" />
-        <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-12 sm:w-24 md:w-36 bg-gradient-to-l from-[#FAF9F7] via-[#FAF9F7]/80 to-transparent z-20" />
+      {galleryItems.length === 0 ? (
+        <div className="relative z-10 max-w-md mx-auto bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-xs">
+          <Camera className="w-8 h-8 text-neutral-300 mx-auto mb-2" />
+          <p className="text-sm font-bold text-neutral-800">No gallery photos available yet</p>
+          {canManageGallery && (
+            <button
+              onClick={() => navigate('gallery')}
+              className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
+            >
+              <span>Add Photos in Gallery</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="relative z-10 w-full overflow-hidden py-2 space-y-6 sm:space-y-8">
+          {/* Edge Gradient Overlays for Smooth Cinematic Fade Out */}
+          <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-12 sm:w-24 md:w-36 bg-gradient-to-r from-[#FAF9F7] via-[#FAF9F7]/80 to-transparent z-20" />
+          <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-12 sm:w-24 md:w-36 bg-gradient-to-l from-[#FAF9F7] via-[#FAF9F7]/80 to-transparent z-20" />
 
-        {/* 1ST LAYER: Half of the images moving continuously left */}
-        <div className="relative w-full overflow-hidden">
-          <div className="flex animate-marquee-left pause-on-hover py-1">
-            {firstLayer.map((item, index) => renderCard(item, index, 'top'))}
+          {/* 1ST LAYER: Half of the images moving continuously left */}
+          <div className="relative w-full overflow-hidden">
+            <div className="flex animate-marquee-left pause-on-hover py-1">
+              {firstLayer.map((item, index) => renderCard(item, index, 'top'))}
+            </div>
+          </div>
+
+          {/* 2ND LAYER: Half of the images moving continuously in reverse (right) below */}
+          <div className="relative w-full overflow-hidden">
+            <div className="flex animate-marquee-right pause-on-hover py-1">
+              {secondLayer.map((item, index) => renderCard(item, index, 'bottom'))}
+            </div>
           </div>
         </div>
-
-        {/* 2ND LAYER: Half of the images moving continuously in reverse (right) below */}
-        <div className="relative w-full overflow-hidden">
-          <div className="flex animate-marquee-right pause-on-hover py-1">
-            {secondLayer.map((item, index) => renderCard(item, index, 'bottom'))}
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* FULLSCREEN LIGHTBOX MODAL */}
-      {selectedPhotoIndex !== null && (
+      {safeSelectedIndex !== null && galleryItems[safeSelectedIndex] && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4 sm:p-6 transition-all duration-300"
           onClick={() => setSelectedPhotoIndex(null)}
@@ -174,21 +209,21 @@ export const GallerySection: React.FC = () => {
               <div className="flex items-center gap-2.5">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                 <span className="text-xs font-semibold text-neutral-300 uppercase tracking-wider">
-                  Photo {selectedPhotoIndex + 1} of {GALLERY_ITEMS.length} &bull;{' '}
-                  {GALLERY_ITEMS[selectedPhotoIndex].categoryLabel}
+                  Photo {safeSelectedIndex + 1} of {galleryItems.length} &bull;{' '}
+                  {galleryItems[safeSelectedIndex].categoryLabel}
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={(e) => handleSharePhoto(GALLERY_ITEMS[selectedPhotoIndex], e)}
-                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors"
+                  onClick={(e) => handleSharePhoto(galleryItems[safeSelectedIndex], e)}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors cursor-pointer"
                   title="Copy share link"
                 >
                   <Share2 className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setSelectedPhotoIndex(null)}
-                  className="p-2 rounded-lg bg-white/10 hover:bg-red-600 text-neutral-300 hover:text-white transition-colors"
+                  className="p-2 rounded-lg bg-white/10 hover:bg-red-600 text-neutral-300 hover:text-white transition-colors cursor-pointer"
                   title="Close (Esc)"
                 >
                   <X className="w-5 h-5" />
@@ -199,8 +234,8 @@ export const GallerySection: React.FC = () => {
             {/* Modal Image Area */}
             <div className="relative flex-1 bg-black flex items-center justify-center min-h-[300px] max-h-[60vh] overflow-hidden">
               <img
-                src={GALLERY_ITEMS[selectedPhotoIndex].image}
-                alt={GALLERY_ITEMS[selectedPhotoIndex].title}
+                src={galleryItems[safeSelectedIndex].image}
+                alt={galleryItems[safeSelectedIndex].title}
                 className="max-h-full max-w-full object-contain"
               />
 
@@ -208,7 +243,7 @@ export const GallerySection: React.FC = () => {
               <button
                 onClick={() =>
                   setSelectedPhotoIndex(
-                    (selectedPhotoIndex - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length
+                    (safeSelectedIndex - 1 + galleryItems.length) % galleryItems.length
                   )
                 }
                 className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 hover:bg-red-600 text-white border border-white/20 transition-all cursor-pointer"
@@ -218,7 +253,7 @@ export const GallerySection: React.FC = () => {
               </button>
               <button
                 onClick={() =>
-                  setSelectedPhotoIndex((selectedPhotoIndex + 1) % GALLERY_ITEMS.length)
+                  setSelectedPhotoIndex((safeSelectedIndex + 1) % galleryItems.length)
                 }
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 hover:bg-red-600 text-white border border-white/20 transition-all cursor-pointer"
                 title="Next photo (Arrow Right)"
@@ -229,16 +264,21 @@ export const GallerySection: React.FC = () => {
 
             {/* Modal Details Footer: Just Category Title */}
             <div className="p-4 sm:p-5 bg-neutral-900 border-t border-white/10 flex items-center justify-between gap-3">
-              <h3 className="text-base sm:text-lg font-bold text-white truncate">
-                {GALLERY_ITEMS[selectedPhotoIndex].categoryLabel}
-              </h3>
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-bold text-white truncate">
+                  {galleryItems[safeSelectedIndex].title}
+                </h3>
+                <p className="text-xs text-neutral-400 truncate">
+                  {galleryItems[safeSelectedIndex].categoryLabel} • {galleryItems[safeSelectedIndex].location}
+                </p>
+              </div>
 
               <button
                 onClick={() => {
                   setSelectedPhotoIndex(null);
                   navigate('gallery');
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors flex-shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors flex-shrink-0 cursor-pointer"
               >
                 <span>View All in Gallery Page</span>
                 <ArrowRight className="w-3.5 h-3.5" />

@@ -2,10 +2,17 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
 import { StatusBadge } from '../common/StatusBadge';
-import { PlusCircle, FileText, Clock, MapPin, ArrowRight, ShieldCheck } from 'lucide-react';
+import { PlusCircle, FileText, MapPin, ArrowRight, Bell, CheckCircle2 } from 'lucide-react';
 
 export const RequesterDashboard: React.FC = () => {
-  const { requests, navigate, currentUser } = useApp();
+  const {
+    requests,
+    navigate,
+    notifications,
+    unreadNotificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useApp();
 
   return (
     <div className="py-10 bg-[#FAF9F7] min-h-screen" id="requester-dashboard-page">
@@ -36,6 +43,68 @@ export const RequesterDashboard: React.FC = () => {
               <span>Routine Request</span>
             </button>
           </div>
+        </div>
+
+        {/* Live Status Notifications */}
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-red-50 text-[#B4232C] flex items-center justify-center">
+                <Bell className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                  Live Dispatch Updates {unreadNotificationCount > 0 ? `(${unreadNotificationCount} new)` : ''}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Instant alerts when BDS coordinators review or update your blood requests
+                </p>
+              </div>
+            </div>
+            {unreadNotificationCount > 0 && (
+              <button
+                onClick={markAllNotificationsRead}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#B4232C] bg-red-50 hover:bg-red-100 transition-colors shrink-0 cursor-pointer"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+
+          {notifications.length === 0 ? (
+            <div className="py-5 px-4 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center gap-2.5 text-xs text-slate-500">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>You are up to date. Any request status changes from the BDS team will appear here live.</span>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 overflow-hidden">
+              {notifications.slice(0, 6).map((n) => (
+                <div
+                  key={n.id}
+                  onClick={() => markNotificationRead(n.id)}
+                  className={`p-4 flex items-start justify-between gap-4 cursor-pointer hover:bg-slate-50 transition-colors ${
+                    !n.read ? 'bg-red-50/40' : 'bg-white'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs sm:text-sm font-extrabold text-slate-900">{n.title}</span>
+                      {!n.read && <span className="w-2 h-2 rounded-full bg-[#B4232C]" />}
+                      {n.actorName && (
+                        <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                          By {n.actorName}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{n.message}</p>
+                  </div>
+                  <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                    {new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Requests List */}

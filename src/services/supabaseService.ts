@@ -304,6 +304,7 @@ export const SupabaseDataService = {
 
   // 1. AUTH & USERS
   async registerUser(userData: {
+    id?: string;
     name: string;
     email: string;
     phone: string;
@@ -313,8 +314,10 @@ export const SupabaseDataService = {
     campus?: string;
     specialId?: string;
     bloodGroup?: BloodGroup;
+    passwordHash?: string;
   }): Promise<User> {
-    const userId = `u-${Date.now().toString(36)}`;
+    const userId = userData.id || `u-${Date.now().toString(36)}`;
+    const nowIso = new Date().toISOString();
     const userRow = {
       id: userId,
       email: userData.email.toLowerCase().trim(),
@@ -325,11 +328,13 @@ export const SupabaseDataService = {
       department: userData.department,
       student_batch: userData.batch,
       special_id: userData.specialId,
-      created_at: new Date().toISOString(),
+      password_hash: userData.passwordHash,
+      created_at: nowIso,
+      updated_at: nowIso,
     };
 
     try {
-      const { data, error } = await supabase.from('users').insert(userRow).select().single();
+      const { error } = await supabase.from('users').upsert(userRow);
       if (error) {
         console.warn('Supabase registerUser warning:', error.message);
       }
@@ -339,13 +344,15 @@ export const SupabaseDataService = {
 
     return {
       id: userId,
-      name: userData.name,
-      email: userData.email,
-      phone: userData.phone,
+      name: userData.name.trim(),
+      email: userData.email.toLowerCase().trim(),
+      phone: userData.phone.trim(),
       role: userData.role,
-      campus: userData.campus,
+      campus: userData.campus || 'UET Narowal Campus',
       department: userData.department,
-      createdAt: new Date().toISOString(),
+      specialId: userData.specialId,
+      passwordHash: userData.passwordHash,
+      createdAt: nowIso,
     };
   },
 
@@ -366,6 +373,8 @@ export const SupabaseDataService = {
           role: (data.role as UserRole) || role || 'donor',
           campus: data.campus,
           department: data.department,
+          specialId: data.special_id || undefined,
+          passwordHash: data.password_hash || undefined,
           avatarUrl: data.avatar_url,
           createdAt: data.created_at,
         };
@@ -374,6 +383,62 @@ export const SupabaseDataService = {
       console.warn('Supabase loginUser query note:', err);
     }
     return null;
+  },
+
+  async getAdminUsers(): Promise<User[] | null> {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'admin')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data || []).map((row: any) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone || '',
+        role: 'admin' as UserRole,
+        campus: row.campus || 'UET Narowal Campus',
+        department: row.department || 'Executive Council, UET Narowal',
+        specialId: row.special_id || undefined,
+        designation: row.student_batch || 'Administrator',
+        passwordHash: row.password_hash || undefined,
+        status: 'Active' as const,
+        createdAt: row.created_at || new Date().toISOString(),
+      }));
+    } catch {
+      return null;
+    }
+  },
+
+  async upsertAdminUser(admin: User): Promise<void> {
+    try {
+      await supabase.from('users').upsert({
+        id: admin.id,
+        email: admin.email.toLowerCase().trim(),
+        name: admin.name.trim(),
+        phone: admin.phone.trim(),
+        role: 'admin',
+        campus: admin.campus || 'UET Narowal Campus',
+        department: admin.department || 'Executive Council, UET Narowal',
+        student_batch: admin.designation || 'Administrator',
+        special_id: admin.specialId,
+        password_hash: admin.passwordHash,
+        created_at: admin.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('Supabase upsertAdminUser notice:', err);
+    }
+  },
+
+  async deleteAdminUser(id: string): Promise<void> {
+    try {
+      await supabase.from('users').delete().eq('id', id);
+    } catch (err) {
+      console.warn('Supabase deleteAdminUser notice:', err);
+    }
   },
 
   // 2. DONORS
@@ -394,6 +459,7 @@ export const SupabaseDataService = {
     const id = donor.id || `d-${Date.now().toString(36)}`;
     const fullDonor: Donor = {
       id,
+      donorId: donor.donorId,
       userId: donor.userId || `u-${Date.now().toString(36)}`,
       name: donor.name || 'Anonymous Donor',
       email: donor.email || '',
@@ -436,9 +502,13 @@ export const SupabaseDataService = {
   async updateDonor(id: string, updates: Partial<Donor>): Promise<void> {
     try {
       const dbUpdates: any = {};
+      if (updates.donorId) dbUpdates.donor_id = updates.donorId;
       if (updates.availabilityStatus) dbUpdates.availability_status = updates.availabilityStatus;
       if (updates.emergencyAvailable !== undefined) dbUpdates.emergency_available = updates.emergencyAvailable;
       if (updates.verificationStatus) dbUpdates.verification_status = updates.verificationStatus;
+      if (updates.verificationNotes !== undefined) dbUpdates.verification_notes = updates.verificationNotes;
+      if (updates.verifiedBy !== undefined) dbUpdates.verified_by = updates.verifiedBy;
+      if (updates.verifiedAt !== undefined) dbUpdates.verified_at = updates.verifiedAt;
       if (updates.donationCount !== undefined) dbUpdates.donation_count = updates.donationCount;
       if (updates.lastDonationDate) dbUpdates.last_donation_date = updates.lastDonationDate;
       if (updates.phone) dbUpdates.phone = updates.phone;
@@ -686,6 +756,22 @@ export const SupabaseDataService = {
     }
   },
 
+  async updateContactMessageStatus(
+    id: string,
+    status: 'New' | 'In Review' | 'Resolved',
+    resolvedBy?: string
+  ): Promise<void> {
+    try {
+      const dbUpdates: Record<string, any> = { status };
+      if (status === 'Resolved' && resolvedBy) {
+        dbUpdates.resolved_by = resolvedBy;
+      }
+      await supabase.from('contact_messages').update(dbUpdates).eq('id', id);
+    } catch (err) {
+      console.warn('Supabase updateContactMessageStatus notice:', err);
+    }
+  },
+
   // 5. ARTICLES
   async getArticles(): Promise<Article[] | null> {
     try {
@@ -729,7 +815,7 @@ export const SupabaseDataService = {
       publishedDate: article.publishedDate || new Date().toISOString().split('T')[0],
       updatedDate: new Date().toISOString().split('T')[0],
       tags: article.tags || ['Blood Donation', 'UET Narowal'],
-      featuredImage: article.featuredImage || 'https://images.unsplash.com/photo-1615461066841-6116e61058f4?w=1200&h=600&fit=crop',
+      featuredImage: article.featuredImage || '/images/guide/why-donate-blood.jpeg',
       isCommunitySubmission: article.isCommunitySubmission || false,
       submittedAt: article.submittedAt,
       reviewedBy: article.reviewedBy,
@@ -808,7 +894,7 @@ export const SupabaseDataService = {
       registeredCount: campaign.registeredCount || 0,
       capacity: campaign.capacity || 150,
       status: campaign.status || 'Upcoming',
-      featuredImage: campaign.featuredImage || 'https://images.unsplash.com/photo-1615461066841-6116e61058f4?w=1200&h=600&fit=crop',
+      featuredImage: campaign.featuredImage || '/images/events/blood-drive-cs-dept-2026.jpeg',
       organizer: campaign.organizer || 'Blood Donor Society UET Narowal',
       eligibilityNotes: campaign.eligibilityNotes || [],
       timeSlots: campaign.timeSlots || ['09:00 AM - 11:00 AM', '11:00 AM - 01:00 PM', '02:00 PM - 04:00 PM'],
@@ -897,6 +983,35 @@ export const SupabaseDataService = {
   },
 
   // 7. VOLUNTEERS
+  async getVolunteers(): Promise<Volunteer[] | null> {
+    try {
+      const { data, error } = await supabase
+        .from('volunteers')
+        .select('*')
+        .order('applied_at', { ascending: false });
+      if (error) throw error;
+      return (data || []).map((row: any) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email || '',
+        phone: row.phone || '',
+        campus: row.campus || 'UET Narowal Campus',
+        department: row.department || '',
+        batch: row.batch || '',
+        skills: Array.isArray(row.skills) ? row.skills : [],
+        preferredRole: row.preferred_role || 'Campus Coordination',
+        statement: row.statement || '',
+        status: row.status || 'Pending Review',
+        rejectionReason: row.rejection_reason || undefined,
+        reviewedBy: row.reviewed_by || undefined,
+        reviewedAt: row.reviewed_at || undefined,
+        appliedAt: row.applied_at || new Date().toISOString(),
+      }));
+    } catch (err) {
+      return null;
+    }
+  },
+
   async applyVolunteer(vol: Partial<Volunteer>): Promise<Volunteer> {
     const id = vol.id || `vol-${Date.now().toString(36)}`;
     const fullVol: Volunteer = {
@@ -942,7 +1057,7 @@ export const SupabaseDataService = {
     reviewer?: string
   ): Promise<void> {
     try {
-      const dbUpdates: any = { status };
+      const dbUpdates: any = { status, reviewed_at: new Date().toISOString() };
       if (reason) dbUpdates.rejection_reason = reason;
       if (reviewer) dbUpdates.reviewed_by = reviewer;
       await supabase.from('volunteers').update(dbUpdates).eq('id', volId);
@@ -953,7 +1068,6 @@ export const SupabaseDataService = {
 
   // 8. AUDIT LOGS & NOTIFICATIONS
   async logAudit(action: string, details: string, performerName: string, performerRole: string): Promise<void> {
-
     try {
       await supabase.from('audit_logs').insert({
         id: `aud-${Date.now().toString(36)}`,
@@ -968,19 +1082,50 @@ export const SupabaseDataService = {
     }
   },
 
-  async createNotification(notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>): Promise<NotificationItem> {
+  async getNotifications(): Promise<NotificationItem[] | null> {
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .order('timestamp', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return (data || []).map((row: any) => ({
+        id: row.id,
+        userId: row.user_id || undefined,
+        recipientRole: (row.recipient_role as UserRole) || undefined,
+        targetUserId: row.target_user_id || undefined,
+        targetDonorId: row.target_donor_id || undefined,
+        targetEmail: row.target_email || undefined,
+        actorName: row.actor_name || undefined,
+        actorRole: (row.actor_role as UserRole) || undefined,
+        entityType: row.entity_type || undefined,
+        title: row.title || 'BDS Notification',
+        message: row.message || '',
+        type: (row.type as NotificationItem['type']) || 'system',
+        category: row.category || undefined,
+        targetTab: row.target_tab || undefined,
+        read: Boolean(row.read),
+        actionLink: row.action_link || undefined,
+        timestamp: row.timestamp || new Date().toISOString(),
+      }));
+    } catch (err) {
+      return null;
+    }
+  },
+
+  async createNotification(
+    notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'> & Partial<Pick<NotificationItem, 'id' | 'timestamp' | 'read'>>
+  ): Promise<NotificationItem> {
     const fullNotif: NotificationItem = {
-      id: `notif-${Date.now().toString(36)}`,
-      title: notif.title,
-      message: notif.message,
-      type: notif.type,
-      recipientRole: notif.recipientRole,
-      actionLink: notif.actionLink,
-      read: false,
-      timestamp: new Date().toISOString(),
+      ...notif,
+      id: notif.id || `notif-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      userId: notif.userId || notif.targetUserId,
+      read: notif.read ?? false,
+      timestamp: notif.timestamp || new Date().toISOString(),
     };
     try {
-      await supabase.from('notifications').insert({
+      await supabase.from('notifications').upsert({
         id: fullNotif.id,
         user_id: fullNotif.userId,
         recipient_role: fullNotif.recipientRole,
@@ -995,5 +1140,21 @@ export const SupabaseDataService = {
       // Non-blocking
     }
     return fullNotif;
+  },
+
+  async markNotificationRead(id: string): Promise<void> {
+    try {
+      await supabase.from('notifications').update({ read: true }).eq('id', id);
+    } catch {
+      // Non-blocking
+    }
+  },
+
+  async markAllNotificationsRead(): Promise<void> {
+    try {
+      await supabase.from('notifications').update({ read: true }).eq('read', false);
+    } catch {
+      // Non-blocking
+    }
   },
 };

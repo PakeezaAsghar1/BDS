@@ -69,13 +69,13 @@ export const HeroSearchSection: React.FC = () => {
     };
   }, []);
 
-  // 5 friendly university lifesaver avatars matching reference image
+  // 5 friendly university lifesaver initials badges
   const lifesaverAvatars = [
-    { name: 'Hamza (EE)', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&h=120&fit=crop&crop=face' },
-    { name: 'Ayesha (CS)', img: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=120&h=120&fit=crop&crop=face' },
-    { name: 'Bilal (ME)', img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&h=120&fit=crop&crop=face' },
-    { name: 'Fatima (CE)', img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=120&h=120&fit=crop&crop=face' },
-    { name: 'Usman (Staff)', img: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=120&h=120&fit=crop&crop=face' },
+    { name: 'Hamza (EE)', initials: 'H', bgClass: 'bg-red-100 text-[#B4232C]' },
+    { name: 'Ayesha (CS)', initials: 'A', bgClass: 'bg-rose-100 text-rose-700' },
+    { name: 'Bilal (ME)', initials: 'B', bgClass: 'bg-amber-100 text-amber-800' },
+    { name: 'Fatima (CE)', initials: 'F', bgClass: 'bg-emerald-100 text-emerald-700' },
+    { name: 'Usman (Staff)', initials: 'U', bgClass: 'bg-slate-100 text-slate-700' },
   ];
 
   // Dynamic live blood units count matching the reference image layout
@@ -254,13 +254,14 @@ export const HeroSearchSection: React.FC = () => {
               <div className="flex items-center gap-2 mb-3.5">
                 <div className="flex -space-x-2 overflow-hidden p-0.5">
                   {lifesaverAvatars.map((avatar, idx) => (
-                    <img
+                    <span
                       key={idx}
-                      src={avatar.img}
-                      alt={avatar.name}
                       title={avatar.name}
-                      className="inline-block w-6 h-6 sm:w-7 sm:h-7 rounded-full ring-2 ring-white object-cover shadow-2xs"
-                    />
+                      aria-label={avatar.name}
+                      className={`inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-full ring-2 ring-white font-extrabold text-[10px] sm:text-xs shadow-2xs ${avatar.bgClass}`}
+                    >
+                      {avatar.initials}
+                    </span>
                   ))}
                 </div>
                 <div className="text-[9.5px] sm:text-[10.5px] font-bold text-slate-800 leading-tight">

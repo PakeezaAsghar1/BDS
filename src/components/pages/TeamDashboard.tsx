@@ -15,6 +15,7 @@ import {
   Campaign,
   Volunteer,
   NotificationItem,
+  User as UserType,
 } from '../../types';
 import { SupabaseContactMessage } from '../../services/supabaseService';
 import { COMPATIBILITY_DATA, UET_CAMPUSES, MAJOR_HOSPITALS } from '../../data/mockData';
@@ -80,7 +81,19 @@ import {
   Globe,
   Download,
   FileSpreadsheet,
+  Shield,
+  KeyRound,
+  Copy,
+  Eye,
+  EyeOff,
+  UserPlus,
+  Camera,
+  FolderPlus,
+  Layers,
+  RotateCcw,
 } from 'lucide-react';
+import { GalleryItem, GalleryAlbum } from '../../data/galleryData';
+import { readImageFileAsDataUrl } from '../../utils/imageUpload';
 
 export type TeamTab =
   | 'overview'
@@ -91,9 +104,11 @@ export type TeamTab =
   | 'donors-directory'
   | 'donation-record'
   | 'drives'
+  | 'gallery-management'
   | 'donation-verifications'
   | 'volunteers'
   | 'team-management'
+  | 'admin-management'
   | 'guide-approvals'
   | 'contact-inquiries'
   | 'notifications'
@@ -223,6 +238,36 @@ export const getNotificationMeta = (notif: NotificationItem) => {
   const cat = notif.category;
 
   if (
+    cat === 'donor_verification' ||
+    title.includes('donor verified') ||
+    title.includes('donor marked')
+  ) {
+    return {
+      tab: 'donor-verification' as TeamTab,
+      label: 'Donor Verification',
+      badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+      dotColor: 'bg-emerald-500',
+      icon: ShieldCheck,
+      iconBg: 'bg-emerald-100 text-emerald-700',
+    };
+  }
+  if (
+    cat === 'donor_update' ||
+    title.includes('donor availability') ||
+    title.includes('donor profile') ||
+    title.includes('donor emergency') ||
+    title.includes('donor removed')
+  ) {
+    return {
+      tab: 'donor-management' as TeamTab,
+      label: 'Donor Registry',
+      badgeColor: 'bg-teal-50 text-teal-800 border-teal-200/80',
+      dotColor: 'bg-teal-500',
+      icon: Users,
+      iconBg: 'bg-teal-100 text-teal-700',
+    };
+  }
+  if (
     cat === 'donor_registration' ||
     title.includes('donor application') ||
     title.includes('donor registration') ||
@@ -254,14 +299,27 @@ export const getNotificationMeta = (notif: NotificationItem) => {
       iconBg: 'bg-red-100 text-[#C62828]',
     };
   }
+  if (cat === 'donation_verification' || title.includes('donation verified') || title.includes('donation completed') || title.includes('donation record')) {
+    return {
+      tab: 'donation-verifications' as TeamTab,
+      label: 'Donation Record',
+      badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+      dotColor: 'bg-emerald-600',
+      icon: FileCheck,
+      iconBg: 'bg-emerald-100 text-emerald-700',
+    };
+  }
   if (
+    cat === 'request_status' ||
     cat === 'blood_request' ||
     title.includes('blood request') ||
+    title.includes('coordinator assigned') ||
+    title.includes('donor(s) dispatched') ||
     msg.includes('unit(s) requested')
   ) {
     return {
       tab: 'requests' as TeamTab,
-      label: 'Blood Request',
+      label: cat === 'request_status' ? 'Request Update' : 'Blood Request',
       badgeColor: 'bg-rose-50 text-rose-700 border-rose-200/80',
       dotColor: 'bg-rose-500',
       icon: Droplet,
@@ -269,13 +327,14 @@ export const getNotificationMeta = (notif: NotificationItem) => {
     };
   }
   if (
+    cat === 'volunteer_decision' ||
     cat === 'volunteer_application' ||
     title.includes('volunteer') ||
     msg.includes('applied for "')
   ) {
     return {
       tab: 'volunteers' as TeamTab,
-      label: 'Volunteer App',
+      label: cat === 'volunteer_decision' ? 'Volunteer Decision' : 'Volunteer App',
       badgeColor: 'bg-purple-50 text-purple-700 border-purple-200/80',
       dotColor: 'bg-purple-500',
       icon: HeartHandshake,
@@ -283,6 +342,7 @@ export const getNotificationMeta = (notif: NotificationItem) => {
     };
   }
   if (
+    cat === 'article_decision' ||
     cat === 'article_submission' ||
     title.includes('guide') ||
     title.includes('article') ||
@@ -291,7 +351,7 @@ export const getNotificationMeta = (notif: NotificationItem) => {
   ) {
     return {
       tab: 'guide-approvals' as TeamTab,
-      label: 'Guide (Article)',
+      label: cat === 'article_decision' ? 'Guide Decision' : 'Guide (Article)',
       badgeColor: 'bg-amber-50 text-amber-700 border-amber-200/80',
       dotColor: 'bg-amber-500',
       icon: BookOpen,
@@ -313,7 +373,7 @@ export const getNotificationMeta = (notif: NotificationItem) => {
       iconBg: 'bg-sky-100 text-sky-700',
     };
   }
-  if (cat === 'campaign' || notif.type === 'campaign' || title.includes('campaign') || title.includes('drive')) {
+  if (cat === 'campaign' || notif.type === 'campaign' || title.includes('campaign') || title.includes('drive') || title.includes('camp')) {
     return {
       tab: 'drives' as TeamTab,
       label: 'Blood Camp',
@@ -323,8 +383,37 @@ export const getNotificationMeta = (notif: NotificationItem) => {
       iconBg: 'bg-indigo-100 text-indigo-700',
     };
   }
+  if (cat === 'admin_management' || title.includes('administrator')) {
+    return {
+      tab: 'admin-management' as TeamTab,
+      label: 'Admin Council',
+      badgeColor: 'bg-slate-900 text-white border-slate-800',
+      dotColor: 'bg-slate-900',
+      icon: Shield,
+      iconBg: 'bg-slate-200 text-slate-900',
+    };
+  }
+  if (
+    cat === 'gallery_update' ||
+    notif.entityType === 'gallery' ||
+    title.includes('gallery') ||
+    title.includes('story album')
+  ) {
+    return {
+      tab: 'gallery-management' as TeamTab,
+      label: 'Gallery Update',
+      badgeColor: 'bg-pink-50 text-pink-700 border-pink-200/80',
+      dotColor: 'bg-pink-500',
+      icon: ImageIcon,
+      iconBg: 'bg-pink-100 text-pink-700',
+    };
+  }
+  const safeTab =
+    notif.targetTab === 'donation-records'
+      ? ('donation-verifications' as TeamTab)
+      : (notif.targetTab as TeamTab) || ('notifications' as TeamTab);
   return {
-    tab: (notif.targetTab as TeamTab) || ('notifications' as TeamTab),
+    tab: safeTab,
     label: 'System Notice',
     badgeColor: 'bg-slate-50 text-slate-700 border-slate-200/80',
     dotColor: 'bg-slate-400',
@@ -351,6 +440,22 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     approveArticle,
     rejectArticle,
     deleteArticle,
+    admins,
+    addAdmin,
+    updateAdmin,
+    removeAdmin,
+    galleryItems,
+    galleryAlbums,
+    addGalleryItem,
+    updateGalleryItem,
+    deleteGalleryItem,
+    addGalleryAlbum,
+    updateGalleryAlbum,
+    deleteGalleryAlbum,
+    addPhotoToAlbum,
+    replaceAlbumPhoto,
+    deleteAlbumPhoto,
+    resetGalleryToDefaults,
     contactMessages,
     updateContactMessageStatus,
     notifications,
@@ -563,9 +668,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [campEndTime, setCampEndTime] = useState('05:00 PM');
   const [campTargetUnits, setCampTargetUnits] = useState(150);
   const [campDescription, setCampDescription] = useState('');
-  const [campImage, setCampImage] = useState(
-    'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80'
-  );
+  const [campImage, setCampImage] = useState('/images/events/blood-drive-cs-dept-2026.jpeg');
   const [isSubmittingCamp, setIsSubmittingCamp] = useState(false);
 
   // Edit Blood Camp State
@@ -660,7 +763,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
         targetUnits: editCampTargetUnits,
         description: editCampDescription.trim(),
         status: editCampStatus,
-        featuredImage: editCampImage.trim() || 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80',
+        featuredImage: editCampImage.trim() || '/images/events/blood-drive-cs-dept-2026.jpeg',
       });
       setEditCampModalOpen(false);
       setEditingCamp(null);
@@ -715,6 +818,290 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [formMemberEmail, setFormMemberEmail] = useState('');
   const [formMemberStation, setFormMemberStation] = useState('Emergency Dispatch & Campus Coordination Desk');
   const [formMemberShift, setFormMemberShift] = useState<'On Duty' | 'Off Duty' | 'On Leave'>('On Duty');
+
+  // Admin Management states (only accessible when isAdmin === true)
+  const [adminSearch, setAdminSearch] = useState('');
+  const [adminStatusFilter, setAdminStatusFilter] = useState<'All' | 'Active' | 'Suspended'>('All');
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [editingAdmin, setEditingAdmin] = useState<UserType | null>(null);
+  const [formAdminName, setFormAdminName] = useState('');
+  const [formAdminEmail, setFormAdminEmail] = useState('');
+  const [formAdminPhone, setFormAdminPhone] = useState('+92 300 ');
+  const [formAdminDesignation, setFormAdminDesignation] = useState('Executive Administrator');
+  const [formAdminDept, setFormAdminDept] = useState('Executive Council, UET Narowal');
+  const [formAdminCampus, setFormAdminCampus] = useState('UET Narowal Campus');
+  const [formAdminSpecialId, setFormAdminSpecialId] = useState('');
+  const [formAdminPassword, setFormAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [adminFormError, setAdminFormError] = useState('');
+  const [isSavingAdmin, setIsSavingAdmin] = useState(false);
+
+  // Gallery Management states (accessible to Admins & Coordinators)
+  const [gallerySubTab, setGallerySubTab] = useState<'photos' | 'albums'>('photos');
+  const [gallerySearch, setGallerySearch] = useState('');
+  const [galleryCategoryFilter, setGalleryCategoryFilter] = useState<'all' | GalleryItem['category']>('all');
+  const [dashPhotoModal, setDashPhotoModal] = useState<
+    | { mode: 'grid-add' }
+    | { mode: 'grid-edit'; item: GalleryItem }
+    | { mode: 'album-add'; albumId: string; albumTitle: string }
+    | {
+        mode: 'album-edit';
+        albumId: string;
+        albumTitle: string;
+        photoIndex: number;
+      }
+    | null
+  >(null);
+  const [dashPhotoUrl, setDashPhotoUrl] = useState('');
+  const [dashPhotoTitle, setDashPhotoTitle] = useState('');
+  const [dashPhotoCategory, setDashPhotoCategory] = useState<GalleryItem['category']>('camps');
+  const [dashPhotoCategoryLabel, setDashPhotoCategoryLabel] = useState('Blood Camp');
+  const [dashPhotoLocation, setDashPhotoLocation] = useState('Main Auditorium, UET Narowal');
+  const [dashPhotoDate, setDashPhotoDate] = useState('March 2026');
+  const [dashPhotoStats, setDashPhotoStats] = useState('Student Led');
+  const [dashPhotoDesc, setDashPhotoDesc] = useState('');
+  const [isUploadingDashPhoto, setIsUploadingDashPhoto] = useState(false);
+
+  const [dashAlbumModalOpen, setDashAlbumModalOpen] = useState(false);
+  const [editingDashAlbum, setEditingDashAlbum] = useState<GalleryAlbum | null>(null);
+  const [dashAlbumTitle, setDashAlbumTitle] = useState('');
+  const [dashAlbumCategory, setDashAlbumCategory] = useState<GalleryAlbum['category']>('camps');
+  const [dashAlbumDate, setDashAlbumDate] = useState('');
+  const [dashAlbumLocation, setDashAlbumLocation] = useState('Main Auditorium, UET Narowal');
+  const [dashAlbumStats, setDashAlbumStats] = useState('Campus Highlight');
+  const [dashAlbumCurator, setDashAlbumCurator] = useState('');
+  const [dashAlbumCuratorRole, setDashAlbumCuratorRole] = useState('Executive Coordinator');
+  const [dashAlbumNote, setDashAlbumNote] = useState('');
+  const [dashAlbumCoverUrl, setDashAlbumCoverUrl] = useState('');
+  const [dashAlbumFirstCaption, setDashAlbumFirstCaption] = useState('');
+  const [isUploadingDashAlbumCover, setIsUploadingDashAlbumCover] = useState(false);
+
+  const [dashGalleryDeleteTarget, setDashGalleryDeleteTarget] = useState<
+    | { type: 'grid'; id: string; title: string }
+    | { type: 'album'; id: string; title: string }
+    | { type: 'album-photo'; albumId: string; photoIndex: number; title: string }
+    | null
+  >(null);
+
+  const galleryCategoryLabelMap: Record<GalleryItem['category'], string> = {
+    camps: 'Blood Camp',
+    volunteers: 'Volunteers & Awards',
+    rallies: 'Awareness Walk',
+    emergency: 'Emergency Response',
+    campus: 'Campus Life',
+  };
+
+  const handleDashGalleryFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onLoaded: (url: string) => void,
+    setBusy: (busy: boolean) => void
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      const dataUrl = await readImageFileAsDataUrl(file);
+      onLoaded(dataUrl);
+      showToast('Image Ready', 'Photo loaded and compressed cleanly.', 'info');
+    } catch (err) {
+      showToast(
+        'Upload Failed',
+        err instanceof Error ? err.message : 'Unable to load the selected image.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+      e.target.value = '';
+    }
+  };
+
+  const openDashAddPhoto = () => {
+    setDashPhotoUrl('');
+    setDashPhotoTitle('');
+    setDashPhotoCategory('camps');
+    setDashPhotoCategoryLabel('Blood Camp');
+    setDashPhotoLocation('Main Auditorium, UET Narowal');
+    setDashPhotoDate(new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
+    setDashPhotoStats('Student Led');
+    setDashPhotoDesc('');
+    setDashPhotoModal({ mode: 'grid-add' });
+  };
+
+  const openDashEditPhoto = (item: GalleryItem) => {
+    setDashPhotoUrl(item.image);
+    setDashPhotoTitle(item.title);
+    setDashPhotoCategory(item.category);
+    setDashPhotoCategoryLabel(item.categoryLabel);
+    setDashPhotoLocation(item.location);
+    setDashPhotoDate(item.date);
+    setDashPhotoStats(item.stats || '');
+    setDashPhotoDesc(item.description);
+    setDashPhotoModal({ mode: 'grid-edit', item });
+  };
+
+  const openDashAddAlbumPhoto = (album: GalleryAlbum) => {
+    setDashPhotoUrl('');
+    setDashPhotoTitle('');
+    setDashPhotoDesc('');
+    setDashPhotoModal({ mode: 'album-add', albumId: album.id, albumTitle: album.title });
+  };
+
+  const openDashEditAlbumPhoto = (album: GalleryAlbum, photoIndex: number) => {
+    const photo = album.allImages[photoIndex];
+    if (!photo) return;
+    setDashPhotoUrl(photo.url);
+    setDashPhotoTitle(photo.title);
+    setDashPhotoDesc(photo.caption);
+    setDashPhotoModal({
+      mode: 'album-edit',
+      albumId: album.id,
+      albumTitle: album.title,
+      photoIndex,
+    });
+  };
+
+  const handleSaveDashPhoto = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dashPhotoModal) return;
+    if (!dashPhotoUrl.trim()) {
+      showToast('Image Required', 'Please upload an image or provide an image URL/path.', 'warning');
+      return;
+    }
+    if (!dashPhotoTitle.trim()) {
+      showToast('Title Required', 'Please enter a photo title.', 'warning');
+      return;
+    }
+
+    if (dashPhotoModal.mode === 'grid-add') {
+      addGalleryItem({
+        title: dashPhotoTitle.trim(),
+        category: dashPhotoCategory,
+        categoryLabel: dashPhotoCategoryLabel.trim() || galleryCategoryLabelMap[dashPhotoCategory],
+        image: dashPhotoUrl.trim(),
+        location: dashPhotoLocation.trim() || 'UET Narowal Campus',
+        date: dashPhotoDate.trim() || '2026',
+        description: dashPhotoDesc.trim() || dashPhotoTitle.trim(),
+        stats: dashPhotoStats.trim() || undefined,
+        aspect: 'wide',
+      });
+    } else if (dashPhotoModal.mode === 'grid-edit') {
+      updateGalleryItem(dashPhotoModal.item.id, {
+        title: dashPhotoTitle.trim(),
+        category: dashPhotoCategory,
+        categoryLabel: dashPhotoCategoryLabel.trim() || galleryCategoryLabelMap[dashPhotoCategory],
+        image: dashPhotoUrl.trim(),
+        location: dashPhotoLocation.trim() || 'UET Narowal Campus',
+        date: dashPhotoDate.trim() || '2026',
+        description: dashPhotoDesc.trim() || dashPhotoTitle.trim(),
+        stats: dashPhotoStats.trim() || undefined,
+      });
+    } else if (dashPhotoModal.mode === 'album-add') {
+      addPhotoToAlbum(dashPhotoModal.albumId, {
+        url: dashPhotoUrl.trim(),
+        title: dashPhotoTitle.trim(),
+        caption: dashPhotoDesc.trim() || dashPhotoTitle.trim(),
+      });
+    } else if (dashPhotoModal.mode === 'album-edit') {
+      replaceAlbumPhoto(dashPhotoModal.albumId, dashPhotoModal.photoIndex, {
+        url: dashPhotoUrl.trim(),
+        title: dashPhotoTitle.trim(),
+        caption: dashPhotoDesc.trim() || dashPhotoTitle.trim(),
+      });
+    }
+    setDashPhotoModal(null);
+  };
+
+  const openDashCreateAlbum = () => {
+    setEditingDashAlbum(null);
+    setDashAlbumTitle('');
+    setDashAlbumCategory('camps');
+    setDashAlbumDate(
+      new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    );
+    setDashAlbumLocation('Main Auditorium, UET Narowal');
+    setDashAlbumStats('Campus Highlight');
+    setDashAlbumCurator(currentUser?.name || 'BDS Media Lead');
+    setDashAlbumCuratorRole(currentUser?.designation || 'Executive Coordinator');
+    setDashAlbumNote('');
+    setDashAlbumCoverUrl('');
+    setDashAlbumFirstCaption('');
+    setDashAlbumModalOpen(true);
+  };
+
+  const openDashEditAlbum = (album: GalleryAlbum) => {
+    setEditingDashAlbum(album);
+    setDashAlbumTitle(album.title);
+    setDashAlbumCategory(album.category);
+    setDashAlbumDate(album.date);
+    setDashAlbumLocation(album.location);
+    setDashAlbumStats(album.stats);
+    setDashAlbumCurator(album.curator.name);
+    setDashAlbumCuratorRole(album.curator.role);
+    setDashAlbumNote(album.journalNote);
+    setDashAlbumCoverUrl(album.coverImage);
+    setDashAlbumFirstCaption(album.allImages[0]?.title || album.title);
+    setDashAlbumModalOpen(true);
+  };
+
+  const handleSaveDashAlbum = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dashAlbumTitle.trim()) {
+      showToast('Title Required', 'Please enter an album title.', 'warning');
+      return;
+    }
+
+    if (editingDashAlbum) {
+      updateGalleryAlbum(editingDashAlbum.id, {
+        title: dashAlbumTitle.trim(),
+        category: dashAlbumCategory,
+        categoryLabel: galleryCategoryLabelMap[dashAlbumCategory],
+        date: dashAlbumDate.trim() || editingDashAlbum.date,
+        location: dashAlbumLocation.trim() || editingDashAlbum.location,
+        stats: dashAlbumStats.trim() || editingDashAlbum.stats,
+        journalNote: dashAlbumNote.trim() || editingDashAlbum.journalNote,
+        description: dashAlbumNote.trim() || editingDashAlbum.description,
+        curator: {
+          name: dashAlbumCurator.trim() || editingDashAlbum.curator.name,
+          role: dashAlbumCuratorRole.trim() || editingDashAlbum.curator.role,
+          avatar: editingDashAlbum.curator.avatar,
+        },
+      });
+    } else {
+      if (!dashAlbumCoverUrl.trim()) {
+        showToast('Cover Photo Required', 'Please upload a cover image or enter an image URL.', 'warning');
+        return;
+      }
+      const cover = dashAlbumCoverUrl.trim();
+      const firstTitle = dashAlbumFirstCaption.trim() || dashAlbumTitle.trim();
+      addGalleryAlbum({
+        title: dashAlbumTitle.trim(),
+        date: dashAlbumDate.trim() || '2026',
+        category: dashAlbumCategory,
+        categoryLabel: galleryCategoryLabelMap[dashAlbumCategory],
+        curator: {
+          name: dashAlbumCurator.trim() || currentUser?.name || 'BDS Media Lead',
+          role: dashAlbumCuratorRole.trim() || 'Coordinator',
+          avatar: '',
+        },
+        journalNote: dashAlbumNote.trim() || dashAlbumTitle.trim(),
+        coverImage: cover,
+        middleImage: cover,
+        secondaryImage: cover,
+        extraCount: 0,
+        location: dashAlbumLocation.trim() || 'UET Narowal Campus',
+        stats: dashAlbumStats.trim() || 'BDS Impact',
+        description: dashAlbumNote.trim() || dashAlbumTitle.trim(),
+        allImages: [
+          {
+            url: cover,
+            title: firstTitle,
+            caption: dashAlbumNote.trim() || firstTitle,
+          },
+        ],
+      });
+    }
+    setDashAlbumModalOpen(false);
+  };
 
   // ALL USEMEMO HOOKS (placed at top to strictly uphold React Hook order)
   const filteredRequests = useMemo(() => {
@@ -1037,6 +1424,24 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     });
   }, [teamMembers, teamSearch, teamRoleFilter, teamShiftFilter]);
 
+  const filteredAdmins = useMemo(() => {
+    return (admins || []).filter((a) => {
+      const effectiveStatus = a.status || 'Active';
+      if (adminStatusFilter !== 'All' && effectiveStatus !== adminStatusFilter) {
+        return false;
+      }
+      if (!adminSearch.trim()) return true;
+      const q = adminSearch.toLowerCase();
+      return (
+        a.name.toLowerCase().includes(q) ||
+        a.email.toLowerCase().includes(q) ||
+        (a.specialId || '').toLowerCase().includes(q) ||
+        (a.designation || '').toLowerCase().includes(q) ||
+        (a.department || '').toLowerCase().includes(q)
+      );
+    });
+  }, [admins, adminSearch, adminStatusFilter]);
+
   // Volunteers memo
   const volunteerPendingCount = useMemo(() => {
     return (volunteers || []).filter((v) => v.status === 'Pending Review').length;
@@ -1072,8 +1477,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     if (notifDropdownFilter === 'All') return notifications;
     return (notifications || []).filter((n) => {
       const meta = getNotificationMeta(n);
-      if (notifDropdownFilter === 'Donors') return meta.tab === 'donor-verification';
-      if (notifDropdownFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching';
+      if (notifDropdownFilter === 'Donors') return meta.tab === 'donor-verification' || meta.tab === 'donor-management';
+      if (notifDropdownFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
       if (notifDropdownFilter === 'Volunteers') return meta.tab === 'volunteers';
       if (notifDropdownFilter === 'Articles') return meta.tab === 'guide-approvals';
       if (notifDropdownFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
@@ -1085,8 +1490,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     if (notifTabFilter === 'All') return notifications;
     return (notifications || []).filter((n) => {
       const meta = getNotificationMeta(n);
-      if (notifTabFilter === 'Donors') return meta.tab === 'donor-verification';
-      if (notifTabFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching';
+      if (notifTabFilter === 'Donors') return meta.tab === 'donor-verification' || meta.tab === 'donor-management';
+      if (notifTabFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
       if (notifTabFilter === 'Volunteers') return meta.tab === 'volunteers';
       if (notifTabFilter === 'Articles') return meta.tab === 'guide-approvals';
       if (notifTabFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
@@ -1287,6 +1692,135 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     showToast('Member Removed', `${memberName} removed from active team roster.`, 'info');
   };
 
+  // Admin Management Handlers (Admin Console Only)
+  const createSuggestedAdminId = () => {
+    const year = new Date().getFullYear();
+    const randomCode = Math.floor(1000 + Math.random() * 9000);
+    return `BDS-ADMIN-${year}-${randomCode}`;
+  };
+
+  const handleOpenAddAdminModal = () => {
+    if (!isAdmin) return;
+    setEditingAdmin(null);
+    setFormAdminName('');
+    setFormAdminEmail('');
+    setFormAdminPhone('+92 300 ');
+    setFormAdminDesignation('Executive Administrator');
+    setFormAdminDept('Executive Council, UET Narowal');
+    setFormAdminCampus('UET Narowal Campus');
+    setFormAdminSpecialId(createSuggestedAdminId());
+    setFormAdminPassword('');
+    setShowAdminPassword(false);
+    setAdminFormError('');
+    setAdminModalOpen(true);
+  };
+
+  const handleOpenEditAdminModal = (admin: UserType) => {
+    if (!isAdmin) return;
+    setEditingAdmin(admin);
+    setFormAdminName(admin.name);
+    setFormAdminEmail(admin.email);
+    setFormAdminPhone(admin.phone || '+92 300 ');
+    setFormAdminDesignation(admin.designation || 'Executive Administrator');
+    setFormAdminDept(admin.department || 'Executive Council, UET Narowal');
+    setFormAdminCampus(admin.campus || 'UET Narowal Campus');
+    setFormAdminSpecialId(admin.specialId || 'BDS-PATRON-01');
+    setFormAdminPassword('');
+    setShowAdminPassword(false);
+    setAdminFormError('');
+    setAdminModalOpen(true);
+  };
+
+  const handleSaveAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setAdminFormError('');
+
+    if (!formAdminName.trim() || !formAdminEmail.trim() || !formAdminPhone.trim()) {
+      setAdminFormError('Please fill in the administrator name, email address, and phone number.');
+      return;
+    }
+
+    if (!formAdminSpecialId.trim()) {
+      setAdminFormError('Executive Admin ID is required for portal login verification.');
+      return;
+    }
+
+    if (!editingAdmin && formAdminPassword.length < 6) {
+      setAdminFormError('Please set an initial password of at least 6 characters.');
+      return;
+    }
+
+    if (editingAdmin && formAdminPassword && formAdminPassword.length < 6) {
+      setAdminFormError('New password must be at least 6 characters.');
+      return;
+    }
+
+    setIsSavingAdmin(true);
+    try {
+      if (editingAdmin) {
+        const duplicateEmail = admins.some(
+          (a) => a.id !== editingAdmin.id && a.email.toLowerCase() === formAdminEmail.trim().toLowerCase()
+        );
+        if (duplicateEmail) {
+          setAdminFormError(`Email "${formAdminEmail.trim()}" is already assigned to another admin.`);
+          setIsSavingAdmin(false);
+          return;
+        }
+        const duplicateId = admins.some(
+          (a) =>
+            a.id !== editingAdmin.id &&
+            a.specialId?.toUpperCase() === formAdminSpecialId.trim().toUpperCase()
+        );
+        if (duplicateId) {
+          setAdminFormError(`Admin ID "${formAdminSpecialId.trim().toUpperCase()}" is already in use.`);
+          setIsSavingAdmin(false);
+          return;
+        }
+
+        await updateAdmin(editingAdmin.id, {
+          name: formAdminName.trim(),
+          email: formAdminEmail.trim().toLowerCase(),
+          phone: formAdminPhone.trim(),
+          designation: formAdminDesignation.trim() || 'Executive Administrator',
+          department: formAdminDept.trim() || 'Executive Council, UET Narowal',
+          campus: formAdminCampus.trim() || 'UET Narowal Campus',
+          specialId: formAdminSpecialId.trim().toUpperCase(),
+          ...(formAdminPassword ? { password: formAdminPassword } : {}),
+        });
+        setAdminModalOpen(false);
+      } else {
+        const res = await addAdmin({
+          name: formAdminName.trim(),
+          email: formAdminEmail.trim(),
+          phone: formAdminPhone.trim(),
+          designation: formAdminDesignation.trim() || 'Executive Administrator',
+          department: formAdminDept.trim() || 'Executive Council, UET Narowal',
+          campus: formAdminCampus.trim() || 'UET Narowal Campus',
+          specialId: formAdminSpecialId.trim().toUpperCase(),
+          password: formAdminPassword,
+        });
+        if (!res.success) {
+          setAdminFormError(res.error || 'Could not create administrator account.');
+          setIsSavingAdmin(false);
+          return;
+        }
+        setAdminModalOpen(false);
+      }
+    } finally {
+      setIsSavingAdmin(false);
+    }
+  };
+
+  const handleCopyAdminId = async (adminIdCode: string) => {
+    try {
+      await navigator.clipboard.writeText(adminIdCode);
+      showToast('Admin ID Copied', `${adminIdCode} copied to clipboard.`, 'info');
+    } catch {
+      showToast('Admin ID', `Executive Admin ID: ${adminIdCode}`, 'info');
+    }
+  };
+
   // Handle Refresh from Supabase
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -1448,6 +1982,12 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       badge: campaigns.length > 0 ? campaigns.length : undefined,
     },
     {
+      id: 'gallery-management' as TeamTab,
+      label: 'Gallery Management',
+      icon: ImageIcon,
+      badge: galleryItems.length > 0 ? galleryItems.length : undefined,
+    },
+    {
       id: 'donation-verifications' as TeamTab,
       label: 'Donation Verifications',
       icon: FileCheck,
@@ -1461,6 +2001,16 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       icon: Users,
       badge: teamMembers.length > 0 ? teamMembers.length : undefined,
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'admin-management' as TeamTab,
+            label: 'Admin Management',
+            icon: Shield,
+            badge: admins.length > 0 ? admins.length : undefined,
+          },
+        ]
+      : []),
     {
       id: 'guide-approvals' as TeamTab,
       label: 'Guide (article) approval',
@@ -1697,9 +2247,11 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   {activeTab === 'donors-directory' && 'Donors Directory'}
                   {activeTab === 'donation-record' && 'Donation record'}
                   {activeTab === 'drives' && 'Blood Drives & Events'}
+                  {activeTab === 'gallery-management' && 'Gallery Management'}
                   {activeTab === 'donation-verifications' && 'Donation Verifications'}
                   {activeTab === 'volunteers' && 'Volunteer Team'}
                   {activeTab === 'team-management' && 'Team management'}
+                  {activeTab === 'admin-management' && 'Admin Management'}
                   {activeTab === 'guide-approvals' && 'Guide (article) approval'}
                   {activeTab === 'contact-inquiries' && 'Contact Inquiries'}
                   {activeTab === 'notifications' && 'Notifications'}
@@ -1938,7 +2490,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                     {meta.label}
                                   </span>
                                   <span className="text-[10px] text-slate-400 shrink-0">
-                                    {n.timestamp}
+                                    {new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                   </span>
                                 </div>
 
@@ -1948,6 +2500,12 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                 <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">
                                   {n.message}
                                 </p>
+                                {n.actorName && (
+                                  <p className="text-[10px] font-semibold text-slate-500 mt-1">
+                                    By {n.actorName}
+                                    {n.actorRole ? ` (${n.actorRole})` : ''}
+                                  </p>
+                                )}
 
                                 <div className="mt-1.5 flex items-center gap-1 text-[10px] font-bold text-[#C62828] group-hover:underline">
                                   <span>Review in {meta.label}</span>
@@ -2068,7 +2626,11 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   <div className="pt-2 flex flex-wrap items-center gap-y-2 gap-x-5 text-xs text-slate-600">
                     <div>
                       <span className="text-slate-400">{isAdmin ? 'Admin ID: ' : 'Coordinator ID: '}</span>
-                      <strong className="font-mono text-slate-900">{isAdmin ? 'BDS-PATRON-01' : 'BDS-COORD-2026'}</strong>
+                      <strong className="font-mono text-slate-900">
+                        {isAdmin
+                          ? currentUser?.specialId || 'BDS-PATRON-01'
+                          : currentUser?.specialId || 'BDS-COORD-2026'}
+                      </strong>
                     </div>
                     <div>
                       <span className="text-slate-400">Station: </span>
@@ -2730,7 +3292,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                             </h4>
                             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-0.5">
                               <span className="font-mono text-[10px] sm:text-[11px] text-[#C62828] font-bold shrink-0">
-                                {d.donorId || d.id.toUpperCase()}
+                                {d.donorId || 'ID Pending Verification'}
                               </span>
                               <span className="text-[10px] text-slate-400 select-none">•</span>
                               <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded truncate max-w-[120px]">
@@ -4291,6 +4853,16 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               </div>
 
               <div className="flex items-center gap-3">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('admin-management')}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Shield className="w-4 h-4" />
+                    <span>Manage Admins ({admins.length})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleOpenAddMemberModal}
@@ -4537,6 +5109,595 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
         )}
 
         {/* ========================================================
+            TAB: ADMIN MANAGEMENT (ADMIN CONSOLE ONLY)
+        ======================================================== */}
+        {activeTab === 'admin-management' && isAdmin && (
+          <div className="p-4 sm:p-8 space-y-6 max-w-7xl mx-auto w-full" id="admin-management-panel">
+            {/* Header & Primary Action */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <Shield className="w-6 h-6 text-[#C62828]" />
+                  <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                    Administrator Accounts & Access
+                  </h2>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Add co-administrators, issue Executive Council Admin IDs, and manage administrative access privileges
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenAddAdminModal}
+                id="add-new-admin-btn"
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#C62828] hover:bg-[#8F1D22] text-white shadow-sm transition-all flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Add Another Admin</span>
+              </button>
+            </div>
+
+            {/* Admin Metrics */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider">Total Admins</span>
+                  <Shield className="w-4 h-4 text-slate-600" />
+                </div>
+                <div className="text-2xl font-black text-slate-900 mt-2">{admins.length}</div>
+                <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Registered admin accounts</p>
+              </div>
+
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div className="flex items-center justify-between text-emerald-600">
+                  <span className="text-xs font-bold uppercase tracking-wider">Active Access</span>
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+                <div className="text-2xl font-black text-emerald-700 mt-2">
+                  {admins.filter((a) => (a.status || 'Active') === 'Active').length}
+                </div>
+                <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">Authorized for Admin Console</p>
+              </div>
+
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div className="flex items-center justify-between text-amber-600">
+                  <span className="text-xs font-bold uppercase tracking-wider">Suspended</span>
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div className="text-2xl font-black text-amber-700 mt-2">
+                  {admins.filter((a) => a.status === 'Suspended').length}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Temporarily paused accounts</p>
+              </div>
+
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div className="flex items-center justify-between text-blue-600">
+                  <span className="text-xs font-bold uppercase tracking-wider">Sign-In Policy</span>
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div className="text-lg font-black text-slate-900 mt-2">Email + Admin ID</div>
+                <p className="text-[11px] text-blue-700 font-semibold mt-0.5">Compulsory ID verification</p>
+              </div>
+            </div>
+
+            {/* Search & Status Filter */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                {(['All', 'Active', 'Suspended'] as const).map((statusOpt) => (
+                  <button
+                    key={statusOpt}
+                    type="button"
+                    onClick={() => setAdminStatusFilter(statusOpt)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      adminStatusFilter === statusOpt
+                        ? 'bg-[#C62828] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {statusOpt}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search admin name, email, Admin ID..."
+                  value={adminSearch}
+                  onChange={(e) => setAdminSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#C62828] focus:border-[#C62828] outline-hidden bg-slate-50/50"
+                />
+              </div>
+            </div>
+
+            {/* Admin Directory Cards */}
+            {filteredAdmins.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
+                <Shield className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                <h3 className="font-extrabold text-slate-800 text-base">No administrator accounts match</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Try clearing your search filter or add a new administrator account.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredAdmins.map((admin) => {
+                  const isSelf =
+                    currentUser &&
+                    (currentUser.id === admin.id ||
+                      currentUser.email.toLowerCase() === admin.email.toLowerCase());
+                  const isSuspended = admin.status === 'Suspended';
+
+                  return (
+                    <div
+                      key={admin.id}
+                      className={`bg-white rounded-2xl p-5 border shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-4 ${
+                        isSuspended ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200/90'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-950 text-white font-black text-base flex items-center justify-center shadow-xs shrink-0">
+                              {admin.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h4 className="font-extrabold text-base text-slate-900 leading-tight truncate">
+                                  {admin.name}
+                                </h4>
+                                {isSelf && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                    You
+                                  </span>
+                                )}
+                              </div>
+                              <span className="inline-block mt-0.5 text-[11px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md truncate max-w-full">
+                                {admin.designation || 'Executive Administrator'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${
+                              isSuspended
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
+                          >
+                            {isSuspended ? 'Suspended' : 'Active'}
+                          </span>
+                        </div>
+
+                        {/* Executive Admin ID Box */}
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                              Executive Admin ID
+                            </span>
+                            <span className="font-mono text-xs font-extrabold text-[#C62828] truncate block">
+                              {admin.specialId || 'BDS-PATRON-01'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAdminId(admin.specialId || 'BDS-PATRON-01')}
+                            className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
+                            title="Copy Admin ID"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Department & Contact */}
+                        <div className="text-xs text-slate-600 space-y-1.5 pt-1">
+                          <div className="flex items-center gap-1.5 font-medium text-slate-700">
+                            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">{admin.department || 'Executive Council, UET Narowal'}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-400 text-[11px] flex items-center gap-1">
+                              <Mail className="w-3 h-3" /> Email:
+                            </span>
+                            <span className="text-slate-800 font-medium truncate max-w-[185px]">
+                              {admin.email}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-400 text-[11px] flex items-center gap-1">
+                              <Phone className="w-3 h-3" /> Phone:
+                            </span>
+                            <span className="font-mono text-slate-900 font-bold">
+                              {admin.phone || '—'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1">
+                          <span>Added by: {admin.addedBy || 'System'}</span>
+                          <span>{new Date(admin.createdAt).toLocaleDateString()}</span>
+                        </div>
+                      </div>
+
+                      {/* Actions Footer */}
+                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          disabled={Boolean(isSelf)}
+                          onClick={() =>
+                            updateAdmin(admin.id, {
+                              status: isSuspended ? 'Active' : 'Suspended',
+                            })
+                          }
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                            isSelf
+                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : isSuspended
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 cursor-pointer'
+                          }`}
+                          title={isSelf ? 'Cannot suspend your own active session' : 'Toggle admin status'}
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>{isSuspended ? 'Reactivate' : 'Suspend'}</span>
+                        </button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditAdminModal(admin)}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            title="Edit administrator details"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(isSelf) || admins.length <= 1}
+                            onClick={() => removeAdmin(admin.id)}
+                            className={`p-1.5 rounded-lg border transition-colors ${
+                              isSelf || admins.length <= 1
+                                ? 'border-slate-200 text-slate-300 cursor-not-allowed'
+                                : 'border-red-200 hover:bg-red-50 text-red-600 hover:text-red-800 cursor-pointer'
+                            }`}
+                            title={isSelf ? 'Cannot remove your own account' : 'Revoke administrator access'}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB: GALLERY MANAGEMENT (ADMINS & COORDINATORS)
+        ======================================================== */}
+        {activeTab === 'gallery-management' && (
+          <div className="p-4 sm:p-8 space-y-6 max-w-7xl mx-auto w-full" id="gallery-management-panel">
+            {/* Header Banner */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                  Gallery & Story Album Management
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Add new photos, replace existing pictures, edit captions, or organize story stacks across the public gallery.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('gallery')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#C62828]" />
+                  <span>Open Public Gallery</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={resetGalleryToDefaults}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                  title="Restore initial BDS photos and albums"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restore Defaults</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openDashCreateAlbum}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>New Album</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openDashAddPhoto}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#C62828] hover:bg-[#8F1D22] text-white text-xs font-bold shadow-sm cursor-pointer"
+                  id="dashboard-add-gallery-photo-btn"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Photo</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Summary KPIs & Sub-tab Switch */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGallerySubTab('photos')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                    gallerySubTab === 'photos'
+                      ? 'bg-[#C62828] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Individual Photos ({galleryItems.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGallerySubTab('albums')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                    gallerySubTab === 'albums'
+                      ? 'bg-[#C62828] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Story Stack Albums ({galleryAlbums.length})</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={gallerySearch}
+                    onChange={(e) => setGallerySearch(e.target.value)}
+                    placeholder="Search title or location..."
+                    className="pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-[#C62828]/20 w-52"
+                  />
+                </div>
+                <select
+                  value={galleryCategoryFilter}
+                  onChange={(e) =>
+                    setGalleryCategoryFilter(e.target.value as 'all' | GalleryItem['category'])
+                  }
+                  className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white font-semibold outline-none"
+                >
+                  <option value="all">All Categories</option>
+                  <option value="camps">Blood Camps</option>
+                  <option value="volunteers">Volunteers & Honors</option>
+                  <option value="rallies">Awareness Walks</option>
+                  <option value="emergency">Emergency Transit</option>
+                  <option value="campus">Campus Life</option>
+                </select>
+              </div>
+            </div>
+
+            {gallerySubTab === 'photos' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {galleryItems
+                  .filter((item) => {
+                    const matchCat =
+                      galleryCategoryFilter === 'all' || item.category === galleryCategoryFilter;
+                    const q = gallerySearch.trim().toLowerCase();
+                    const matchQ =
+                      !q ||
+                      item.title.toLowerCase().includes(q) ||
+                      item.location.toLowerCase().includes(q) ||
+                      item.description.toLowerCase().includes(q);
+                    return matchCat && matchQ;
+                  })
+                  .map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col"
+                    >
+                      <div className="relative h-48 bg-slate-900 overflow-hidden">
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-white/95 text-[#C62828] text-[10px] font-black uppercase tracking-wider shadow-xs">
+                          {item.categoryLabel}
+                        </span>
+                      </div>
+
+                      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-extrabold text-slate-900 line-clamp-2">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs text-slate-500 line-clamp-2">{item.description}</p>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 pt-1">
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-[#C62828]" />
+                              {item.location}
+                            </span>
+                            <span>•</span>
+                            <span>{item.date}</span>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openDashEditPhoto(item)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Replace / Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDashGalleryDeleteTarget({
+                                type: 'grid',
+                                id: item.id,
+                                title: item.title,
+                              })
+                            }
+                            className="p-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
+                            title="Delete photo"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {galleryAlbums
+                  .filter((album) => {
+                    const matchCat =
+                      galleryCategoryFilter === 'all' || album.category === galleryCategoryFilter;
+                    const q = gallerySearch.trim().toLowerCase();
+                    const matchQ =
+                      !q ||
+                      album.title.toLowerCase().includes(q) ||
+                      album.location.toLowerCase().includes(q) ||
+                      album.curator.name.toLowerCase().includes(q);
+                    return matchCat && matchQ;
+                  })
+                  .map((album) => (
+                    <div
+                      key={album.id}
+                      className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4"
+                    >
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                        <div className="flex items-start gap-4">
+                          <img
+                            src={album.coverImage}
+                            alt={album.title}
+                            className="w-20 h-20 rounded-2xl object-cover border border-slate-200 shrink-0"
+                          />
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-md bg-red-50 text-[#C62828] text-[10px] font-black uppercase">
+                                {album.categoryLabel}
+                              </span>
+                              <span className="text-xs font-semibold text-slate-400">
+                                {album.date} &bull; {album.allImages.length} Photos
+                              </span>
+                            </div>
+                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 mt-1">
+                              {album.title}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {album.location} &bull; Curated by {album.curator.name}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openDashAddAlbumPhoto(album)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#C62828] hover:bg-[#8F1D22] text-white text-xs font-bold cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add Photo</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDashEditAlbum(album)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit Album</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDashGalleryDeleteTarget({
+                                type: 'album',
+                                id: album.id,
+                                title: album.title,
+                              })
+                            }
+                            className="p-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                            title="Delete album"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {album.allImages.map((photo, photoIdx) => (
+                          <div
+                            key={photoIdx}
+                            className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col justify-between"
+                          >
+                            <div className="relative h-36 bg-slate-900">
+                              <img
+                                src={photo.url}
+                                alt={photo.title}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold">
+                                #{photoIdx + 1}
+                              </span>
+                            </div>
+                            <div className="p-3 space-y-2">
+                              <p className="text-xs font-bold text-slate-900 line-clamp-1">
+                                {photo.title}
+                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openDashEditAlbumPhoto(album, photoIdx)}
+                                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer"
+                                >
+                                  <RefreshCw className="w-3 h-3" />
+                                  <span>Replace / Edit</span>
+                                </button>
+                                {album.allImages.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDashGalleryDeleteTarget({
+                                        type: 'album-photo',
+                                        albumId: album.id,
+                                        photoIndex: photoIdx,
+                                        title: photo.title || `Photo #${photoIdx + 1}`,
+                                      })
+                                    }
+                                    className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                                    title="Remove photo from album"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
             TAB: GUIDE (ARTICLE) APPROVAL
         ======================================================== */}
         {activeTab === 'guide-approvals' && (
@@ -4701,8 +5862,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                       <div className="w-full md:w-44 h-32 md:h-auto rounded-xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200 relative">
                         <img
                           src={
-                            article.featuredImage ||
-                            'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=600&q=80'
+                            article.featuredImage || '/images/guide/why-donate-blood.jpeg'
                           }
                           alt={article.title}
                           className="w-full h-full object-cover"
@@ -5336,8 +6496,19 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                 </span>
                               )}
                               <span className="text-[11px] text-slate-400 font-medium">
-                                {notif.timestamp}
+                                {new Date(notif.timestamp).toLocaleString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
                               </span>
+                              {notif.actorName && (
+                                <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                                  By {notif.actorName}
+                                  {notif.actorRole ? ` (${notif.actorRole})` : ''}
+                                </span>
+                              )}
                             </div>
 
                             <h4 className="font-extrabold text-sm sm:text-base text-slate-900 leading-snug">
@@ -6124,8 +7295,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     startTime: campStartTime,
                     endTime: campEndTime,
                     featuredImage:
-                      campImage.trim() ||
-                      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80',
+                      campImage.trim() || '/images/events/blood-drive-cs-dept-2026.jpeg',
                   });
                   showToast('Blood Drive Scheduled', 'Camp published successfully to community calendar.', 'success');
                   setNewCampModalOpen(false);
@@ -7568,7 +8738,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   </div>
                   <div className="flex items-center gap-2 mt-1">
                     <span className="font-mono text-xs text-[#C62828] font-bold">
-                      {selectedDonorForReview.donorId || selectedDonorForReview.id.toUpperCase()}
+                      {selectedDonorForReview.donorId || 'ID Assigned on Verification'}
                     </span>
                     <span className="text-slate-300">•</span>
                     <span className="text-xs text-slate-500 font-semibold">
@@ -7964,6 +9134,616 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Confirm Unverification & Dispatch Email</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: ADD / EDIT ADMINISTRATOR (ADMIN ONLY)
+      ======================================================== */}
+      {adminModalOpen && isAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <Shield className="w-5 h-5 text-[#C62828]" />
+                  <span>{editingAdmin ? 'Edit Administrator Account' : 'Add Another Administrator'}</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Grant Executive Console access and issue a unique login Admin ID
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {adminFormError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{adminFormError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAdmin} className="space-y-4 text-xs" id="add-admin-form">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={formAdminName}
+                  onChange={(e) => setFormAdminName(e.target.value)}
+                  placeholder="e.g. Dr. Muhammad Usman"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  id="admin-form-name"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Official Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={formAdminEmail}
+                    onChange={(e) => setFormAdminEmail(e.target.value)}
+                    placeholder="admin.name@narowal.uet.edu.pk"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                    id="admin-form-email"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Phone / WhatsApp *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formAdminPhone}
+                    onChange={(e) => setFormAdminPhone(e.target.value)}
+                    placeholder="+92 300 1234567"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                    id="admin-form-phone"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Admin Designation *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formAdminDesignation}
+                    onChange={(e) => setFormAdminDesignation(e.target.value)}
+                    placeholder="e.g. Faculty Co-Advisor"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                    id="admin-form-designation"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Campus *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formAdminCampus}
+                    onChange={(e) => setFormAdminCampus(e.target.value)}
+                    placeholder="UET Narowal Campus"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                    id="admin-form-campus"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Department / Office</label>
+                <input
+                  type="text"
+                  value={formAdminDept}
+                  onChange={(e) => setFormAdminDept(e.target.value)}
+                  placeholder="e.g. Department of Computer Science, UET Narowal"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  id="admin-form-dept"
+                />
+              </div>
+
+              {/* Executive Admin ID */}
+              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <KeyRound className="w-4 h-4 text-[#C62828]" />
+                    <span>Executive Council Admin ID *</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setFormAdminSpecialId(createSuggestedAdminId())}
+                    className="text-[11px] font-bold text-[#C62828] hover:underline cursor-pointer"
+                  >
+                    Generate New ID
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={formAdminSpecialId}
+                  onChange={(e) => setFormAdminSpecialId(e.target.value.toUpperCase())}
+                  placeholder="e.g. BDS-ADMIN-2026-4812"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold text-[#C62828] bg-white uppercase outline-none focus:ring-2 focus:ring-[#C62828]"
+                  id="admin-form-special-id"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Required alongside email and password when signing in through the Administrator login tab.
+                </p>
+              </div>
+
+              {/* Password */}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {editingAdmin ? 'New Password (leave blank to keep existing)' : 'Login Password (min 6 characters) *'}
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type={showAdminPassword ? 'text' : 'password'}
+                    required={!editingAdmin}
+                    value={formAdminPassword}
+                    onChange={(e) => setFormAdminPassword(e.target.value)}
+                    placeholder={editingAdmin ? 'Leave empty to keep unchanged' : 'Enter temporary password'}
+                    className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                    id="admin-form-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPassword(!showAdminPassword)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setAdminModalOpen(false)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingAdmin}
+                  id="admin-form-submit-btn"
+                  className="px-5 py-2.5 rounded-xl font-bold bg-[#C62828] hover:bg-[#8F1D22] disabled:opacity-60 text-white shadow-sm flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>
+                    {isSavingAdmin
+                      ? 'Saving...'
+                      : editingAdmin
+                      ? 'Save Admin Changes'
+                      : 'Create Admin Account'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: GALLERY PHOTO ADD / EDIT / REPLACE
+      ======================================================== */}
+      {dashPhotoModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs overflow-y-auto"
+          onClick={() => setDashPhotoModal(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                  {dashPhotoModal.mode === 'grid-add' && 'Add New Gallery Photo'}
+                  {dashPhotoModal.mode === 'grid-edit' && 'Replace or Edit Gallery Photo'}
+                  {dashPhotoModal.mode === 'album-add' && `Add Photo to "${dashPhotoModal.albumTitle}"`}
+                  {dashPhotoModal.mode === 'album-edit' && `Replace / Edit Photo in "${dashPhotoModal.albumTitle}"`}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Changes sync immediately across the public Gallery and Home showcase
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDashPhotoModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDashPhoto} className="space-y-4 text-xs">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                {dashPhotoUrl ? (
+                  <div className="h-44 rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+                    <img src={dashPhotoUrl} alt="Preview" className="w-full h-full object-cover" />
+                  </div>
+                ) : (
+                  <div className="h-32 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400">
+                    <Camera className="w-6 h-6 mb-1" />
+                    <span>No image selected</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {isUploadingDashPhoto
+                        ? 'Processing...'
+                        : dashPhotoUrl
+                        ? 'Replace With Uploaded Photo'
+                        : 'Upload Photo File'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleDashGalleryFileUpload(e, setDashPhotoUrl, setIsUploadingDashPhoto)
+                      }
+                    />
+                  </label>
+                  <span className="text-[11px] text-slate-500">PNG, JPG, WEBP up to 10MB</span>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Or Image URL / Path</label>
+                  <input
+                    type="text"
+                    value={dashPhotoUrl}
+                    onChange={(e) => setDashPhotoUrl(e.target.value)}
+                    placeholder="/images/gallery/... or https://..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Photo Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={dashPhotoTitle}
+                  onChange={(e) => setDashPhotoTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                />
+              </div>
+
+              {(dashPhotoModal.mode === 'grid-add' || dashPhotoModal.mode === 'grid-edit') && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Category</label>
+                      <select
+                        value={dashPhotoCategory}
+                        onChange={(e) => {
+                          const cat = e.target.value as GalleryItem['category'];
+                          setDashPhotoCategory(cat);
+                          setDashPhotoCategoryLabel(galleryCategoryLabelMap[cat]);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none"
+                      >
+                        <option value="camps">Blood Camps</option>
+                        <option value="volunteers">Volunteers & Honors</option>
+                        <option value="rallies">Awareness Walks</option>
+                        <option value="emergency">Emergency Transit</option>
+                        <option value="campus">Campus Life</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Category Badge Label</label>
+                      <input
+                        type="text"
+                        value={dashPhotoCategoryLabel}
+                        onChange={(e) => setDashPhotoCategoryLabel(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Location</label>
+                      <input
+                        type="text"
+                        value={dashPhotoLocation}
+                        onChange={(e) => setDashPhotoLocation(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Date</label>
+                      <input
+                        type="text"
+                        value={dashPhotoDate}
+                        onChange={(e) => setDashPhotoDate(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Impact Stat</label>
+                      <input
+                        type="text"
+                        value={dashPhotoStats}
+                        onChange={(e) => setDashPhotoStats(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Caption / Description</label>
+                <textarea
+                  rows={3}
+                  value={dashPhotoDesc}
+                  onChange={(e) => setDashPhotoDesc(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none resize-none"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDashPhotoModal(null)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl font-bold bg-[#C62828] hover:bg-[#8F1D22] text-white cursor-pointer"
+                >
+                  {dashPhotoModal.mode === 'grid-edit' || dashPhotoModal.mode === 'album-edit'
+                    ? 'Save Photo Changes'
+                    : 'Add Photo to Gallery'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: CREATE / EDIT STORY ALBUM
+      ======================================================== */}
+      {dashAlbumModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs overflow-y-auto"
+          onClick={() => setDashAlbumModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                {editingDashAlbum ? `Edit Album: ${editingDashAlbum.title}` : 'Create Story Stack Album'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDashAlbumModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDashAlbum} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Album Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={dashAlbumTitle}
+                  onChange={(e) => setDashAlbumTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Category</label>
+                  <select
+                    value={dashAlbumCategory}
+                    onChange={(e) =>
+                      setDashAlbumCategory(e.target.value as GalleryAlbum['category'])
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none"
+                  >
+                    <option value="camps">Blood Camps</option>
+                    <option value="volunteers">Volunteers & Honors</option>
+                    <option value="rallies">Awareness Walks</option>
+                    <option value="emergency">Emergency Transit</option>
+                    <option value="campus">Campus Life</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Date</label>
+                  <input
+                    type="text"
+                    value={dashAlbumDate}
+                    onChange={(e) => setDashAlbumDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Impact Stat</label>
+                  <input
+                    type="text"
+                    value={dashAlbumStats}
+                    onChange={(e) => setDashAlbumStats(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Location</label>
+                  <input
+                    type="text"
+                    value={dashAlbumLocation}
+                    onChange={(e) => setDashAlbumLocation(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Curator Name</label>
+                  <input
+                    type="text"
+                    value={dashAlbumCurator}
+                    onChange={(e) => setDashAlbumCurator(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                </div>
+              </div>
+
+              {!editingDashAlbum && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <label className="block font-bold text-slate-700">Cover Photo *</label>
+                  {dashAlbumCoverUrl && (
+                    <div className="h-32 rounded-xl overflow-hidden bg-slate-900">
+                      <img src={dashAlbumCoverUrl} alt="Cover" className="w-full h-full object-cover" />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {isUploadingDashAlbumCover ? 'Processing...' : 'Upload Cover Photo'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleDashGalleryFileUpload(
+                            e,
+                            setDashAlbumCoverUrl,
+                            setIsUploadingDashAlbumCover
+                          )
+                        }
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={dashAlbumCoverUrl}
+                      onChange={(e) => setDashAlbumCoverUrl(e.target.value)}
+                      placeholder="Or paste image URL/path"
+                      className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white outline-none"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={dashAlbumFirstCaption}
+                    onChange={(e) => setDashAlbumFirstCaption(e.target.value)}
+                    placeholder="First photo caption (optional)"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Journal Story / Note</label>
+                <textarea
+                  rows={3}
+                  value={dashAlbumNote}
+                  onChange={(e) => setDashAlbumNote(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none resize-none"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDashAlbumModalOpen(false)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl font-bold bg-[#C62828] hover:bg-[#8F1D22] text-white cursor-pointer"
+                >
+                  {editingDashAlbum ? 'Save Album Details' : 'Create Album'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: GALLERY DELETE CONFIRMATION
+      ======================================================== */}
+      {dashGalleryDeleteTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDashGalleryDeleteTarget(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-extrabold text-slate-900">Remove From Gallery</h4>
+                <p className="text-xs text-slate-500">This action updates the live website.</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Are you sure you want to remove <strong>"{dashGalleryDeleteTarget.title}"</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDashGalleryDeleteTarget(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (dashGalleryDeleteTarget.type === 'grid') {
+                    deleteGalleryItem(dashGalleryDeleteTarget.id);
+                  } else if (dashGalleryDeleteTarget.type === 'album') {
+                    deleteGalleryAlbum(dashGalleryDeleteTarget.id);
+                  } else if (dashGalleryDeleteTarget.type === 'album-photo') {
+                    deleteAlbumPhoto(
+                      dashGalleryDeleteTarget.albumId,
+                      dashGalleryDeleteTarget.photoIndex
+                    );
+                  }
+                  setDashGalleryDeleteTarget(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+              >
+                Delete
               </button>
             </div>
           </div>

@@ -23,23 +23,23 @@ interface SubmitArticleModalProps {
 const IMAGE_PRESETS = [
   {
     label: 'Medical Science / Lab',
-    url: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/guide/why-donate-blood.jpeg',
   },
   {
     label: 'Donor Care / Phlebotomy',
-    url: 'https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/guide/donate-blood-save-a-life.jpg',
   },
   {
     label: 'Hospital & Emergency Care',
-    url: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/guide/myth-vs-facts.jpeg',
   },
   {
     label: 'Nutrition & Iron Foods',
-    url: 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/guide/balanced-diet-hemoglobin.jpeg',
   },
   {
     label: 'Childhood & Thalassemia Care',
-    url: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=1200&q=80',
+    url: '/images/guide/thalassemia-lifeline.jpg',
   },
 ];
 

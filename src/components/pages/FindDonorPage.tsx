@@ -151,11 +151,26 @@ export const FindDonorPage: React.FC = () => {
             </div>
             <button
               onClick={() => navigate('emergency-request')}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-white text-[#8F1D25] hover:bg-red-50 font-bold text-xs px-4 py-2.5 rounded-xl transition-all shrink-0 shadow-xs btn-subtle-lift"
+              className="relative w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-white text-[#8F1D25] hover:bg-red-50 font-bold text-xs px-4 py-2.5 rounded-xl transition-all shrink-0 shadow-xs cursor-pointer animate-button-bounce group"
               id="find-donor-emergency-btn"
             >
-              <span>Emergency Request</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              {/* Radiating Circular Wave Ripples */}
+              <span
+                className="absolute left-1/2 top-1/2 w-14 h-14 rounded-full border-2 border-white/60 bg-white/15 animate-circular-wave-1 pointer-events-none"
+                aria-hidden="true"
+              />
+              <span
+                className="absolute left-1/2 top-1/2 w-14 h-14 rounded-full border-2 border-white/40 bg-white/10 animate-circular-wave-2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <span
+                className="absolute left-1/2 top-1/2 w-14 h-14 rounded-full border border-red-100/40 animate-circular-wave-3 pointer-events-none"
+                aria-hidden="true"
+              />
+              <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
+                <span>Emergency Request</span>
+                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:scale-110" />
+              </span>
             </button>
           </div>
 

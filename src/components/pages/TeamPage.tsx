@@ -46,38 +46,38 @@ export interface TeamMember {
 
 export const TEAM_MEMBERS: TeamMember[] = [
   {
-    id: 'areeba-khan',
-    name: 'Areeba Khan',
-    role: 'President',
+    id: 'mian-hamid-zahid',
+    name: 'Mian Hamid Zahid',
+    role: 'Treasurer',
     department: 'Department of Electrical Engineering',
     session: 'Session 2022-2026',
     bloodGroup: 'O+',
-    photo: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetBloodCampImg,
     activityPhoto2: heartInHandsImg,
     haloColor: 'bg-amber-200/80',
     doodleType: 'rays',
-    bio: 'Oversees overall strategic vision, emergency hospital partnerships, campus donation camps, and volunteer welfare at BDS UET Narowal.',
-    email: 'areeba.president@narowal.uet.edu.pk',
+    bio: 'Manages society funds, donation drive budgets, financial transparency, and welfare resource allocation at BDS UET Narowal.',
+    email: 'hamid.treasurer@narowal.uet.edu.pk',
     phone: '+92 301 8456123',
     linkedin: 'https://linkedin.com',
     instagram: 'https://instagram.com',
     twitter: 'https://twitter.com',
   },
   {
-    id: 'hassan-shah',
-    name: 'Hassan Shah',
-    role: 'Vice President',
+    id: 'ali-sher',
+    name: 'Ali Sher',
+    role: 'Mentor',
     department: 'Department of Mechanical Engineering',
     session: 'Session 2022-2026',
     bloodGroup: 'B+',
-    photo: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetAwarenessRallyImg,
     activityPhoto2: uetCampusTowerImg,
     haloColor: 'bg-purple-200/80',
     doodleType: 'rays',
-    bio: 'Leads internal cabinet operations, inter-departmental blood drive mobilization, and coordinator training programs.',
-    email: 'hassan.vp@narowal.uet.edu.pk',
+    bio: 'Guides executive cabinet strategy, mentors student volunteers, and supports inter-departmental blood drive initiatives at BDS UET Narowal.',
+    email: 'alisher.mentor@narowal.uet.edu.pk',
     phone: '+92 302 7654321',
     linkedin: 'https://linkedin.com',
     instagram: 'https://instagram.com',
@@ -90,7 +90,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Computer Science',
     session: 'Session 2023-2027',
     bloodGroup: 'A+',
-    photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: emergencyTransitImg,
     activityPhoto2: bloodDonorArmImg,
     haloColor: 'bg-sky-200/80',
@@ -109,7 +109,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Civil Engineering',
     session: 'Session 2022-2026',
     bloodGroup: 'O-',
-    photo: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: bdsVolunteersImg,
     activityPhoto2: uetAwarenessRallyImg,
     haloColor: 'bg-rose-200/80',
@@ -128,7 +128,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Computer Science',
     session: 'Session 2023-2027',
     bloodGroup: 'AB+',
-    photo: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: heartInHandsImg,
     activityPhoto2: bdsVolunteersImg,
     haloColor: 'bg-orange-200/80',
@@ -147,7 +147,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Mechanical Engineering',
     session: 'Session 2022-2026',
     bloodGroup: 'B-',
-    photo: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: emergencyTransitImg,
     activityPhoto2: uetBloodCampImg,
     haloColor: 'bg-emerald-200/80',
@@ -166,7 +166,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Electrical Engineering',
     session: 'Session 2023-2027',
     bloodGroup: 'A-',
-    photo: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetAwarenessRallyImg,
     activityPhoto2: uetCampusTowerImg,
     haloColor: 'bg-pink-200/80',
@@ -185,7 +185,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Computer Science',
     session: 'Session 2022-2026',
     bloodGroup: 'O+',
-    photo: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: bdsVolunteersImg,
     activityPhoto2: bloodDonorArmImg,
     haloColor: 'bg-indigo-200/80',
@@ -204,7 +204,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Computer Science',
     session: 'Session 2023-2027',
     bloodGroup: 'B+',
-    photo: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: emergencyTransitImg,
     activityPhoto2: bloodDonorArmImg,
     haloColor: 'bg-emerald-200/80',
@@ -223,7 +223,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Electrical Engineering',
     session: 'Session 2023-2027',
     bloodGroup: 'A+',
-    photo: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: heartInHandsImg,
     activityPhoto2: bdsVolunteersImg,
     haloColor: 'bg-rose-200/80',
@@ -242,7 +242,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     department: 'Department of Mechanical Engineering',
     session: 'Session 2022-2026',
     bloodGroup: 'O-',
-    photo: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetBloodCampImg,
     activityPhoto2: uetCampusTowerImg,
     haloColor: 'bg-sky-200/80',
@@ -250,6 +250,44 @@ export const TEAM_MEMBERS: TeamMember[] = [
     bio: 'Oversees mobile camp assembly, equipment sterilization, and volunteer refreshments during campus drives.',
     email: 'farhan.field@narowal.uet.edu.pk',
     phone: '+92 304 9988776',
+    linkedin: 'https://linkedin.com',
+    instagram: 'https://instagram.com',
+    twitter: 'https://twitter.com',
+  },
+  {
+    id: 'bilal-ahmed',
+    name: 'Bilal Ahmed',
+    role: 'General Secretary',
+    department: 'Department of Civil Engineering',
+    session: 'Session 2022-2026',
+    bloodGroup: 'A+',
+    photo: '',
+    activityPhoto1: uetBloodCampImg,
+    activityPhoto2: uetCampusTowerImg,
+    haloColor: 'bg-red-200/80',
+    doodleType: 'rays',
+    bio: 'Coordinates executive council meetings, official documentation, society correspondence, and inter-wing governance at BDS UET Narowal.',
+    email: 'bilal.gensec@narowal.uet.edu.pk',
+    phone: '+92 301 5544332',
+    linkedin: 'https://linkedin.com',
+    instagram: 'https://instagram.com',
+    twitter: 'https://twitter.com',
+  },
+  {
+    id: 'ayesha-tariq',
+    name: 'Ayesha Tariq',
+    role: 'Joint Secretary',
+    department: 'Department of Computer Science',
+    session: 'Session 2023-2027',
+    bloodGroup: 'O+',
+    photo: '',
+    activityPhoto1: heartInHandsImg,
+    activityPhoto2: bdsVolunteersImg,
+    haloColor: 'bg-amber-200/80',
+    doodleType: 'heart',
+    bio: 'Assists secretarial operations, manages volunteer onboarding records, and coordinates campus donor awareness schedules.',
+    email: 'ayesha.jsec@narowal.uet.edu.pk',
+    phone: '+92 303 6677889',
     linkedin: 'https://linkedin.com',
     instagram: 'https://instagram.com',
     twitter: 'https://twitter.com',
@@ -264,7 +302,7 @@ export const PATRON_MEMBERS: TeamMember[] = [
     department: 'BDS UET Narowal',
     session: 'BDS Executive Leadership',
     bloodGroup: 'A+',
-    photo: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetBloodCampImg,
     activityPhoto2: bloodDonorArmImg,
     haloColor: 'bg-emerald-200/80',
@@ -281,7 +319,7 @@ export const PATRON_MEMBERS: TeamMember[] = [
     department: 'BDS UET Narowal',
     session: 'BDS Executive Leadership',
     bloodGroup: 'O+',
-    photo: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetCampusTowerImg,
     activityPhoto2: bdsVolunteersImg,
     haloColor: 'bg-red-200/80',
@@ -298,7 +336,7 @@ export const PATRON_MEMBERS: TeamMember[] = [
     department: 'BDS UET Narowal',
     session: 'BDS Executive Leadership',
     bloodGroup: 'B+',
-    photo: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=600&h=700&fit=crop&crop=faces',
+    photo: '',
     activityPhoto1: uetAwarenessRallyImg,
     activityPhoto2: emergencyTransitImg,
     haloColor: 'bg-blue-200/80',
@@ -309,6 +347,14 @@ export const PATRON_MEMBERS: TeamMember[] = [
     linkedin: 'https://linkedin.com',
   },
 ];
+
+const getMemberInitials = (name: string) =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 
 // X (formerly Twitter) Icon SVG
 const XIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
@@ -510,12 +556,18 @@ export const TeamPage: React.FC = () => {
                   className="flex flex-col items-center flex-1 cursor-pointer group text-center"
                 >
                   <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                    <img
-                      src={PATRON_MEMBERS[0].photo}
-                      alt={PATRON_MEMBERS[0].name}
-                      className="w-full h-full object-cover rounded-full"
-                      loading="lazy"
-                    />
+                    {PATRON_MEMBERS[0].photo ? (
+                      <img
+                        src={PATRON_MEMBERS[0].photo}
+                        alt={PATRON_MEMBERS[0].name}
+                        className="w-full h-full object-cover rounded-full"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
+                        {getMemberInitials(PATRON_MEMBERS[0].name)}
+                      </div>
+                    )}
                   </div>
                   <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2 mb-1 shadow-2xs" />
                   <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
@@ -540,12 +592,18 @@ export const TeamPage: React.FC = () => {
                   className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-3 z-10"
                 >
                   <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
-                    <img
-                      src={PATRON_MEMBERS[1].photo}
-                      alt={PATRON_MEMBERS[1].name}
-                      className="w-full h-full object-cover rounded-full"
-                      loading="lazy"
-                    />
+                    {PATRON_MEMBERS[1].photo ? (
+                      <img
+                        src={PATRON_MEMBERS[1].photo}
+                        alt={PATRON_MEMBERS[1].name}
+                        className="w-full h-full object-cover rounded-full"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
+                        {getMemberInitials(PATRON_MEMBERS[1].name)}
+                      </div>
+                    )}
                   </div>
                   <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2 mb-1 shadow-2xs" />
                   <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60">
@@ -570,12 +628,18 @@ export const TeamPage: React.FC = () => {
                   className="flex flex-col items-center flex-1 cursor-pointer group text-center"
                 >
                   <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                    <img
-                      src={PATRON_MEMBERS[2].photo}
-                      alt={PATRON_MEMBERS[2].name}
-                      className="w-full h-full object-cover rounded-full"
-                      loading="lazy"
-                    />
+                    {PATRON_MEMBERS[2].photo ? (
+                      <img
+                        src={PATRON_MEMBERS[2].photo}
+                        alt={PATRON_MEMBERS[2].name}
+                        className="w-full h-full object-cover rounded-full"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
+                        {getMemberInitials(PATRON_MEMBERS[2].name)}
+                      </div>
+                    )}
                   </div>
                   <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 mb-1 shadow-2xs" />
                   <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
@@ -614,7 +678,7 @@ export const TeamPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Two Persons: President (Areeba Khan) & Vice President (Hassan Shah) with details & icons ON image */}
+              {/* Two Persons: Mian Hamid Zahid (Treasurer) & Ali Sher (Mentor) with details & icons ON image */}
               <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                 {[TEAM_MEMBERS[0], TEAM_MEMBERS[1]].map((member) => (
                   <div
@@ -622,18 +686,132 @@ export const TeamPage: React.FC = () => {
                     onClick={() => setSelectedMember(member)}
                     className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
                   >
-                    <img
-                      src={member.photo}
-                      alt={member.name}
-                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                      loading="lazy"
-                    />
+                    {member.photo ? (
+                      <img
+                        src={member.photo}
+                        alt={member.name}
+                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                          {getMemberInitials(member.name)}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Top Badges Written Directly ON The Image */}
                     <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
                       <span
                         className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                          member.role === 'President'
+                          member.role === 'Treasurer'
+                            ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
+                            : 'bg-slate-900/90 text-white ring-1 ring-white/30'
+                        }`}
+                      >
+                        {member.role}
+                      </span>
+                    </div>
+
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+
+                    {/* All Details & Icons Written DIRECTLY ON The Image */}
+                    <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
+                      <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
+                        {member.name}
+                      </h4>
+                      <p className="text-[10px] sm:text-[11px] text-white/85 font-medium leading-tight mt-0.5 line-clamp-1">
+                        {member.department.replace('Department of ', '')}
+                      </p>
+                      <p className="text-[9px] sm:text-[10px] text-white/60 font-medium leading-tight mt-0.5">
+                        {member.session}
+                      </p>
+
+                      <div
+                        className="flex items-center gap-1.5 mt-2 pt-2 border-t border-white/20 w-full"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <a
+                          href={member.linkedin || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`${member.name} LinkedIn`}
+                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-[#0077B5] text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
+                        >
+                          <Linkedin className="w-3 h-3 text-white" />
+                        </a>
+                        <a
+                          href={member.instagram || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`${member.name} Instagram`}
+                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
+                        >
+                          <Instagram className="w-3 h-3 text-white" />
+                        </a>
+                        <a
+                          href={member.twitter || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`${member.name} X`}
+                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-slate-900 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
+                        >
+                          <XIcon className="w-3 h-3 text-white" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 1B. Second Executive Duo Card (General Secretary & Joint Secretary) */}
+            <div
+              id="mobile-team-cluster-secretariat"
+              className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+            >
+              {/* Category Header */}
+              <div className="flex items-center justify-between mb-3 px-1">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#B4232C]" />
+                  <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                    Executive Cabinet
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60">
+                  Secretariat
+                </span>
+              </div>
+
+              {/* Two Persons: General Secretary & Joint Secretary with details & icons ON image */}
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                {[TEAM_MEMBERS[11], TEAM_MEMBERS[12]].map((member) => (
+                  <div
+                    key={member.id}
+                    onClick={() => setSelectedMember(member)}
+                    className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                  >
+                    {member.photo ? (
+                      <img
+                        src={member.photo}
+                        alt={member.name}
+                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                          {getMemberInitials(member.name)}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Top Badges Written Directly ON The Image */}
+                    <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+                      <span
+                        className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
+                          member.role === 'General Secretary'
                             ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
                             : 'bg-slate-900/90 text-white ring-1 ring-white/30'
                         }`}
@@ -754,12 +932,18 @@ export const TeamPage: React.FC = () => {
                     className="flex flex-col items-center flex-1 cursor-pointer group text-center"
                   >
                     <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                      <img
-                        src={field.coDirector1.photo}
-                        alt={field.coDirector1.name}
-                        className="w-full h-full object-cover rounded-full"
-                        loading="lazy"
-                      />
+                      {field.coDirector1.photo ? (
+                        <img
+                          src={field.coDirector1.photo}
+                          alt={field.coDirector1.name}
+                          className="w-full h-full object-cover rounded-full"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-full bg-slate-100 text-slate-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
+                          {getMemberInitials(field.coDirector1.name)}
+                        </div>
+                      )}
                     </div>
                     {/* Circle Indicator Dot matching Reference 1000073077_5ad59d90.jpg */}
                     <div className={`w-2 h-2 rounded-full ${field.dotColor1} mt-2 mb-1 shadow-2xs`} />
@@ -792,12 +976,18 @@ export const TeamPage: React.FC = () => {
                     className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-3 z-10"
                   >
                     <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
-                      <img
-                        src={field.head.photo}
-                        alt={field.head.name}
-                        className="w-full h-full object-cover rounded-full"
-                        loading="lazy"
-                      />
+                      {field.head.photo ? (
+                        <img
+                          src={field.head.photo}
+                          alt={field.head.name}
+                          className="w-full h-full object-cover rounded-full"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
+                          {getMemberInitials(field.head.name)}
+                        </div>
+                      )}
                     </div>
                     {/* Director Indicator Dot */}
                     <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2 mb-1 shadow-2xs" />
@@ -830,12 +1020,18 @@ export const TeamPage: React.FC = () => {
                     className="flex flex-col items-center flex-1 cursor-pointer group text-center"
                   >
                     <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                      <img
-                        src={field.coDirector2.photo}
-                        alt={field.coDirector2.name}
-                        className="w-full h-full object-cover rounded-full"
-                        loading="lazy"
-                      />
+                      {field.coDirector2.photo ? (
+                        <img
+                          src={field.coDirector2.photo}
+                          alt={field.coDirector2.name}
+                          className="w-full h-full object-cover rounded-full"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-full bg-rose-50 text-rose-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
+                          {getMemberInitials(field.coDirector2.name)}
+                        </div>
+                      )}
                     </div>
                     {/* Circle Indicator Dot matching Reference 1000073077_5ad59d90.jpg */}
                     <div className={`w-2 h-2 rounded-full ${field.dotColor2} mt-2 mb-1 shadow-2xs`} />
@@ -888,12 +1084,18 @@ export const TeamPage: React.FC = () => {
                 className="flex flex-col items-center flex-1 cursor-pointer group text-center"
               >
                 <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                  <img
-                    src={PATRON_MEMBERS[0].photo}
-                    alt={PATRON_MEMBERS[0].name}
-                    className="w-full h-full object-cover rounded-full"
-                    loading="lazy"
-                  />
+                  {PATRON_MEMBERS[0].photo ? (
+                    <img
+                      src={PATRON_MEMBERS[0].photo}
+                      alt={PATRON_MEMBERS[0].name}
+                      className="w-full h-full object-cover rounded-full"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-xl sm:text-2xl tracking-tight">
+                      {getMemberInitials(PATRON_MEMBERS[0].name)}
+                    </div>
+                  )}
                 </div>
                 <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2.5 mb-1 shadow-2xs" />
                 <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
@@ -918,12 +1120,18 @@ export const TeamPage: React.FC = () => {
                 className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-4 z-10"
               >
                 <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
-                  <img
-                    src={PATRON_MEMBERS[1].photo}
-                    alt={PATRON_MEMBERS[1].name}
-                    className="w-full h-full object-cover rounded-full"
-                    loading="lazy"
-                  />
+                  {PATRON_MEMBERS[1].photo ? (
+                    <img
+                      src={PATRON_MEMBERS[1].photo}
+                      alt={PATRON_MEMBERS[1].name}
+                      className="w-full h-full object-cover rounded-full"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-2xl sm:text-3xl tracking-tight">
+                      {getMemberInitials(PATRON_MEMBERS[1].name)}
+                    </div>
+                  )}
                 </div>
                 <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2.5 mb-1 shadow-2xs" />
                 <span className="text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200/60">
@@ -948,12 +1156,18 @@ export const TeamPage: React.FC = () => {
                 className="flex flex-col items-center flex-1 cursor-pointer group text-center"
               >
                 <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                  <img
-                    src={PATRON_MEMBERS[2].photo}
-                    alt={PATRON_MEMBERS[2].name}
-                    className="w-full h-full object-cover rounded-full"
-                    loading="lazy"
-                  />
+                  {PATRON_MEMBERS[2].photo ? (
+                    <img
+                      src={PATRON_MEMBERS[2].photo}
+                      alt={PATRON_MEMBERS[2].name}
+                      className="w-full h-full object-cover rounded-full"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-extrabold text-xl sm:text-2xl tracking-tight">
+                      {getMemberInitials(PATRON_MEMBERS[2].name)}
+                    </div>
+                  )}
                 </div>
                 <div className="w-2 h-2 rounded-full bg-blue-500 mt-2.5 mb-1 shadow-2xs" />
                 <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
@@ -990,10 +1204,10 @@ export const TeamPage: React.FC = () => {
                 {/* Top Subtle Hover Accent Bar */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#B4232C] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
-                {/* Member Portrait in Organic Warm Peach Blob Backdrop */}
-                <div className="relative w-full aspect-[4/4] rounded-2xl overflow-hidden mb-4 bg-gradient-to-b from-[#FDEEE9] to-[#FDF4F0] flex items-end justify-center select-none">
+                {/* Member Portrait / Initials Emblem in Warm Peach Backdrop */}
+                <div className="relative w-full aspect-[4/4] rounded-2xl overflow-hidden mb-4 bg-gradient-to-b from-[#FDEEE9] to-[#FDF4F0] flex items-center justify-center select-none">
                   
-                  {/* Red Doodle Sparks/Heart accent in top right of photo */}
+                  {/* Red Doodle Sparks/Heart accent in top right of card */}
                   <div className="absolute top-2.5 right-2.5 z-20 pointer-events-none opacity-85 group-hover:scale-110 group-hover:opacity-100 transition-transform">
                     {member.doodleType === 'heart' ? (
                       <svg className="w-5 h-5 text-[#B4232C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -1008,16 +1222,28 @@ export const TeamPage: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Portrait Photo */}
-                  <img
-                    src={member.photo}
-                    alt={member.name}
-                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                    loading="lazy"
-                  />
-
-                  {/* Subtle vignette shadow */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" />
+                  {member.photo ? (
+                    <>
+                      <img
+                        src={member.photo}
+                        alt={member.name}
+                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" />
+                    </>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-2.5 p-4">
+                      <div className="w-24 h-24 rounded-full bg-white/95 border-2 border-[#B4232C]/20 shadow-md ring-4 ring-red-100/70 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                        <span className="font-black text-2xl sm:text-3xl text-[#B4232C] tracking-tight">
+                          {getMemberInitials(member.name)}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#B4232C]/80 bg-white/85 px-2.5 py-0.5 rounded-full border border-red-200/60">
+                        {member.bloodGroup} Donor
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Member Details */}
@@ -1193,11 +1419,17 @@ export const TeamPage: React.FC = () => {
           <div className="space-y-5 text-left">
             {/* Header with Photo and Quick Info */}
             <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
-              <img
-                src={selectedMember.photo}
-                alt={selectedMember.name}
-                className="w-16 h-16 rounded-2xl object-cover ring-2 ring-red-100 shadow-sm shrink-0"
-              />
+              {selectedMember.photo ? (
+                <img
+                  src={selectedMember.photo}
+                  alt={selectedMember.name}
+                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-red-100 shadow-sm shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl ring-2 ring-red-100 shadow-sm shrink-0">
+                  {getMemberInitials(selectedMember.name)}
+                </div>
+              )}
               <div>
                 <h4 className="text-lg font-black text-slate-900 leading-tight">
                   {selectedMember.name}

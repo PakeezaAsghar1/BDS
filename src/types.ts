@@ -36,6 +36,10 @@ export interface User {
   donorProfileId?: string;
   donorId?: string; // Unique Donor ID e.g. BDS-DNR-101
   specialId?: string;
+  designation?: string;
+  addedBy?: string;
+  status?: 'Active' | 'Suspended';
+  passwordHash?: string;
   verificationStatus?: VerificationStatus;
   createdAt: string;
 }
@@ -273,18 +277,44 @@ export interface FAQItem {
 
 export type NotificationCategory =
   | 'donor_registration'
+  | 'donor_verification'
+  | 'donor_update'
   | 'blood_request'
+  | 'request_status'
   | 'emergency_request'
   | 'volunteer_application'
+  | 'volunteer_decision'
   | 'article_submission'
+  | 'article_decision'
   | 'contact_inquiry'
+  | 'donation_verification'
   | 'campaign'
+  | 'admin_management'
+  | 'gallery_update'
   | 'general';
+
+export type NotificationEntityType =
+  | 'donors'
+  | 'requests'
+  | 'volunteers'
+  | 'articles'
+  | 'campaigns'
+  | 'contact_messages'
+  | 'donations'
+  | 'users'
+  | 'gallery';
 
 export interface NotificationItem {
   id: string;
   userId?: string;
   recipientRole?: UserRole;
+  targetUserId?: string;
+  targetDonorId?: string;
+  targetEmail?: string;
+  actorName?: string;
+  actorRole?: UserRole;
+  sourceClientId?: string;
+  entityType?: NotificationEntityType;
   title: string;
   message: string;
   type: 'emergency' | 'match' | 'campaign' | 'system' | 'reminder';

@@ -1012,7 +1012,7 @@ Donors must have a baseline platelet count > 200,000/μL and good venous access.
     publishedDate: '2026-10-14',
     updatedDate: '2026-10-14',
     tags: ['Platelets', 'Apheresis', 'Dengue', 'Oncology', 'Clinical'],
-    featuredImage: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/guide/why-donate-blood.jpeg',
     approvalStatus: 'pending',
     isCommunitySubmission: true,
     submittedAt: '2026-10-14T10:30:00Z',

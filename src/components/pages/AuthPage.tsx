@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
-import { BloodGroup, UserRole } from '../../types';
+import { BloodGroup, DonorAffiliation, UserRole } from '../../types';
 import { INITIAL_USERS } from '../../data/mockData';
 import {
   LogIn,
@@ -23,7 +23,9 @@ import {
   Sparkles,
   X,
   KeyRound,
-  AlertCircle
+  AlertCircle,
+  Heart,
+  MapPin
 } from 'lucide-react';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 
@@ -90,10 +92,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [regBatch, setRegBatch] = useState('2022-2026');
   const [regCampus, setRegCampus] = useState('UET Narowal Campus');
   const [regEmergencyAvailable, setRegEmergencyAvailable] = useState(true);
-  const [regSpecialId, setRegSpecialId] = useState(
-    initialRole === 'admin' ? 'BDS-PATRON-01' : initialRole === 'team' ? 'BDS-COORD-2026' : ''
-  ); // Team ID / Admin ID (Compulsory)
-  const [regDonorId, setRegDonorId] = useState(() => `BDS-DNR-2026-${Math.floor(100 + Math.random() * 900)}`);
+  const [regSpecialId, setRegSpecialId] = useState(''); // Team ID / Admin ID (Compulsory)
+  const [donorRegStep, setDonorRegStep] = useState<1 | 2>(1);
+  const [regAffiliation, setRegAffiliation] = useState<DonorAffiliation>('Student');
+  const [regOccupation, setRegOccupation] = useState('');
+  const [regArea, setRegArea] = useState('');
+  const [regAge, setRegAge] = useState<number>(21);
+  const [regGender, setRegGender] = useState<'Male' | 'Female' | 'Other'>('Male');
+  const [regHasDiseases, setRegHasDiseases] = useState(false);
+  const [regDiseaseDetails, setRegDiseaseDetails] = useState('');
+  const [regHasDonatedBefore, setRegHasDonatedBefore] = useState(false);
+  const [regDonationCount, setRegDonationCount] = useState<number>(1);
+  const [regLastDonationDate, setRegLastDonationDate] = useState('');
+  const [regIsPublic, setRegIsPublic] = useState(true);
+  const [regConsentContact, setRegConsentContact] = useState(false);
+  const [regConsentPrivacy, setRegConsentPrivacy] = useState(false);
   const [regError, setRegError] = useState('');
 
   // Sync mode when route changes
@@ -223,6 +236,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   const handleRoleQuickSelect = (roleId: 'donor' | 'team' | 'admin') => {
     setSelectedRole(roleId);
+    setDonorRegStep(1);
     setLoginError('');
     setRegError('');
     const target = roleDefinitions.find((r) => r.id === roleId);
@@ -231,12 +245,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
     if (roleId === 'admin') {
       setLoginSpecialId('BDS-PATRON-01');
-      if (!regSpecialId) setRegSpecialId('BDS-PATRON-01');
+      setRegSpecialId('');
     } else if (roleId === 'team') {
       setLoginSpecialId('BDS-COORD-2026');
-      if (!regSpecialId) setRegSpecialId('BDS-COORD-2026');
+      setRegSpecialId('');
     } else {
       setLoginSpecialId('');
+      setRegSpecialId('');
       setLoginDonorId('BDS-DNR-101');
     }
   };
@@ -308,7 +323,35 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return;
     }
 
-    // Credentials ID validation: compulsory for admin, team, and donor
+    // Step 1 -> Step 2 transition for Blood Donors to collect additional screening info
+    if (selectedRole === 'donor' && donorRegStep === 1) {
+      setDonorRegStep(2);
+      document.getElementById('auth-card-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById('auth-screen-forms')?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    // Step 2 donor clinical & profile validation
+    if (selectedRole === 'donor' && donorRegStep === 2) {
+      if (!regArea.trim()) {
+        setRegError('Please enter your city or area of residence.');
+        return;
+      }
+      if (!regAge || regAge < 18 || regAge > 65) {
+        setRegError('Donor age must be between 18 and 65 years.');
+        return;
+      }
+      if (regHasDiseases && !regDiseaseDetails.trim()) {
+        setRegError('Please specify your medical condition or medication details for clinical screening.');
+        return;
+      }
+      if (!regConsentContact || !regConsentPrivacy) {
+        setRegError('Please accept the donor contact permission and privacy terms to complete registration.');
+        return;
+      }
+    }
+
+    // Credentials ID validation: compulsory for admin and team
     if (selectedRole === 'admin' && !regSpecialId.trim()) {
       setRegError('Executive Council Admin ID is compulsory for Admin registration.');
       return;
@@ -316,11 +359,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
     if (selectedRole === 'team' && !regSpecialId.trim()) {
       setRegError('BDS Team Coordinator ID is compulsory for Team Member registration.');
-      return;
-    }
-
-    if (selectedRole === 'donor' && !regDonorId.trim()) {
-      setRegError('Unique Donor ID is compulsory for Donor registration.');
       return;
     }
 
@@ -334,8 +372,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         department: regDepartment,
         batch: regBatch,
         campus: regCampus,
-        specialId: selectedRole === 'donor' ? regDonorId.trim() : regSpecialId,
-        donorId: selectedRole === 'donor' ? regDonorId.trim() : undefined,
+        specialId: selectedRole === 'donor' ? undefined : regSpecialId,
         bloodGroup: regBloodGroup,
         password: regPassword,
       });
@@ -343,26 +380,33 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (selectedRole === 'donor') {
         await addDonor({
           userId: regRes.user?.id,
-          donorId: regDonorId.trim(),
           name: regName.trim(),
           email: regEmail.trim(),
           phone: regPhone.trim(),
           bloodGroup: regBloodGroup,
           campus: regCampus,
-          area: `${regDepartment} Department, UET Narowal`,
-          studentBatch: regBatch,
-          age: 21,
-          gender: 'Male',
+          department: regDepartment.trim() || undefined,
+          area: regArea.trim() || `${regDepartment} Department, UET Narowal`,
+          studentBatch: regAffiliation === 'Student' ? regBatch : undefined,
+          affiliation: regAffiliation,
+          occupation: regAffiliation !== 'Student' ? regOccupation.trim() || undefined : undefined,
+          age: regAge,
+          gender: regGender,
+          hasDiseases: regHasDiseases,
+          diseaseDetails: regHasDiseases ? regDiseaseDetails.trim() : undefined,
+          hasDonatedBefore: regHasDonatedBefore,
+          donationCount: regHasDonatedBefore ? regDonationCount : 0,
+          lastDonationDate: regHasDonatedBefore && regLastDonationDate ? regLastDonationDate : undefined,
+          isPublic: regIsPublic,
           emergencyAvailable: regEmergencyAvailable,
           availabilityStatus: 'Available',
           verificationStatus: 'Pending',
-          donationCount: 0,
           willingToTravelKm: 20,
         });
 
         showToast(
-          'Registration Successful!',
-          `Welcome to BDS Lifesaving Network! Your unique Donor ID is ${regDonorId.trim()}.`,
+          'Application Submitted for Verification',
+          `Your details are under review. Once verified, your unique Donor ID will be sent to ${regEmail.trim()}.`,
           'success'
         );
         navigate('donor-dashboard');
@@ -537,6 +581,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     type="button"
                     onClick={() => {
                       setMode('login');
+                      setDonorRegStep(1);
                       setRegError('');
                       setLoginError('');
                     }}
@@ -554,6 +599,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     type="button"
                     onClick={() => {
                       setMode('register');
+                      setDonorRegStep(1);
                       setRegError('');
                       setLoginError('');
                     }}
@@ -787,6 +833,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         type="button"
                         onClick={() => {
                           setMode('register');
+                          setDonorRegStep(1);
                           setLoginError('');
                           setRegError('');
                         }}
@@ -803,12 +850,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 /* REGISTRATION FORM                                    */
                 /* ---------------------------------------------------- */
                 <form onSubmit={handleRegisterSubmit} className="space-y-4" id="screen2-register-form">
+
                   {regError && (
                     <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2 font-medium">
                       <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
                       <span>{regError}</span>
                     </div>
                   )}
+
+                  {(selectedRole !== 'donor' || donorRegStep === 1) && (
+                    <>
 
                   {/* Full Name */}
                   <div>
@@ -1018,7 +1069,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
                         <input
                           type="text"
-                          placeholder={selectedRole === 'admin' ? 'e.g. BDS-PATRON-01' : 'e.g. BDS-COORD-2026'}
+                          placeholder={selectedRole === 'admin' ? 'Enter issued Executive Admin ID' : 'Enter issued Coordinator ID'}
                           value={regSpecialId}
                           onChange={(e) => {
                             setRegSpecialId(e.target.value);
@@ -1029,73 +1080,329 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           id="reg-input-special-id"
                         />
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                      <div className="text-[11px] text-slate-500 pt-0.5">
                         <span>
                           {selectedRole === 'admin'
-                            ? 'Compulsory executive appointment verification code.'
-                            : 'Compulsory verified team membership identifier.'}
+                            ? 'Compulsory executive appointment code issued by the Society Council.'
+                            : 'Compulsory team coordinator code issued by BDS Administration.'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setRegSpecialId(selectedRole === 'admin' ? 'BDS-PATRON-01' : 'BDS-COORD-2026')}
-                          className="text-[#B4232C] font-bold hover:underline cursor-pointer"
-                        >
-                          Fill Demo ID
-                        </button>
                       </div>
                     </div>
                   )}
+                    </>
+                  )}
 
-                  {/* Unique Donor ID (COMPULSORY / UNIQUE FOR DONOR) */}
-                  {selectedRole === 'donor' && (
-                    <div className="p-3.5 bg-rose-50/70 rounded-2xl border border-red-200/90 space-y-1.5" id="reg-donor-id-section">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <HeartHandshake className="w-4 h-4 text-[#B4232C]" />
-                          <span>Unique Donor ID <span className="text-[#B4232C]">* (Unique per person)</span></span>
+                  {/* STEP 2 FOR DONORS: Additional Donor Profile & Clinical Screening */}
+                  {selectedRole === 'donor' && donorRegStep === 2 && (
+                    <div className="space-y-4" id="donor-reg-step-2-fields">
+                      {/* Donor Category & City/Area */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Donor Category / Affiliation *
+                          </label>
+                          <select
+                            value={regAffiliation}
+                            onChange={(e) => setRegAffiliation(e.target.value as DonorAffiliation)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
+                            id="reg-input-affiliation"
+                          >
+                            <option value="Student">University / College Student</option>
+                            <option value="Faculty">Faculty / Academic Staff</option>
+                            <option value="Alumni">University Alumni</option>
+                            <option value="Citizen">Community Member / Citizen</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            City / Area of Residence *
+                          </label>
+                          <div className="relative">
+                            <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
+                            <input
+                              type="text"
+                              placeholder="e.g. Circular Road, Narowal"
+                              value={regArea}
+                              onChange={(e) => setRegArea(e.target.value)}
+                              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-medium bg-white"
+                              required
+                              id="reg-input-area"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {regAffiliation !== 'Student' && (
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Profession / Occupation
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Lecturer, Engineer, Medical Officer"
+                            value={regOccupation}
+                            onChange={(e) => setRegOccupation(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-medium bg-white"
+                            id="reg-input-occupation"
+                          />
+                        </div>
+                      )}
+
+                      {/* Age & Gender */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Age (18–65) *
+                          </label>
+                          <input
+                            type="number"
+                            min={18}
+                            max={65}
+                            value={regAge}
+                            onChange={(e) => setRegAge(Number(e.target.value))}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-medium bg-white"
+                            required
+                            id="reg-input-age"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Gender *
+                          </label>
+                          <select
+                            value={regGender}
+                            onChange={(e) => setRegGender(e.target.value as 'Male' | 'Female' | 'Other')}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
+                            id="reg-input-gender"
+                          >
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Medical Conditions Check */}
+                      <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5">
+                        <label className="block text-xs font-bold text-slate-800">
+                          Do you have any chronic medical conditions or infectious diseases? *
                         </label>
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md">
-                          Auto-Assigned
-                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRegHasDiseases(false);
+                              setRegDiseaseDetails('');
+                            }}
+                            className={`p-2.5 rounded-xl border text-left text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                              !regHasDiseases
+                                ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/20'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            <CheckCircle2 className={`w-4 h-4 shrink-0 ${!regHasDiseases ? 'text-[#B4232C]' : 'text-slate-400'}`} />
+                            <span>No — Completely Healthy</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRegHasDiseases(true)}
+                            className={`p-2.5 rounded-xl border text-left text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                              regHasDiseases
+                                ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/20'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            <AlertCircle className={`w-4 h-4 shrink-0 ${regHasDiseases ? 'text-[#B4232C]' : 'text-slate-400'}`} />
+                            <span>Yes — Have condition / medication</span>
+                          </button>
+                        </div>
+                        {regHasDiseases && (
+                          <input
+                            type="text"
+                            required
+                            placeholder="Please specify condition or regular medication"
+                            value={regDiseaseDetails}
+                            onChange={(e) => setRegDiseaseDetails(e.target.value)}
+                            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none bg-white"
+                            id="reg-input-disease-details"
+                          />
+                        )}
                       </div>
-                      <div className="relative">
-                        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
-                        <input
-                          type="text"
-                          value={regDonorId}
-                          onChange={(e) => {
-                            setRegDonorId(e.target.value.toUpperCase());
-                            setRegError('');
-                          }}
-                          className="w-full pl-9 pr-24 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-bold font-mono text-[#B4232C] bg-white uppercase"
-                          required
-                          id="reg-input-donor-id"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setRegDonorId(`BDS-DNR-2026-${Math.floor(100 + Math.random() * 900)}`)}
-                          className="absolute right-2 top-2 px-2.5 py-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                          title="Generate a new unique donor ID"
-                        >
-                          Generate New
-                        </button>
+
+                      {/* Prior Donation History */}
+                      <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5">
+                        <label className="block text-xs font-bold text-slate-800">
+                          Have you donated blood before? *
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRegHasDonatedBefore(true);
+                              if (regDonationCount < 1) setRegDonationCount(1);
+                            }}
+                            className={`p-2.5 rounded-xl border text-left text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                              regHasDonatedBefore
+                                ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/20'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            <Heart className={`w-4 h-4 shrink-0 ${regHasDonatedBefore ? 'text-[#B4232C] fill-current' : 'text-slate-400'}`} />
+                            <span>Yes — Donated before</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRegHasDonatedBefore(false);
+                              setRegDonationCount(0);
+                              setRegLastDonationDate('');
+                            }}
+                            className={`p-2.5 rounded-xl border text-left text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                              !regHasDonatedBefore
+                                ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/20'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            <Sparkles className={`w-4 h-4 shrink-0 ${!regHasDonatedBefore ? 'text-[#B4232C]' : 'text-slate-400'}`} />
+                            <span>No — First-time donor</span>
+                          </button>
+                        </div>
+                        {regHasDonatedBefore && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                Previous Donations
+                              </label>
+                              <select
+                                value={regDonationCount}
+                                onChange={(e) => setRegDonationCount(Number(e.target.value))}
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#B4232C]/20 outline-none"
+                              >
+                                <option value={1}>1 donation</option>
+                                <option value={2}>2 to 3 donations</option>
+                                <option value={5}>4 to 6 donations</option>
+                                <option value={10}>7 to 10 donations</option>
+                                <option value={15}>10+ donations</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                Last Donation Date (Optional)
+                              </label>
+                              <input
+                                type="date"
+                                value={regLastDonationDate}
+                                onChange={(e) => setRegLastDonationDate(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#B4232C]/20 outline-none"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
-                        <span>Assigned uniquely to you for login credentials and verified donor ID card.</span>
-                        <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">UNIQUE ID</span>
+
+                      {/* Directory Privacy */}
+                      <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2">
+                        <label className="block text-xs font-bold text-slate-800">
+                          Donor Directory Visibility *
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setRegIsPublic(true)}
+                            className={`p-2.5 rounded-xl border text-left text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                              regIsPublic
+                                ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/20'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            <Users className={`w-4 h-4 shrink-0 ${regIsPublic ? 'text-[#B4232C]' : 'text-slate-400'}`} />
+                            <span>Public Donor (Listed in Directory)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRegIsPublic(false)}
+                            className={`p-2.5 rounded-xl border text-left text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                              !regIsPublic
+                                ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/20'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            <Lock className={`w-4 h-4 shrink-0 ${!regIsPublic ? 'text-[#B4232C]' : 'text-slate-400'}`} />
+                            <span>Private Donor (Coordinators Only)</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Consent Checkboxes */}
+                      <div className="space-y-2 pt-1 text-xs text-slate-700">
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={regConsentContact}
+                            onChange={(e) => setRegConsentContact(e.target.checked)}
+                            className="mt-0.5 w-4 h-4 text-[#B4232C] rounded focus:ring-[#B4232C] cursor-pointer"
+                            required
+                            id="reg-input-consent-contact"
+                          />
+                          <span>
+                            I confirm my health details are accurate and allow BDS UET coordinators to contact me for compatible patient emergencies.
+                          </span>
+                        </label>
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={regConsentPrivacy}
+                            onChange={(e) => setRegConsentPrivacy(e.target.checked)}
+                            className="mt-0.5 w-4 h-4 text-[#B4232C] rounded focus:ring-[#B4232C] cursor-pointer"
+                            required
+                            id="reg-input-consent-privacy"
+                          />
+                          <span>
+                            I accept the BDS UET Privacy Terms and understand my unique Donor ID will be emailed after verification.
+                          </span>
+                        </label>
                       </div>
                     </div>
                   )}
 
-                  {/* Crimson-Red Primary Register Button */}
-                  <button
-                    type="submit"
-                    className="w-full py-3.5 px-6 bg-[#B4232C] hover:bg-[#8F1D25] text-white rounded-xl font-bold text-sm sm:text-base shadow-lg shadow-red-950/20 transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
-                    id="register-submit-btn"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Register as {currentRoleConfig.title}</span>
-                  </button>
+                  {/* Crimson-Red Primary Register / Proceed Button */}
+                  <div className="flex items-center gap-2.5">
+                    {selectedRole === 'donor' && donorRegStep === 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDonorRegStep(1);
+                          setRegError('');
+                        }}
+                        className="py-3.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                        id="donor-reg-back-step-btn"
+                      >
+                        <ArrowLeft className="w-4 h-4 text-[#B4232C]" />
+                        <span>Back</span>
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-3.5 px-6 bg-[#B4232C] hover:bg-[#8F1D25] disabled:opacity-60 text-white rounded-xl font-bold text-sm sm:text-base shadow-lg shadow-red-950/20 transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
+                      id="register-submit-btn"
+                    >
+                      {selectedRole === 'donor' && donorRegStep === 1 ? (
+                        <>
+                          <span>Proceed Further</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-4 h-4" />
+                          <span>
+                            {isSubmitting ? 'Submitting Registration...' : `Register as ${currentRoleConfig.title}`}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   {/* Switch to Log In */}
                   <div className="text-center pt-2">

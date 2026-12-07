@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback, useRef } from 'react';
 import {
   BloodGroup,
   BloodRequest,
@@ -37,7 +37,13 @@ import {
   SupabaseContactMessage,
   SupabaseEmergencyAlert,
 } from '../services/supabaseService';
-import { SUPABASE_PROJECT_ID, SUPABASE_URL } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
+import {
+  GALLERY_ITEMS,
+  GALLERY_ALBUMS,
+  GalleryItem,
+  GalleryAlbum,
+} from '../data/galleryData';
 
 export interface ToastMessage {
   id: string;
@@ -150,6 +156,40 @@ interface AppContextType {
   rejectArticle: (articleId: string, reason: string) => void;
   deleteArticle: (articleId: string) => void;
   
+  admins: User[];
+  addAdmin: (adminData: {
+    name: string;
+    email: string;
+    phone: string;
+    campus?: string;
+    department?: string;
+    designation?: string;
+    specialId?: string;
+    password?: string;
+  }) => Promise<{ success: boolean; admin?: User; error?: string }>;
+  updateAdmin: (adminId: string, updates: Partial<User> & { password?: string }) => Promise<void>;
+  removeAdmin: (adminId: string) => Promise<void>;
+
+  galleryItems: GalleryItem[];
+  galleryAlbums: GalleryAlbum[];
+  addGalleryItem: (itemData: Omit<GalleryItem, 'id'>) => GalleryItem | null;
+  updateGalleryItem: (itemId: string, updates: Partial<GalleryItem>) => void;
+  deleteGalleryItem: (itemId: string) => void;
+  addGalleryAlbum: (albumData: Omit<GalleryAlbum, 'id'>) => GalleryAlbum | null;
+  updateGalleryAlbum: (albumId: string, updates: Partial<GalleryAlbum>) => void;
+  deleteGalleryAlbum: (albumId: string) => void;
+  addPhotoToAlbum: (
+    albumId: string,
+    photo: { url: string; title: string; caption: string }
+  ) => void;
+  replaceAlbumPhoto: (
+    albumId: string,
+    photoIndex: number,
+    updates: Partial<{ url: string; title: string; caption: string }>
+  ) => void;
+  deleteAlbumPhoto: (albumId: string, photoIndex: number) => void;
+  resetGalleryToDefaults: () => void;
+
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   addNotification: (notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => void;
@@ -180,6 +220,156 @@ const STORAGE_KEYS = {
   CONTACT_MSGS: 'bds_uet_contact_msgs_v1',
   CURRENT_USER: 'bds_uet_current_user_v1',
   DONATIONS: 'bds_uet_donations_v1',
+  ADMINS: 'bds_uet_admins_v1',
+  GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
+  GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
+};
+
+const syncAlbumPreviewFields = (album: GalleryAlbum): GalleryAlbum => {
+  const images = Array.isArray(album.allImages) ? album.allImages : [];
+  const firstUrl = images[0]?.url || album.coverImage || '';
+  const secondUrl = images[1]?.url || firstUrl;
+  const thirdUrl = images[2]?.url || secondUrl || firstUrl;
+  return {
+    ...album,
+    coverImage: firstUrl,
+    middleImage: secondUrl,
+    secondaryImage: thirdUrl,
+    extraCount: Math.max(0, images.length - 3),
+  };
+};
+
+const SEEDED_ADMINS: User[] = INITIAL_USERS.filter((u) => u.role === 'admin').map((u) => ({
+  ...u,
+  specialId: u.specialId || 'BDS-PATRON-01',
+  designation: u.designation || 'Society Patron & Executive Admin',
+  status: 'Active',
+  addedBy: 'System Founder',
+}));
+
+const hashCredentialSecret = async (secret: string): Promise<string> => {
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.subtle) {
+      const encoded = new TextEncoder().encode(secret);
+      const digest = await window.crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // fallback for restricted contexts
+  }
+  let hash = 0;
+  for (let i = 0; i < secret.length; i++) {
+    hash = (hash << 5) - hash + secret.charCodeAt(i);
+    hash |= 0;
+  }
+  return `h-${Math.abs(hash).toString(16)}`;
+};
+
+const CLIENT_SESSION_ID = `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+const isNotificationVisibleToUser = (
+  notif: NotificationItem,
+  role: UserRole,
+  user: User | null
+): boolean => {
+  if (role === 'guest') return false;
+
+  const matchesTargetUser = Boolean(
+    (notif.targetUserId && user?.id && notif.targetUserId === user.id) ||
+      (notif.targetDonorId &&
+        user &&
+        (user.donorProfileId === notif.targetDonorId || user.donorId === notif.targetDonorId)) ||
+      (notif.targetEmail &&
+        user?.email &&
+        notif.targetEmail.toLowerCase() === user.email.toLowerCase())
+  );
+
+  if (notif.targetUserId || notif.targetDonorId || notif.targetEmail) {
+    if (role === 'admin' || role === 'coordinator') {
+      if (notif.recipientRole === 'donor' && !matchesTargetUser) return false;
+      return true;
+    }
+    return matchesTargetUser;
+  }
+
+  if (role === 'admin' || role === 'coordinator') {
+    if (notif.recipientRole === 'donor' || notif.recipientRole === 'requester') {
+      return false;
+    }
+    return true;
+  }
+
+  if (role === 'donor') {
+    if (notif.recipientRole === 'donor') return true;
+    if (
+      !notif.recipientRole &&
+      (notif.type === 'emergency' ||
+        notif.type === 'campaign' ||
+        notif.category === 'emergency_request' ||
+        notif.category === 'campaign')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  if (role === 'requester') {
+    if (notif.recipientRole === 'requester') return true;
+    if (
+      notif.category === 'request_status' ||
+      notif.category === 'blood_request' ||
+      notif.category === 'emergency_request' ||
+      (!notif.recipientRole && notif.type === 'emergency')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  return false;
+};
+
+const mergeNotifications = (
+  existing: NotificationItem[],
+  incoming: NotificationItem[]
+): NotificationItem[] => {
+  const byId = new Map<string, NotificationItem>();
+
+  for (const item of existing) {
+    if (item && item.id) {
+      byId.set(item.id, item);
+    }
+  }
+
+  for (const item of incoming) {
+    if (!item || !item.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+    } else {
+      byId.set(item.id, {
+        ...item,
+        ...prev,
+        ...item,
+        read: Boolean(prev.read || item.read),
+        category: item.category || prev.category,
+        targetTab: item.targetTab || prev.targetTab,
+        actorName: item.actorName || prev.actorName,
+        actorRole: item.actorRole || prev.actorRole,
+        targetUserId: item.targetUserId || prev.targetUserId,
+        targetDonorId: item.targetDonorId || prev.targetDonorId,
+        targetEmail: item.targetEmail || prev.targetEmail,
+        entityType: item.entityType || prev.entityType,
+        sourceClientId: item.sourceClientId || prev.sourceClientId,
+      });
+    }
+  }
+
+  return Array.from(byId.values())
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 150);
 };
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -281,6 +471,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           if (initialMap.has(c.id)) {
             return initialMap.get(c.id)!;
           }
+          if (c.featuredImage?.includes('unsplash.com')) {
+            return { ...c, featuredImage: '/images/events/blood-drive-cs-dept-2026.jpeg' };
+          }
           return c;
         });
 
@@ -311,9 +504,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return saved ? JSON.parse(saved) : INITIAL_VOLUNTEERS;
   });
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
+  const [allNotifications, setAllNotifications] = useState<NotificationItem[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
+    if (!saved) return INITIAL_NOTIFICATIONS;
+    try {
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : INITIAL_NOTIFICATIONS;
+    } catch {
+      return INITIAL_NOTIFICATIONS;
+    }
   });
 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
@@ -384,6 +583,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   });
 
+  const [admins, setAdmins] = useState<User[]>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.ADMINS);
+    if (!saved) return SEEDED_ADMINS;
+    try {
+      const parsed: User[] = JSON.parse(saved);
+      if (!Array.isArray(parsed) || parsed.length === 0) return SEEDED_ADMINS;
+      const existingIds = new Set(parsed.map((a) => a.id));
+      const missingSeeded = SEEDED_ADMINS.filter((s) => !existingIds.has(s.id));
+      return [...parsed, ...missingSeeded];
+    } catch {
+      return SEEDED_ADMINS;
+    }
+  });
+
   const [articles, setArticles] = useState<Article[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.ARTICLES);
     if (saved) {
@@ -407,10 +620,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           'debunking-common-blood-donation-myths',
           'blood-donation-for-thalassemia-patients-lifeline-guide',
           'dietary-guide-to-boost-hemoglobin-before-donation',
+          'platelet-apheresis-sdp-oncology-dengue-rescue',
         ]);
         const synced = filtered.map((a) => {
           const canonical = canonicalArticleMap.get(a.slug);
-          if (!canonical) return a;
+          if (!canonical) {
+            return a.featuredImage?.includes('unsplash.com')
+              ? { ...a, featuredImage: '/images/guide/why-donate-blood.jpeg' }
+              : a;
+          }
           return {
             ...a,
             author: canonical.author,
@@ -431,6 +649,44 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [stories] = useState<SuccessStory[]>(INITIAL_STORIES);
   const [faqs] = useState<FAQItem[]>(INITIAL_FAQS);
+
+  const [galleryItems, setGalleryItems] = useState<GalleryItem[]>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.GALLERY_ITEMS);
+    if (!saved) return GALLERY_ITEMS;
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (item: GalleryItem) => item && item.image && !item.image.includes('unsplash.com')
+        );
+      }
+      return GALLERY_ITEMS;
+    } catch {
+      return GALLERY_ITEMS;
+    }
+  });
+
+  const [galleryAlbums, setGalleryAlbums] = useState<GalleryAlbum[]>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.GALLERY_ALBUMS);
+    if (!saved) return GALLERY_ALBUMS;
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.map((album: GalleryAlbum) =>
+          syncAlbumPreviewFields({
+            ...album,
+            allImages: (album.allImages || []).filter(
+              (img) => img && img.url && !img.url.includes('unsplash.com')
+            ),
+          })
+        );
+      }
+      return GALLERY_ALBUMS;
+    } catch {
+      return GALLERY_ALBUMS;
+    }
+  });
+
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Supabase Connection Status
@@ -462,8 +718,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [volunteers]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(notifications));
-  }, [notifications]);
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(allNotifications));
+  }, [allNotifications]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(auditLogs));
@@ -482,6 +738,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [donationRecords]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.ADMINS, JSON.stringify(admins));
+  }, [admins]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.ROLE, currentRole);
   }, [currentRole]);
 
@@ -493,21 +753,67 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   }, [currentUser]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.GALLERY_ITEMS, JSON.stringify(galleryItems));
+    } catch {
+      showToastRef.current(
+        'Browser Storage Limit Reached',
+        'Try removing older uploaded photos or using smaller image files so changes persist.',
+        'warning'
+      );
+    }
+  }, [galleryItems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.GALLERY_ALBUMS, JSON.stringify(galleryAlbums));
+    } catch {
+      showToastRef.current(
+        'Browser Storage Limit Reached',
+        'Try removing older album photos or using smaller image files so changes persist.',
+        'warning'
+      );
+    }
+  }, [galleryAlbums]);
+
   // Toast system
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const showToast = useCallback(
     (title: string, message: string, type: 'success' | 'error' | 'info' | 'warning' = 'info') => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
       setToasts((prev) => [...prev, { id, title, message, type }]);
       setTimeout(() => {
         dismissToast(id);
-      }, 4500);
+      }, 4800);
     },
-    []
+    [dismissToast]
   );
 
-  const dismissToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  // Refs for fresh access inside WebSocket & Supabase Realtime listeners
+  const wsRef = useRef<WebSocket | null>(null);
+  const processedNotifIdsRef = useRef<Set<string>>(
+    new Set(allNotifications.map((n) => n.id))
+  );
+  const currentRoleRef = useRef<UserRole>(currentRole);
+  const currentUserRef = useRef<User | null>(currentUser);
+  const showToastRef = useRef(showToast);
+  const refreshFromSupabaseRef = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    currentRoleRef.current = currentRole;
+  }, [currentRole]);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
 
   // Add audit log entry
   const recordAudit = useCallback(
@@ -527,32 +833,113 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     [currentUser, currentRole]
   );
 
-  // Add in-app notification
+  const visibleNotifications = useMemo(() => {
+    return allNotifications.filter((n) =>
+      isNotificationVisibleToUser(n, currentRole, currentUser)
+    );
+  }, [allNotifications, currentRole, currentUser]);
+
+  // Add in-app notification & broadcast in real-time to all connected users
   const addNotification = useCallback(
     (notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => {
+      const fallbackActor =
+        currentRoleRef.current === 'admin'
+          ? 'BDS Admin'
+          : currentRoleRef.current === 'coordinator'
+          ? 'BDS Coordinator'
+          : currentRoleRef.current === 'donor'
+          ? 'Registered Donor'
+          : currentRoleRef.current === 'requester'
+          ? 'Requester'
+          : 'Public Visitor';
+
       const newNotif: NotificationItem = {
-        id: `notif-${Date.now()}`,
         ...notif,
+        id: `notif-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        actorName: notif.actorName || currentUserRef.current?.name || fallbackActor,
+        actorRole: notif.actorRole || currentRoleRef.current,
+        sourceClientId: CLIENT_SESSION_ID,
         read: false,
         timestamp: new Date().toISOString(),
       };
-      setNotifications((prev) => [newNotif, ...prev]);
-      SupabaseDataService.createNotification(notif);
+
+      processedNotifIdsRef.current.add(newNotif.id);
+      setAllNotifications((prev) => mergeNotifications(prev, [newNotif]));
+
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(
+            JSON.stringify({ event: 'notification:emit', payload: newNotif })
+          );
+        } catch {
+          fetch('/api/notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newNotif),
+          }).catch(() => {});
+        }
+      } else {
+        fetch('/api/notifications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newNotif),
+        }).catch(() => {});
+      }
+
+      SupabaseDataService.createNotification(newNotif);
     },
     []
   );
 
-  const markNotificationRead = (id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  };
+  const markNotificationRead = useCallback((id: string) => {
+    setAllNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        wsRef.current.send(JSON.stringify({ event: 'notification:read', payload: { id } }));
+      } catch {
+        // ignore
+      }
+    } else {
+      fetch('/api/notifications/read', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      }).catch(() => {});
+    }
+    SupabaseDataService.markNotificationRead(id);
+  }, []);
 
-  const markAllNotificationsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  };
+  const markAllNotificationsRead = useCallback(() => {
+    setAllNotifications((prev) =>
+      prev.map((n) =>
+        isNotificationVisibleToUser(n, currentRoleRef.current, currentUserRef.current)
+          ? { ...n, read: true }
+          : n
+      )
+    );
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        wsRef.current.send(
+          JSON.stringify({ event: 'notification:read', payload: { all: true } })
+        );
+      } catch {
+        // ignore
+      }
+    } else {
+      fetch('/api/notifications/read', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all: true }),
+      }).catch(() => {});
+    }
+    SupabaseDataService.markAllNotificationsRead();
+  }, []);
 
   const unreadNotificationCount = useMemo(() => {
-    return notifications.filter((n) => !n.read).length;
-  }, [notifications]);
+    return visibleNotifications.filter((n) => !n.read).length;
+  }, [visibleNotifications]);
 
   // Supabase Data Sync
   const refreshFromSupabase = useCallback(async () => {
@@ -569,15 +956,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       if (conn.tablesInitialized) {
         // Fetch remote tables in parallel
-        const [remoteDonors, remoteRequests, remoteCampaigns, remoteArticles, remoteMessages, remoteDonations] =
-          await Promise.all([
-            SupabaseDataService.getDonors(),
-            SupabaseDataService.getBloodRequests(),
-            SupabaseDataService.getCampaigns(),
-            SupabaseDataService.getArticles(),
-            SupabaseDataService.getContactMessages(),
-            SupabaseDataService.getDonationRecords(),
-          ]);
+        const [
+          remoteDonors,
+          remoteRequests,
+          remoteCampaigns,
+          remoteArticles,
+          remoteMessages,
+          remoteDonations,
+          remoteVolunteers,
+          remoteNotifications,
+          remoteAdmins,
+        ] = await Promise.all([
+          SupabaseDataService.getDonors(),
+          SupabaseDataService.getBloodRequests(),
+          SupabaseDataService.getCampaigns(),
+          SupabaseDataService.getArticles(),
+          SupabaseDataService.getContactMessages(),
+          SupabaseDataService.getDonationRecords(),
+          SupabaseDataService.getVolunteers(),
+          SupabaseDataService.getNotifications(),
+          SupabaseDataService.getAdminUsers(),
+        ]);
 
         if (remoteDonors && remoteDonors.length > 0) {
           setDonors(remoteDonors);
@@ -587,6 +986,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
         if (remoteDonations && remoteDonations.length > 0) {
           setDonationRecords(remoteDonations);
+        }
+        if (remoteVolunteers && remoteVolunteers.length > 0) {
+          setVolunteers(remoteVolunteers);
+        }
+        if (remoteAdmins && remoteAdmins.length > 0) {
+          setAdmins((prev) => {
+            const byEmail = new Map<string, User>();
+            for (const s of SEEDED_ADMINS) {
+              byEmail.set(s.email.toLowerCase(), s);
+            }
+            for (const localAdmin of prev) {
+              byEmail.set(localAdmin.email.toLowerCase(), localAdmin);
+            }
+            for (const remoteAdmin of remoteAdmins) {
+              const key = remoteAdmin.email.toLowerCase();
+              const existing = byEmail.get(key);
+              byEmail.set(key, {
+                ...remoteAdmin,
+                status: existing?.status || remoteAdmin.status || 'Active',
+                addedBy: existing?.addedBy || remoteAdmin.addedBy,
+                designation: existing?.designation || remoteAdmin.designation,
+                specialId: remoteAdmin.specialId || existing?.specialId,
+                passwordHash: remoteAdmin.passwordHash || existing?.passwordHash,
+              });
+            }
+            return Array.from(byEmail.values());
+          });
+        }
+        if (remoteNotifications && remoteNotifications.length > 0) {
+          for (const rn of remoteNotifications) {
+            processedNotifIdsRef.current.add(rn.id);
+          }
+          setAllNotifications((prev) => mergeNotifications(prev, remoteNotifications));
         }
         if (remoteCampaigns && remoteCampaigns.length > 0) {
           const canonicalMap = new Map(INITIAL_CAMPAIGNS.map((c) => [c.id, c]));
@@ -619,12 +1051,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             SupabaseDataService.saveCampaign(canonical).catch(() => {});
           }
 
-          const validRemoteNonCanonical = remoteCampaigns.filter(
-            (c) =>
-              !deprecatedIds.has(c.id) &&
-              !deprecatedSlugs.has(c.slug) &&
-              !canonicalMap.has(c.id)
-          );
+          const validRemoteNonCanonical = remoteCampaigns
+            .filter(
+              (c) =>
+                !deprecatedIds.has(c.id) &&
+                !deprecatedSlugs.has(c.slug) &&
+                !canonicalMap.has(c.id)
+            )
+            .map((c) =>
+              c.featuredImage?.includes('unsplash.com')
+                ? { ...c, featuredImage: '/images/events/blood-drive-cs-dept-2026.jpeg' }
+                : c
+            );
 
           const syncedCampaigns = [...INITIAL_CAMPAIGNS, ...validRemoteNonCanonical];
           setCampaigns(syncedCampaigns);
@@ -657,13 +1095,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             'debunking-common-blood-donation-myths',
             'blood-donation-for-thalassemia-patients-lifeline-guide',
             'dietary-guide-to-boost-hemoglobin-before-donation',
+            'platelet-apheresis-sdp-oncology-dengue-rescue',
           ]);
           const canonicalArticleMap = new Map(INITIAL_ARTICLES.map((a) => [a.slug, a]));
           const syncedArticles = activeRemoteArticles.map((a) => {
             const canonicalArticle = canonicalArticleMap.get(a.slug);
-            if (!canonicalArticle) return a;
+            if (!canonicalArticle) {
+              if (a.featuredImage?.includes('unsplash.com')) {
+                const updated = { ...a, featuredImage: '/images/guide/why-donate-blood.jpeg' };
+                SupabaseDataService.saveArticle(updated).catch(() => {});
+                return updated;
+              }
+              return a;
+            }
             const needsImageUpdate =
-              canonicalImageSlugs.has(a.slug) && a.featuredImage !== canonicalArticle.featuredImage;
+              (canonicalImageSlugs.has(a.slug) && a.featuredImage !== canonicalArticle.featuredImage) ||
+              Boolean(a.featuredImage?.includes('unsplash.com'));
             const needsAuthorUpdate =
               a.author !== canonicalArticle.author || a.authorRole !== canonicalArticle.authorRole;
             if (needsImageUpdate || needsAuthorUpdate) {
@@ -695,10 +1142,242 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   }, []);
 
+  useEffect(() => {
+    refreshFromSupabaseRef.current = refreshFromSupabase;
+  }, [refreshFromSupabase]);
+
   // Initial sync on mount
   useEffect(() => {
     refreshFromSupabase();
   }, [refreshFromSupabase]);
+
+  // Handle incoming notification from WebSocket or Supabase Realtime
+  const handleIncomingNotification = useCallback(
+    (incoming: NotificationItem, fromInit = false) => {
+      if (!incoming || !incoming.id) return;
+
+      setAllNotifications((prev) => mergeNotifications(prev, [incoming]));
+
+      if (fromInit) {
+        processedNotifIdsRef.current.add(incoming.id);
+        return;
+      }
+
+      if (
+        processedNotifIdsRef.current.has(incoming.id) ||
+        incoming.sourceClientId === CLIENT_SESSION_ID
+      ) {
+        processedNotifIdsRef.current.add(incoming.id);
+        return;
+      }
+
+      processedNotifIdsRef.current.add(incoming.id);
+
+      const visible = isNotificationVisibleToUser(
+        incoming,
+        currentRoleRef.current,
+        currentUserRef.current
+      );
+      if (visible) {
+        const toastType =
+          incoming.type === 'emergency'
+            ? 'error'
+            : incoming.type === 'match'
+            ? 'success'
+            : 'info';
+        const actorSuffix = incoming.actorName ? ` — Updated by ${incoming.actorName}` : '';
+        showToastRef.current(
+          incoming.title,
+          `${incoming.message}${actorSuffix}`,
+          toastType
+        );
+      }
+
+      if (incoming.entityType) {
+        refreshFromSupabaseRef.current().catch(() => {});
+      }
+    },
+    []
+  );
+
+  // Real-time WebSocket client (/ws/notifications) with reconnect + REST sync
+  useEffect(() => {
+    let isMounted = true;
+    let reconnectAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+    const syncFromServerHistory = () => {
+      fetch('/api/notifications')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (isMounted && data && Array.isArray(data.notifications)) {
+            for (const item of data.notifications as NotificationItem[]) {
+              handleIncomingNotification(item, true);
+            }
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncFromServerHistory();
+
+    const connectWebSocket = () => {
+      if (!isMounted || typeof window === 'undefined') return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/notifications`;
+
+      try {
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          const wasReconnect = reconnectAttempt > 0;
+          reconnectAttempt = 0;
+          if (wasReconnect) {
+            syncFromServerHistory();
+            refreshFromSupabaseRef.current().catch(() => {});
+          }
+          if (heartbeatTimer) clearInterval(heartbeatTimer);
+          heartbeatTimer = setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              try {
+                ws.send(JSON.stringify({ event: 'ping' }));
+              } catch {
+                // ignore
+              }
+            }
+          }, 25000);
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const parsed = JSON.parse(event.data);
+            if (!parsed || typeof parsed.event !== 'string') return;
+
+            if (parsed.event === 'notifications:init' && Array.isArray(parsed.payload)) {
+              for (const item of parsed.payload as NotificationItem[]) {
+                handleIncomingNotification(item, true);
+              }
+            } else if (parsed.event === 'notification:created' && parsed.payload) {
+              handleIncomingNotification(parsed.payload as NotificationItem, false);
+            } else if (parsed.event === 'notification:read' && parsed.payload) {
+              const { id, all } = parsed.payload;
+              if (all) {
+                setAllNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+              } else if (typeof id === 'string') {
+                setAllNotifications((prev) =>
+                  prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+                );
+              }
+            }
+          } catch {
+            // ignore malformed socket frame
+          }
+        };
+
+        ws.onclose = () => {
+          if (wsRef.current === ws) {
+            wsRef.current = null;
+          }
+          if (heartbeatTimer) {
+            clearInterval(heartbeatTimer);
+            heartbeatTimer = null;
+          }
+          if (!isMounted) return;
+          const delayMs = Math.min(15000, 1000 * Math.pow(2, reconnectAttempt));
+          reconnectAttempt += 1;
+          reconnectTimer = setTimeout(connectWebSocket, delayMs);
+        };
+
+        ws.onerror = () => {
+          // Close will trigger reconnect backoff
+        };
+      } catch {
+        if (!isMounted) return;
+        const delayMs = Math.min(15000, 1000 * Math.pow(2, reconnectAttempt));
+        reconnectAttempt += 1;
+        reconnectTimer = setTimeout(connectWebSocket, delayMs);
+      }
+    };
+
+    connectWebSocket();
+
+    return () => {
+      isMounted = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (wsRef.current) {
+        try {
+          wsRef.current.close();
+        } catch {
+          // ignore
+        }
+        wsRef.current = null;
+      }
+    };
+  }, [handleIncomingNotification]);
+
+  // Supabase Realtime channel for cross-session DB changes
+  useEffect(() => {
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshFromSupabaseRef.current().catch(() => {});
+      }, 300);
+    };
+
+    const channel = supabase
+      .channel('bds-live-sync')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications' },
+        (payload) => {
+          const row = payload.new as Record<string, any>;
+          if (!row || !row.id) return;
+          handleIncomingNotification(
+            {
+              id: row.id,
+              userId: row.user_id || undefined,
+              recipientRole: row.recipient_role || undefined,
+              title: row.title || 'BDS Notification',
+              message: row.message || '',
+              type: row.type || 'system',
+              read: Boolean(row.read),
+              actionLink: row.action_link || undefined,
+              timestamp: row.timestamp || new Date().toISOString(),
+            },
+            false
+          );
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'notifications' },
+        (payload) => {
+          const row = payload.new as Record<string, any>;
+          if (!row || !row.id) return;
+          setAllNotifications((prev) =>
+            prev.map((n) => (n.id === row.id ? { ...n, read: Boolean(row.read) } : n))
+          );
+        }
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'donors' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'blood_requests' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'volunteers' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'articles' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events_campaigns' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'contact_messages' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'donation_records' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, scheduleRefresh)
+      .subscribe();
+
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [handleIncomingNotification]);
 
   // Navigation
   const navigate = (
@@ -750,6 +1429,55 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const trimmedEmail = email.trim().toLowerCase();
       const trimmedSpecialId = specialId ? specialId.trim().toUpperCase() : '';
 
+      // Check dynamic administrators directory first
+      const matchedAdmin = admins.find((a) => {
+        const emailMatch = a.email.toLowerCase() === trimmedEmail;
+        const idMatch = a.id.toLowerCase() === trimmedEmail;
+        const specialMatch = Boolean(trimmedSpecialId && a.specialId?.toUpperCase() === trimmedSpecialId && (emailMatch || !trimmedEmail));
+        return emailMatch || idMatch || specialMatch;
+      });
+
+      if (matchedAdmin && (role === 'admin' || !role)) {
+        if (matchedAdmin.status === 'Suspended') {
+          return {
+            success: false,
+            error: 'This administrator account is currently suspended. Contact the Primary Admin.',
+          };
+        }
+        if (
+          matchedAdmin.specialId &&
+          trimmedSpecialId &&
+          matchedAdmin.specialId.toUpperCase() !== trimmedSpecialId
+        ) {
+          return {
+            success: false,
+            error: 'Invalid Executive Council Admin ID for this administrator account.',
+          };
+        }
+        if (matchedAdmin.passwordHash && password) {
+          const providedHash = await hashCredentialSecret(password);
+          if (providedHash !== matchedAdmin.passwordHash) {
+            return {
+              success: false,
+              error: 'Incorrect password for this administrator account.',
+            };
+          }
+        }
+        const finalAdmin: User = {
+          ...matchedAdmin,
+          role: 'admin',
+          specialId: matchedAdmin.specialId || trimmedSpecialId || 'BDS-PATRON-01',
+        };
+        setCurrentUser(finalAdmin);
+        setCurrentRole('admin');
+        recordAudit(
+          'USER_LOGIN',
+          `Administrator ${finalAdmin.name} (Admin ID: ${finalAdmin.specialId}) logged in successfully.`,
+          finalAdmin.id
+        );
+        return { success: true, user: finalAdmin };
+      }
+
       // Check if matches INITIAL_USERS
       const matchedInitialUser = INITIAL_USERS.find((u) => {
         const emailMatch = u.email.toLowerCase() === trimmedEmail;
@@ -790,22 +1518,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           campus: matchedDonor.campus,
           department: matchedDonor.area,
           donorProfileId: matchedDonor.id,
-          donorId: matchedDonor.donorId || trimmedSpecialId || `BDS-DNR-${matchedDonor.id.replace('donor-', '')}`,
+          donorId:
+            matchedDonor.donorId ||
+            (matchedDonor.verificationStatus === 'Verified' ? trimmedSpecialId || undefined : undefined),
           verificationStatus: matchedDonor.verificationStatus,
           createdAt: matchedDonor.createdAt,
         };
         setCurrentUser(donorUser);
         setCurrentRole('donor');
-        recordAudit('USER_LOGIN', `Verified Donor ${donorUser.name} (ID: ${donorUser.donorId}) logged in successfully.`, donorUser.id);
+        recordAudit('USER_LOGIN', `Donor ${donorUser.name} (ID: ${donorUser.donorId || 'Pending Verification'}) logged in successfully.`, donorUser.id);
         return { success: true, user: donorUser };
       }
 
       const userFromDb = await SupabaseDataService.loginUser(email, role);
       if (userFromDb) {
+        if (userFromDb.role === 'admin') {
+          if (userFromDb.specialId && trimmedSpecialId && userFromDb.specialId.toUpperCase() !== trimmedSpecialId) {
+            return {
+              success: false,
+              error: 'Invalid Executive Council Admin ID for this administrator account.',
+            };
+          }
+          if (userFromDb.passwordHash && password) {
+            const providedHash = await hashCredentialSecret(password);
+            if (providedHash !== userFromDb.passwordHash) {
+              return {
+                success: false,
+                error: 'Incorrect password for this administrator account.',
+              };
+            }
+          }
+        }
         const finalUser: User = {
           ...userFromDb,
-          donorId: userFromDb.donorId || (role === 'donor' ? trimmedSpecialId : undefined),
-          specialId: trimmedSpecialId,
+          donorId: userFromDb.donorId || (role === 'donor' ? trimmedSpecialId || undefined : undefined),
+          specialId: userFromDb.specialId || trimmedSpecialId,
         };
         setCurrentUser(finalUser);
         setCurrentRole(finalUser.role);
@@ -821,7 +1568,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         phone: '+92 300 0000000',
         role: role || 'donor',
         campus: 'UET Narowal Campus',
-        donorId: role === 'donor' ? (trimmedSpecialId || `BDS-DNR-2026-${Math.floor(100 + Math.random() * 900)}`) : undefined,
+        donorId: role === 'donor' ? (trimmedSpecialId || undefined) : undefined,
         specialId: trimmedSpecialId,
         createdAt: new Date().toISOString(),
       };
@@ -847,18 +1594,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     password?: string;
   }): Promise<{ success: boolean; user?: User; error?: string }> => {
     try {
-      const newUser = await SupabaseDataService.registerUser(userData);
+      const passwordHash = userData.password ? await hashCredentialSecret(userData.password) : undefined;
+      const newUser = await SupabaseDataService.registerUser({
+        ...userData,
+        passwordHash,
+      });
       const userWithDonorId: User = {
         ...newUser,
-        donorId: userData.donorId || (userData.role === 'donor' ? userData.specialId : undefined),
+        donorId: userData.donorId || undefined,
+        verificationStatus: userData.role === 'donor' ? 'Pending' : undefined,
         specialId: userData.specialId,
+        status: userData.role === 'admin' ? 'Active' : undefined,
+        designation: userData.role === 'admin' ? 'Executive Administrator' : undefined,
       };
+      if (userData.role === 'admin') {
+        setAdmins((prev) => {
+          const exists = prev.some((a) => a.email.toLowerCase() === userWithDonorId.email.toLowerCase());
+          return exists ? prev : [userWithDonorId, ...prev];
+        });
+      }
       setCurrentUser(userWithDonorId);
       setCurrentRole(userWithDonorId.role);
 
       recordAudit(
         'USER_REGISTER_SUPABASE',
-        `New ${userWithDonorId.role} account registered: ${userWithDonorId.name} (${userWithDonorId.email}, Unique Donor ID: ${userWithDonorId.donorId || 'N/A'}).`,
+        `New ${userWithDonorId.role} account registered: ${userWithDonorId.name} (${userWithDonorId.email}, Donor ID: ${userWithDonorId.donorId || 'Pending Verification'}).`,
         userWithDonorId.id
       );
 
@@ -866,6 +1626,164 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } catch (err: any) {
       return { success: false, error: err?.message || 'Registration error' };
     }
+  };
+
+  const addAdmin = async (adminData: {
+    name: string;
+    email: string;
+    phone: string;
+    campus?: string;
+    department?: string;
+    designation?: string;
+    specialId?: string;
+    password?: string;
+  }): Promise<{ success: boolean; admin?: User; error?: string }> => {
+    const normalizedEmail = adminData.email.trim().toLowerCase();
+    const generatedSpecialId =
+      adminData.specialId?.trim().toUpperCase() ||
+      `BDS-ADMIN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    if (!adminData.name.trim() || !normalizedEmail || !adminData.phone.trim()) {
+      return { success: false, error: 'Full name, email address, and phone number are required.' };
+    }
+
+    if (admins.some((a) => a.email.toLowerCase() === normalizedEmail)) {
+      return { success: false, error: `An administrator with email "${normalizedEmail}" already exists.` };
+    }
+
+    if (admins.some((a) => a.specialId?.toUpperCase() === generatedSpecialId)) {
+      return { success: false, error: `Admin ID "${generatedSpecialId}" is already assigned to another administrator.` };
+    }
+
+    const passwordHash = adminData.password
+      ? await hashCredentialSecret(adminData.password)
+      : undefined;
+
+    const newAdmin: User = {
+      id: `u-admin-${Date.now().toString(36)}`,
+      name: adminData.name.trim(),
+      email: normalizedEmail,
+      phone: adminData.phone.trim(),
+      role: 'admin',
+      campus: adminData.campus?.trim() || 'UET Narowal Campus',
+      department: adminData.department?.trim() || 'Executive Council, UET Narowal',
+      designation: adminData.designation?.trim() || 'Executive Administrator',
+      specialId: generatedSpecialId,
+      addedBy: currentUser?.name || 'Primary Administrator',
+      status: 'Active',
+      passwordHash,
+      createdAt: new Date().toISOString(),
+    };
+
+    setAdmins((prev) => [newAdmin, ...prev]);
+    await SupabaseDataService.upsertAdminUser(newAdmin);
+
+    recordAudit(
+      'ADMIN_ADDED',
+      `New administrator added by ${currentUser?.name || 'Admin'}: ${newAdmin.name} (${newAdmin.email}, Admin ID: ${newAdmin.specialId}, Designation: ${newAdmin.designation}).`,
+      newAdmin.id
+    );
+
+    addNotification({
+      title: `New Administrator Added: ${newAdmin.name}`,
+      message: `${newAdmin.name} (${newAdmin.designation}) was granted Administrator access with ID ${newAdmin.specialId}.`,
+      type: 'system',
+      category: 'admin_management',
+      entityType: 'users',
+      targetTab: 'admin-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    showToast(
+      'New Admin Account Created',
+      `${newAdmin.name} added as Administrator (ID: ${newAdmin.specialId}).`,
+      'success'
+    );
+
+    return { success: true, admin: newAdmin };
+  };
+
+  const updateAdmin = async (
+    adminId: string,
+    updates: Partial<User> & { password?: string }
+  ): Promise<void> => {
+    const existing = admins.find((a) => a.id === adminId);
+    if (!existing) return;
+
+    const passwordHash = updates.password
+      ? await hashCredentialSecret(updates.password)
+      : existing.passwordHash;
+
+    const { password: _unusedPassword, ...safeUpdates } = updates;
+    const updatedAdmin: User = {
+      ...existing,
+      ...safeUpdates,
+      email: safeUpdates.email ? safeUpdates.email.trim().toLowerCase() : existing.email,
+      specialId: safeUpdates.specialId ? safeUpdates.specialId.trim().toUpperCase() : existing.specialId,
+      passwordHash,
+    };
+
+    setAdmins((prev) => prev.map((a) => (a.id === adminId ? updatedAdmin : a)));
+
+    if (currentUser && currentUser.id === adminId) {
+      setCurrentUser(updatedAdmin);
+    }
+
+    await SupabaseDataService.upsertAdminUser(updatedAdmin);
+
+    recordAudit(
+      'ADMIN_UPDATED',
+      `Administrator profile updated for ${updatedAdmin.name} (ID: ${updatedAdmin.specialId}, Status: ${updatedAdmin.status || 'Active'}).`,
+      adminId
+    );
+
+    addNotification({
+      title: `Administrator Updated: ${updatedAdmin.name}`,
+      message: `${updatedAdmin.name}'s administrator account (${updatedAdmin.specialId}) was updated${updates.status ? ` — Status: ${updates.status}` : ''}.`,
+      type: 'system',
+      category: 'admin_management',
+      entityType: 'users',
+      targetTab: 'admin-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    showToast('Administrator Updated', `Details saved for ${updatedAdmin.name}.`, 'success');
+  };
+
+  const removeAdmin = async (adminId: string): Promise<void> => {
+    if (currentUser && currentUser.id === adminId) {
+      showToast('Action Not Allowed', 'You cannot remove your own active administrator account.', 'error');
+      return;
+    }
+    if (admins.length <= 1) {
+      showToast('Action Not Allowed', 'At least one administrator account must remain active.', 'error');
+      return;
+    }
+
+    const target = admins.find((a) => a.id === adminId);
+    setAdmins((prev) => prev.filter((a) => a.id !== adminId));
+    await SupabaseDataService.deleteAdminUser(adminId);
+
+    recordAudit(
+      'ADMIN_REMOVED',
+      `Administrator access revoked for ${target?.name || adminId} (${target?.email || ''}, Admin ID: ${target?.specialId || 'N/A'}).`,
+      adminId
+    );
+
+    addNotification({
+      title: `Administrator Removed: ${target?.name || adminId}`,
+      message: `Administrator privileges were revoked for ${target?.name || adminId} (${target?.specialId || 'N/A'}).`,
+      type: 'system',
+      category: 'admin_management',
+      entityType: 'users',
+      targetTab: 'admin-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    showToast('Administrator Removed', `${target?.name || 'Administrator'} no longer has admin access.`, 'info');
   };
 
   // Contact Messages
@@ -886,6 +1804,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       message: `${savedMsg.name}: "${savedMsg.subject}"`,
       type: 'system',
       category: 'contact_inquiry',
+      entityType: 'contact_messages',
       targetTab: 'contact-inquiries',
       recipientRole: 'admin',
       actionLink: 'admin',
@@ -896,6 +1815,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const updateContactMessageStatus = (id: string, status: 'New' | 'In Review' | 'Resolved') => {
     const resolver = currentUser ? `${currentUser.name} (BDS Coordinator)` : 'BDS Desk Coordinator';
+    const targetMsg = contactMessages.find((m) => m.id === id);
     setContactMessages((prev) =>
       prev.map((m) =>
         m.id === id
@@ -907,7 +1827,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           : m
       )
     );
+    SupabaseDataService.updateContactMessageStatus(id, status, resolver);
     recordAudit('CONTACT_INQUIRY_STATUS', `Inquiry ${id} status updated to ${status}.`, id);
+
+    addNotification({
+      title: `Contact Inquiry Marked as ${status}`,
+      message: `${targetMsg ? `Inquiry from ${targetMsg.name} ("${targetMsg.subject}")` : `Inquiry ${id}`} updated to ${status}.`,
+      type: 'system',
+      category: 'contact_inquiry',
+      entityType: 'contact_messages',
+      targetTab: 'contact-inquiries',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Inquiry Updated', `Status changed to ${status}.`, 'success');
   };
 
@@ -971,6 +1904,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       message: `${savedReq.unitsRequired} unit(s) requested for patient ${savedReq.patientName} at ${savedReq.hospitalName}. (Code: ${savedReq.requestCode})`,
       type: savedReq.urgency === 'Critical' ? 'emergency' : 'system',
       category: savedReq.urgency === 'Critical' ? 'emergency_request' : 'blood_request',
+      entityType: 'requests',
       targetTab: savedReq.urgency === 'Critical' ? 'emergency-matching' : 'requests',
       recipientRole: 'admin',
       actionLink: 'admin',
@@ -1069,11 +2003,52 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     recordAudit('REQUEST_STATUS_UPDATED', `Request ${requestId} status updated to ${newStatus}. Note: ${note}`, requestId);
+
+    const statusReq = updatedRequest || requests.find((r) => r.id === requestId);
+    const reqCode = (statusReq as BloodRequest | undefined)?.requestCode || requestId;
+    const reqBlood = (statusReq as BloodRequest | undefined)?.bloodGroup || '';
+    const reqPatient = (statusReq as BloodRequest | undefined)?.patientName || 'Patient';
+    const reqHospital = (statusReq as BloodRequest | undefined)?.hospitalName || 'Hospital';
+
+    addNotification({
+      title: `Blood Request ${newStatus}: ${reqCode}`,
+      message: `${reqBlood ? `${reqBlood} ` : ''}request for ${reqPatient} at ${reqHospital} moved to "${newStatus}".${note ? ` Note: ${note}` : ''}`,
+      type: newStatus === 'Donor Search Active' ? 'emergency' : 'system',
+      category: 'request_status',
+      entityType: 'requests',
+      targetTab: 'requests',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    addNotification({
+      title: `Your Blood Request Update (${reqCode})`,
+      message: `Status for ${reqPatient} (${reqBlood || 'Blood'}) at ${reqHospital} is now "${newStatus}".${note ? ` ${note}` : ''}`,
+      type: newStatus === 'Completed' || newStatus === 'Donation Confirmed' ? 'match' : 'system',
+      category: 'request_status',
+      entityType: 'requests',
+      recipientRole: 'requester',
+      actionLink: 'requester-dashboard',
+    });
+
+    if (newStatus === 'Donor Search Active') {
+      addNotification({
+        title: `Urgent Donor Search Active (${reqBlood || 'Blood'})`,
+        message: `${reqPatient} needs ${reqBlood || 'compatible'} blood at ${reqHospital} (${reqCode}). Check Donor Portal if you can help.`,
+        type: 'emergency',
+        category: 'emergency_request',
+        entityType: 'requests',
+        recipientRole: 'donor',
+        actionLink: 'donor-dashboard',
+      });
+    }
+
     showToast('Status Updated', `Request status changed to ${newStatus} in Supabase`, 'success');
   };
 
   // Assign coordinator
   const assignCoordinator = (requestId: string, coordinatorId: string, coordinatorName: string) => {
+    const targetReq = requests.find((r) => r.id === requestId);
     setRequests((prev) =>
       prev.map((r) =>
         r.id === requestId
@@ -1086,11 +2061,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       assignedCoordinatorName: coordinatorName,
     });
     recordAudit('COORDINATOR_ASSIGNED', `Assigned ${coordinatorName} to request ${requestId}`, requestId);
+
+    addNotification({
+      title: `Coordinator Assigned to ${targetReq?.requestCode || requestId}`,
+      message: `${coordinatorName} was assigned to lead ${targetReq ? `${targetReq.bloodGroup} request for ${targetReq.patientName}` : 'this blood request'}.`,
+      type: 'system',
+      category: 'request_status',
+      entityType: 'requests',
+      targetTab: 'requests',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Coordinator Assigned', `${coordinatorName} is now leading this blood case.`, 'info');
   };
 
   // Match donors
   const matchDonorsToRequest = (requestId: string, donorIds: string[]) => {
+    const targetReq = requests.find((r) => r.id === requestId);
     let newMatched: string[] = [];
     setRequests((prev) =>
       prev.map((r) => {
@@ -1106,6 +2094,34 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       status: 'Donor Search Active',
     });
     recordAudit('DONORS_DISPATCHED', `Dispatched notification to ${donorIds.length} eligible donors for request ${requestId}`, requestId);
+
+    addNotification({
+      title: `${donorIds.length} Compatible Donor(s) Dispatched`,
+      message: `Emergency match alert sent for ${targetReq ? `${targetReq.requestCode} (${targetReq.bloodGroup}) at ${targetReq.hospitalName}` : requestId}.`,
+      type: 'match',
+      category: 'request_status',
+      entityType: 'requests',
+      targetTab: 'emergency-matching',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    donorIds.forEach((dId) => {
+      const matchedDonor = donors.find((d) => d.id === dId || d.donorId === dId);
+      addNotification({
+        title: `Urgent Blood Match Alert (${targetReq?.bloodGroup || 'Compatible'})`,
+        message: `You were matched for patient ${targetReq?.patientName || 'in need'} at ${targetReq?.hospitalName || 'Narowal Hospital'} (${targetReq?.requestCode || requestId}).`,
+        type: 'match',
+        category: 'emergency_request',
+        entityType: 'requests',
+        recipientRole: 'donor',
+        targetDonorId: matchedDonor?.id || dId,
+        targetUserId: matchedDonor?.userId,
+        targetEmail: matchedDonor?.email,
+        actionLink: 'donor-dashboard',
+      });
+    });
+
     showToast('Donors Alerted', `${donorIds.length} donors contacted via WhatsApp / SMS dispatch queue.`, 'success');
   };
 
@@ -1209,6 +2225,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     SupabaseDataService.saveDonationRecord(confirmedRecord);
 
     recordAudit('DONATION_CONFIRMED', `Donation completed for request ${requestId} by donor ${donorId}. Certificate ${certNum} generated.`, requestId);
+
+    addNotification({
+      title: `Donation Completed: ${targetReq?.requestCode || requestId}`,
+      message: `${targetDonor?.name || 'Donor'} completed donation for ${targetReq?.patientName || 'patient'} (${certNum}).`,
+      type: 'match',
+      category: 'donation_verification',
+      entityType: 'requests',
+      targetTab: 'requests',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    addNotification({
+      title: `Donation Confirmed for ${targetReq?.patientName || 'Your Request'}`,
+      message: `Blood request ${targetReq?.requestCode || requestId} at ${targetReq?.hospitalName || 'hospital'} has been fulfilled (${certNum}).`,
+      type: 'match',
+      category: 'request_status',
+      entityType: 'requests',
+      recipientRole: 'requester',
+      actionLink: 'requester-dashboard',
+    });
+
+    addNotification({
+      title: 'Your Blood Donation Was Confirmed!',
+      message: `Thank you ${targetDonor?.name || ''}! Certificate ${certNum} has been issued for your donation at ${targetReq?.hospitalName || 'hospital'}.`,
+      type: 'match',
+      category: 'donation_verification',
+      entityType: 'donations',
+      recipientRole: 'donor',
+      targetDonorId: targetDonor?.id || donorId,
+      targetUserId: targetDonor?.userId,
+      targetEmail: targetDonor?.email,
+      actionLink: 'donor-dashboard',
+    });
+
     showToast('Donation Completed & Logged!', 'Arranged blood donation registered in real-time to Donation History.', 'success');
   };
 
@@ -1216,13 +2267,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const addDonor = async (donorData: Partial<Donor>): Promise<Donor> => {
     const assignedDonorId =
       donorData.donorId ||
-      currentUser?.donorId ||
-      `BDS-DNR-${Math.floor(100 + Math.random() * 900)}`;
+      (donorData.verificationStatus === 'Verified'
+        ? currentUser?.donorId || `BDS-DNR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+        : undefined);
 
     const newDonorPayload: Partial<Donor> = {
       id: donorData.id || `donor-${Date.now()}`,
       donorId: assignedDonorId,
-      userId: currentUser ? currentUser.id : `u-${Date.now()}`,
+      userId: donorData.userId || (currentUser ? currentUser.id : `u-${Date.now()}`),
       name: donorData.name || 'Anonymous Donor',
       email: donorData.email || '',
       phone: donorData.phone || '',
@@ -1267,6 +2319,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       message: `${savedDonor.name} (${savedDonor.bloodGroup}) registered from ${savedDonor.campus || savedDonor.city}. Application is pending administrative review and verification.`,
       type: 'system',
       category: 'donor_registration',
+      entityType: 'donors',
       targetTab: 'donor-verification',
       recipientRole: 'admin',
       actionLink: 'admin',
@@ -1339,6 +2392,34 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     recordAudit('DONOR_AVAILABILITY_CHANGE', `Donor ${donorId} availability set to ${status}`, donorId);
+
+    const targetDonorAvail = donors.find((d) => d.id === donorId || d.donorId === donorId);
+    addNotification({
+      title: `Donor Availability Updated: ${targetDonorAvail?.name || donorId}`,
+      message: `Donation status set to "${status}"${typeof emergencyAvailable === 'boolean' ? ` (Emergency alerts: ${emergencyAvailable ? 'On' : 'Paused'})` : ''}.`,
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      targetTab: 'donor-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    if (currentRole === 'admin' || currentRole === 'coordinator') {
+      addNotification({
+        title: 'Your Donor Availability Was Updated',
+        message: `Your status was updated to "${status}" by the BDS team.`,
+        type: 'system',
+        category: 'donor_update',
+        entityType: 'donors',
+        recipientRole: 'donor',
+        targetDonorId: targetDonorAvail?.id || donorId,
+        targetUserId: targetDonorAvail?.userId,
+        targetEmail: targetDonorAvail?.email,
+        actionLink: 'donor-dashboard',
+      });
+    }
+
     showToast(
       'Availability Saved',
       `Your donation status was updated to ${status}${typeof emergencyAvailable === 'boolean' ? ` (Emergency alerts: ${emergencyAvailable ? 'Enabled' : 'Paused'})` : ''}.`,
@@ -1347,22 +2428,60 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateDonorProfile = async (donorId: string, updates: Partial<Donor>): Promise<void> => {
+    const targetDonor = donors.find((d) => d.id === donorId || d.donorId === donorId);
     setDonors((prev) =>
       prev.map((d) => (d.id === donorId ? { ...d, ...updates, updatedAt: new Date().toISOString() } : d))
     );
     await SupabaseDataService.updateDonor(donorId, updates);
     recordAudit('DONOR_PROFILE_UPDATED', `Donor ${donorId} updated their contact and profile information.`, donorId);
+
+    addNotification({
+      title: `Donor Profile Updated: ${updates.name || targetDonor?.name || donorId}`,
+      message: `Profile details for ${updates.name || targetDonor?.name || donorId} (${updates.bloodGroup || targetDonor?.bloodGroup || ''}) were modified.`,
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      targetTab: 'donor-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    if (currentRole === 'admin' || currentRole === 'coordinator') {
+      addNotification({
+        title: 'Your Donor Profile Was Updated',
+        message: 'Your donor registry details were updated by a BDS coordinator.',
+        type: 'system',
+        category: 'donor_update',
+        entityType: 'donors',
+        recipientRole: 'donor',
+        targetDonorId: targetDonor?.id || donorId,
+        targetUserId: targetDonor?.userId,
+        targetEmail: targetDonor?.email,
+        actionLink: 'donor-dashboard',
+      });
+    }
+
     showToast('Profile Updated', 'Your profile details have been saved successfully.', 'success');
   };
 
   const addDonationRecord = async (record: Partial<DonationRecord>): Promise<DonationRecord> => {
     const saved = await SupabaseDataService.saveDonationRecord(record);
-    setDonationRecords((prev) => [saved, ...prev]);
+    setDonationRecords((prev) => {
+      const exists = prev.some((r) => r.id === saved.id);
+      return exists ? prev.map((r) => (r.id === saved.id ? saved : r)) : [saved, ...prev];
+    });
+
+    const matchedDonor = donors.find(
+      (d) =>
+        d.id === saved.donorId ||
+        d.donorId === saved.donorId ||
+        (saved.donorId && d.donorId?.toUpperCase() === saved.donorId.toUpperCase())
+    );
 
     if (saved.verificationStatus === 'Verified' && saved.donorId) {
       setDonors((prev) =>
         prev.map((d) => {
-          if (d.id === saved.donorId) {
+          if (d.id === saved.donorId || d.donorId === saved.donorId) {
             return {
               ...d,
               donationCount: (d.donationCount || 0) + (saved.units || 1),
@@ -1375,6 +2494,44 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     recordAudit('DONATION_LOGGED', `Donation of ${saved.units} unit(s) recorded at ${saved.hospitalOrVenue}`, saved.donorId);
+
+    if (saved.verificationStatus === 'Verified') {
+      addNotification({
+        title: `Donation Verified (${saved.certificateId || saved.donorId})`,
+        message: `${saved.donorName || matchedDonor?.name || saved.donorId}'s donation of ${saved.units} unit(s) at ${saved.hospitalOrVenue} was verified.`,
+        type: 'match',
+        category: 'donation_verification',
+        entityType: 'donations',
+        targetTab: 'donation-records',
+        recipientRole: 'admin',
+        actionLink: 'admin',
+      });
+
+      addNotification({
+        title: 'Your Donation Record Was Verified!',
+        message: `Certificate ${saved.certificateId || ''} issued for your ${saved.units} unit donation at ${saved.hospitalOrVenue}.`,
+        type: 'match',
+        category: 'donation_verification',
+        entityType: 'donations',
+        recipientRole: 'donor',
+        targetDonorId: matchedDonor?.id || saved.donorId,
+        targetUserId: matchedDonor?.userId,
+        targetEmail: matchedDonor?.email,
+        actionLink: 'donor-dashboard',
+      });
+    } else {
+      addNotification({
+        title: `New Donation Record Submitted (${saved.donorBloodGroup})`,
+        message: `${saved.donorName || saved.donorId} logged ${saved.units} unit(s) at ${saved.hospitalOrVenue} for clinical verification.`,
+        type: 'system',
+        category: 'donation_verification',
+        entityType: 'donations',
+        targetTab: 'donation-records',
+        recipientRole: 'admin',
+        actionLink: 'admin',
+      });
+    }
+
     showToast('Donation Submitted', 'Your donation record was submitted for clinical verification review.', 'success');
     return saved;
   };
@@ -1404,14 +2561,40 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const toggleDonorAvailability = (donorId: string, status: DonorAvailability) => {
+    const targetDonor = donors.find((d) => d.id === donorId || d.donorId === donorId);
     setDonors((prev) => prev.map((d) => (d.id === donorId ? { ...d, availabilityStatus: status } : d)));
     SupabaseDataService.updateDonor(donorId, { availabilityStatus: status });
+
+    addNotification({
+      title: `Donor Availability Changed: ${targetDonor?.name || donorId}`,
+      message: `${targetDonor?.name || donorId} (${targetDonor?.bloodGroup || ''}) availability set to "${status}".`,
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      targetTab: 'donor-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Status Updated', `Donor availability changed to ${status}`, 'info');
   };
 
   const toggleDonorEmergency = (donorId: string, emergencyAvailable: boolean) => {
+    const targetDonor = donors.find((d) => d.id === donorId || d.donorId === donorId);
     setDonors((prev) => prev.map((d) => (d.id === donorId ? { ...d, emergencyAvailable } : d)));
     SupabaseDataService.updateDonor(donorId, { emergencyAvailable });
+
+    addNotification({
+      title: `Donor Emergency Status Updated: ${targetDonor?.name || donorId}`,
+      message: `Emergency alerts ${emergencyAvailable ? 'enabled' : 'paused'} for ${targetDonor?.name || donorId}.`,
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      targetTab: 'donor-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Emergency Alerts', emergencyAvailable ? 'Emergency notifications enabled.' : 'Emergency alerts paused.', 'info');
   };
 
@@ -1423,11 +2606,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const reviewer = currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Medical Board';
     const nowIso = new Date().toISOString();
 
+    const generateUniqueDonorId = (): string => {
+      const existingIds = new Set(
+        donors
+          .map((d) => d.donorId?.trim().toUpperCase())
+          .filter((id): id is string => Boolean(id))
+      );
+      const year = new Date().getFullYear();
+      let candidate = '';
+      let attempts = 0;
+      do {
+        const randomDigits = Math.floor(1000 + Math.random() * 9000);
+        candidate = `BDS-DNR-${year}-${randomDigits}`;
+        attempts++;
+      } while (existingIds.has(candidate) && attempts < 100);
+      if (existingIds.has(candidate)) {
+        candidate = `BDS-DNR-${year}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+      }
+      return candidate;
+    };
+
+    const assignedDonorId =
+      status === 'Verified'
+        ? target?.donorId && target.donorId.trim() && target.donorId !== 'PENDING'
+          ? target.donorId
+          : generateUniqueDonorId()
+        : target?.donorId;
+
     setDonors((prev) =>
       prev.map((d) =>
         d.id === donorId || d.donorId === donorId
           ? {
               ...d,
+              ...(assignedDonorId ? { donorId: assignedDonorId } : {}),
               verificationStatus: status,
               verificationNotes: reasonOrNotes,
               verifiedBy: reviewer,
@@ -1437,14 +2648,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       )
     );
 
-    // If current user is this donor, update session
-    if (currentUser && (currentUser.donorProfileId === donorId || currentUser.donorId === target?.donorId)) {
-      const updatedUser: User = { ...currentUser, verificationStatus: status };
+    // If current user is this donor, update session with verified status and unique Donor ID
+    if (
+      currentUser &&
+      (currentUser.donorProfileId === donorId ||
+        (target?.donorId && currentUser.donorId === target.donorId) ||
+        (target?.userId && currentUser.id === target.userId) ||
+        (target?.email && currentUser.email.toLowerCase() === target.email.toLowerCase()))
+    ) {
+      const updatedUser: User = {
+        ...currentUser,
+        donorProfileId: target?.id || currentUser.donorProfileId,
+        ...(assignedDonorId ? { donorId: assignedDonorId } : {}),
+        verificationStatus: status,
+      };
       setCurrentUser(updatedUser);
       localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
     }
 
-    SupabaseDataService.updateDonor(donorId, {
+    SupabaseDataService.updateDonor(target?.id || donorId, {
+      ...(assignedDonorId ? { donorId: assignedDonorId } : {}),
       verificationStatus: status,
       verificationNotes: reasonOrNotes,
       verifiedBy: reviewer,
@@ -1452,23 +2675,40 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
 
     if (status === 'Verified') {
-      // Automated Verification Email Dispatch
+      // Automated Verification Email Dispatch with Unique Donor ID
       recordAudit(
         'DONOR_VERIFIED_EMAIL_SENT',
-        `[AUTOMATED EMAIL SENT TO ${donorEmail}] Subject: BDS UET Narowal - Voluntary Donor Profile Approved & Verified. Dear ${donorName}, your voluntary donor application (ID: ${target?.donorId || donorId}, Blood Group: ${target?.bloodGroup}) has been reviewed and verified by ${reviewer}. You are now certified in the emergency donor network. Reviewer Notes: ${reasonOrNotes || 'Clinical eligibility confirmed.'}`,
+        `[AUTOMATED EMAIL SENT TO ${donorEmail}] Subject: BDS UET Narowal - Voluntary Donor Profile Approved & Unique Donor ID Issued (${assignedDonorId}). Dear ${donorName}, your voluntary donor information has been verified and accepted by ${reviewer}. Your Unique Donor ID is ${assignedDonorId} (Blood Group: ${target?.bloodGroup}). Keep this ID safe for future login and donor verification. Reviewer Notes: ${reasonOrNotes || 'Clinical eligibility confirmed.'}`,
         donorId
       );
 
       addNotification({
-        title: 'Donor Verified & Email Dispatched',
-        message: `${donorName} was officially verified. Automated approval email delivered to ${donorEmail}.`,
-        type: 'system',
+        title: `Donor Verified: ${donorName} (${assignedDonorId})`,
+        message: `${donorName} was verified by ${reviewer}. Unique Donor ID ${assignedDonorId} issued and emailed to ${donorEmail}.`,
+        type: 'match',
+        category: 'donor_verification',
+        entityType: 'donors',
+        targetTab: 'donor-verification',
         recipientRole: 'admin',
+        actionLink: 'admin',
+      });
+
+      addNotification({
+        title: `Donor Profile Verified — ID: ${assignedDonorId}`,
+        message: `Congratulations ${donorName}! Your donor profile (${target?.bloodGroup || ''}) is verified. Your Unique Donor ID is ${assignedDonorId} (sent to ${donorEmail}).${reasonOrNotes ? ` Notes: ${reasonOrNotes}` : ''}`,
+        type: 'match',
+        category: 'donor_verification',
+        entityType: 'donors',
+        recipientRole: 'donor',
+        targetDonorId: target?.id || donorId,
+        targetUserId: target?.userId,
+        targetEmail: donorEmail,
+        actionLink: 'donor-dashboard',
       });
 
       showToast(
-        'Donor Verified & Email Sent',
-        `Official verification email successfully sent to ${donorEmail}.`,
+        'Donor Verified & ID Emailed',
+        `Unique Donor ID (${assignedDonorId}) issued and sent to ${donorEmail}.`,
         'success'
       );
     } else {
@@ -1480,10 +2720,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       );
 
       addNotification({
-        title: `Donor Marked as ${status} & Notice Sent`,
-        message: `${donorName} was marked as ${status}. Status update email delivered to ${donorEmail}.`,
+        title: `Donor Marked as ${status}: ${donorName}`,
+        message: `${donorName} was marked as ${status} by ${reviewer}.${reasonOrNotes ? ` Reason: ${reasonOrNotes}` : ''}`,
         type: 'system',
+        category: 'donor_verification',
+        entityType: 'donors',
+        targetTab: 'donor-verification',
         recipientRole: 'admin',
+        actionLink: 'admin',
+      });
+
+      addNotification({
+        title: `Donor Application Status: ${status}`,
+        message: `Your donor verification status was updated to "${status}" by ${reviewer}.${reasonOrNotes ? ` Details: ${reasonOrNotes}` : ''}`,
+        type: 'system',
+        category: 'donor_verification',
+        entityType: 'donors',
+        recipientRole: 'donor',
+        targetDonorId: target?.id || donorId,
+        targetUserId: target?.userId,
+        targetEmail: donorEmail,
+        actionLink: 'donor-dashboard',
       });
 
       showToast(
@@ -1503,6 +2760,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       `Donor "${target?.name || donorId}" (${target?.bloodGroup || 'Unknown'}) removed from registry.`,
       donorId
     );
+
+    addNotification({
+      title: `Donor Removed: ${target?.name || donorId}`,
+      message: `${target?.name || donorId} (${target?.bloodGroup || 'Unknown'}) was removed from the donor registry.`,
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      targetTab: 'donor-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Donor Deleted', `${target?.name || 'Donor'} has been removed from the donor registry.`, 'info');
   };
 
@@ -1566,7 +2835,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       registeredCount: 0,
       capacity: campData.capacity || 200,
       status: 'Upcoming',
-      featuredImage: campData.featuredImage || 'https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=80',
+      featuredImage: campData.featuredImage || '/images/events/blood-drive-cs-dept-2026.jpeg',
       organizer: campData.organizer || 'BDS UET Narowal Executive Council',
       eligibilityNotes: campData.eligibilityNotes || [
         'Age 18-60',
@@ -1581,11 +2850,34 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setCampaigns((prev) => [savedCamp, ...prev]);
 
     recordAudit('CAMPAIGN_CREATED', `New campaign "${savedCamp.title}" created in Supabase for ${savedCamp.date}`, savedCamp.id);
+
+    addNotification({
+      title: `New Blood Camp Published: ${savedCamp.title}`,
+      message: `Scheduled for ${savedCamp.date} at ${savedCamp.venue}.`,
+      type: 'campaign',
+      category: 'campaign',
+      entityType: 'campaigns',
+      targetTab: 'drives',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    addNotification({
+      title: `Upcoming Blood Drive: ${savedCamp.title}`,
+      message: `Join us on ${savedCamp.date} (${savedCamp.startTime} - ${savedCamp.endTime}) at ${savedCamp.venue}.`,
+      type: 'campaign',
+      category: 'campaign',
+      entityType: 'campaigns',
+      recipientRole: 'donor',
+      actionLink: 'campaigns',
+    });
+
     showToast('Campaign Created', 'New blood drive published to Supabase community calendar.', 'success');
     return savedCamp;
   };
 
   const updateCampaign = async (campaignId: string, updates: Partial<Campaign>): Promise<Campaign> => {
+    const existingCamp = campaigns.find((c) => c.id === campaignId);
     let updatedCampaign: Campaign | null = null;
     setCampaigns((prev) =>
       prev.map((c) => {
@@ -1598,6 +2890,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
     await SupabaseDataService.updateCampaign(campaignId, updates);
     recordAudit('CAMPAIGN_UPDATED', `Campaign ${campaignId} updated.`, campaignId);
+
+    addNotification({
+      title: `Blood Camp Updated: ${updates.title || existingCamp?.title || campaignId}`,
+      message: `Event schedule or details were updated${updates.status ? ` (Status: ${updates.status})` : ''}.`,
+      type: 'campaign',
+      category: 'campaign',
+      entityType: 'campaigns',
+      targetTab: 'drives',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Event Updated', 'Blood drive details saved successfully.', 'success');
     return updatedCampaign || (updates as Campaign);
   };
@@ -1607,6 +2911,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setCampaigns((prev) => prev.filter((c) => c.id !== campaignId));
     await SupabaseDataService.deleteCampaign(campaignId);
     recordAudit('CAMPAIGN_DELETED', `Campaign "${target?.title || campaignId}" deleted.`, campaignId);
+
+    addNotification({
+      title: `Blood Camp Removed: ${target?.title || campaignId}`,
+      message: `The blood drive "${target?.title || campaignId}" was deleted from the schedule.`,
+      type: 'campaign',
+      category: 'campaign',
+      entityType: 'campaigns',
+      targetTab: 'drives',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Event Removed', 'Blood drive was deleted from the schedule.', 'info');
   };
 
@@ -1637,6 +2953,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       message: `${savedVol.name} applied for "${savedVol.preferredRole}" (${savedVol.department}, Batch ${savedVol.batch}). Awaiting review.`,
       type: 'system',
       category: 'volunteer_application',
+      entityType: 'volunteers',
       targetTab: 'volunteers',
       recipientRole: 'admin',
       actionLink: 'admin',
@@ -1647,9 +2964,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const updateVolunteerStatus = (volId: string, status: Volunteer['status']) => {
+    const target = volunteers.find((v) => v.id === volId);
     setVolunteers((prev) => prev.map((v) => (v.id === volId ? { ...v, status } : v)));
     SupabaseDataService.updateVolunteerStatus(volId, status);
     recordAudit('VOLUNTEER_STATUS_CHANGED', `Volunteer ${volId} status changed to ${status}`, volId);
+
+    addNotification({
+      title: `Volunteer Status Updated: ${target?.name || volId}`,
+      message: `${target?.name || volId}'s volunteer status was changed to "${status}".`,
+      type: 'system',
+      category: 'volunteer_decision',
+      entityType: 'volunteers',
+      targetTab: 'volunteers',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Volunteer Updated', `Application status changed to ${status}`, 'info');
   };
 
@@ -1684,10 +3014,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
 
     addNotification({
-      title: 'Volunteer Approved & Email Sent',
-      message: `Application for ${targetName} was approved. Automated welcome and onboarding email delivered to ${targetEmail}.`,
-      type: 'system',
+      title: `Volunteer Approved: ${targetName}`,
+      message: `Application for ${targetName} (${target?.preferredRole || 'Volunteer'}) was approved by ${reviewer}. Email dispatched to ${targetEmail}.`,
+      type: 'match',
+      category: 'volunteer_decision',
+      entityType: 'volunteers',
+      targetTab: 'volunteers',
       recipientRole: 'admin',
+      actionLink: 'admin',
     });
 
     showToast(
@@ -1729,10 +3063,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
 
     addNotification({
-      title: 'Volunteer Application Decision Sent',
-      message: `Application for ${targetName} was rejected. Formal notice email dispatched to ${targetEmail}.`,
+      title: `Volunteer Rejected: ${targetName}`,
+      message: `Application for ${targetName} was rejected by ${reviewer}. Reason: "${reason}".`,
       type: 'system',
+      category: 'volunteer_decision',
+      entityType: 'volunteers',
+      targetTab: 'volunteers',
       recipientRole: 'admin',
+      actionLink: 'admin',
     });
 
     showToast(
@@ -1769,9 +3107,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       publishedDate: new Date().toISOString().split('T')[0],
       updatedDate: new Date().toISOString().split('T')[0],
       tags: articleData.tags && articleData.tags.length > 0 ? articleData.tags : ['Health Literacy', 'Community Guide'],
-      featuredImage:
-        articleData.featuredImage ||
-        'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
+      featuredImage: articleData.featuredImage || '/images/guide/why-donate-blood.jpeg',
       approvalStatus: 'pending',
       isCommunitySubmission: true,
       submittedAt: new Date().toISOString(),
@@ -1786,6 +3122,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       message: `"${savedArt.title}" submitted by ${savedArt.author} (${savedArt.category}). Clinical review pending.`,
       type: 'system',
       category: 'article_submission',
+      entityType: 'articles',
       targetTab: 'guide-approvals',
       recipientRole: 'admin',
       actionLink: 'admin',
@@ -1842,9 +3179,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
 
     addNotification({
-      title: 'Article Approved & Email Sent to Author',
-      message: `"${targetTitle}" is now published live. Automated approval confirmation email delivered to author (${targetAuthorEmail}).`,
-      type: 'system',
+      title: `Guide Approved & Published: "${targetTitle}"`,
+      message: `"${targetTitle}" was approved by ${reviewer} and published live. Confirmation email delivered to ${targetAuthorEmail}.`,
+      type: 'match',
+      category: 'article_decision',
+      entityType: 'articles',
+      targetTab: 'guide-approvals',
+      recipientRole: 'admin',
+      actionLink: 'admin',
     });
 
     showToast(
@@ -1890,9 +3232,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
 
     addNotification({
-      title: 'Article Rejection Notice Emailed to Author',
-      message: `Rejection notice with review feedback delivered to ${targetAuthorEmail} for "${targetTitle}".`,
+      title: `Guide Rejected: "${targetTitle}"`,
+      message: `"${targetTitle}" was rejected by ${reviewer}. Reason: "${reason}".`,
       type: 'system',
+      category: 'article_decision',
+      entityType: 'articles',
+      targetTab: 'guide-approvals',
+      recipientRole: 'admin',
+      actionLink: 'admin',
     });
 
     showToast(
@@ -1903,10 +3250,277 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const deleteArticle = (articleId: string) => {
+    const target = articles.find((a) => a.id === articleId);
     setArticles((prev) => prev.filter((a) => a.id !== articleId));
     SupabaseDataService.deleteArticle(articleId);
     recordAudit('ARTICLE_DELETED', `Deleted article ${articleId} from Supabase`, articleId);
+
+    addNotification({
+      title: `Guide Deleted: "${target?.title || articleId}"`,
+      message: `Article "${target?.title || articleId}" was removed from the educational library.`,
+      type: 'system',
+      category: 'article_decision',
+      entityType: 'articles',
+      targetTab: 'guide-approvals',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
     showToast('Article Removed', 'The article has been deleted.', 'info');
+  };
+
+  // Gallery Management (Admin & Coordinator Authority)
+  const ensureGalleryAuthority = (): boolean => {
+    if (currentRole === 'admin' || currentRole === 'coordinator') {
+      return true;
+    }
+    showToast(
+      'Permission Required',
+      'Only authorized administrators or coordinators can modify the gallery.',
+      'warning'
+    );
+    return false;
+  };
+
+  const addGalleryItem = (itemData: Omit<GalleryItem, 'id'>): GalleryItem | null => {
+    if (!ensureGalleryAuthority()) return null;
+    const newItem: GalleryItem = {
+      ...itemData,
+      id: `gal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    };
+    setGalleryItems((prev) => [newItem, ...prev]);
+    recordAudit('GALLERY_PHOTO_ADDED', `Added gallery photo "${newItem.title}" (${newItem.categoryLabel}).`, newItem.id);
+    addNotification({
+      title: `Gallery Photo Added: ${newItem.title}`,
+      message: `${currentUser?.name || 'Authorized Officer'} added a new photo in "${newItem.categoryLabel}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Photo Added to Gallery', `"${newItem.title}" is now live in the public gallery.`, 'success');
+    return newItem;
+  };
+
+  const updateGalleryItem = (itemId: string, updates: Partial<GalleryItem>) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryItems.find((g) => g.id === itemId);
+    if (!existing) return;
+    const updatedTitle = updates.title || existing.title;
+    setGalleryItems((prev) =>
+      prev.map((item) => (item.id === itemId ? { ...item, ...updates } : item))
+    );
+    recordAudit('GALLERY_PHOTO_UPDATED', `Updated/replaced gallery photo "${updatedTitle}".`, itemId);
+    addNotification({
+      title: `Gallery Photo Updated: ${updatedTitle}`,
+      message: `${currentUser?.name || 'Authorized Officer'} edited or replaced "${updatedTitle}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Gallery Photo Updated', `"${updatedTitle}" has been updated across the site.`, 'success');
+  };
+
+  const deleteGalleryItem = (itemId: string) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryItems.find((g) => g.id === itemId);
+    setGalleryItems((prev) => prev.filter((item) => item.id !== itemId));
+    recordAudit('GALLERY_PHOTO_DELETED', `Deleted gallery photo "${existing?.title || itemId}".`, itemId);
+    addNotification({
+      title: `Gallery Photo Removed: ${existing?.title || itemId}`,
+      message: `${currentUser?.name || 'Authorized Officer'} removed a photo from the gallery.`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Photo Deleted', 'The photo has been removed from the gallery.', 'info');
+  };
+
+  const addGalleryAlbum = (albumData: Omit<GalleryAlbum, 'id'>): GalleryAlbum | null => {
+    if (!ensureGalleryAuthority()) return null;
+    const newAlbum = syncAlbumPreviewFields({
+      ...albumData,
+      id: `album-${Date.now().toString(36)}`,
+    });
+    setGalleryAlbums((prev) => [newAlbum, ...prev]);
+    recordAudit('GALLERY_ALBUM_ADDED', `Created gallery story album "${newAlbum.title}".`, newAlbum.id);
+    addNotification({
+      title: `New Story Album: ${newAlbum.title}`,
+      message: `${currentUser?.name || 'Authorized Officer'} published a new gallery story stack (${newAlbum.allImages.length} photo(s)).`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Story Album Created', `"${newAlbum.title}" is now visible in Our Gallery.`, 'success');
+    return newAlbum;
+  };
+
+  const updateGalleryAlbum = (albumId: string, updates: Partial<GalleryAlbum>) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryAlbums.find((a) => a.id === albumId);
+    if (!existing) return;
+    setGalleryAlbums((prev) =>
+      prev.map((album) =>
+        album.id === albumId ? syncAlbumPreviewFields({ ...album, ...updates }) : album
+      )
+    );
+    const updatedTitle = updates.title || existing.title;
+    recordAudit('GALLERY_ALBUM_UPDATED', `Updated gallery story album "${updatedTitle}".`, albumId);
+    addNotification({
+      title: `Album Updated: ${updatedTitle}`,
+      message: `${currentUser?.name || 'Authorized Officer'} updated gallery story stack "${updatedTitle}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Album Updated', `"${updatedTitle}" details have been saved.`, 'success');
+  };
+
+  const deleteGalleryAlbum = (albumId: string) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryAlbums.find((a) => a.id === albumId);
+    setGalleryAlbums((prev) => prev.filter((album) => album.id !== albumId));
+    recordAudit('GALLERY_ALBUM_DELETED', `Deleted gallery album "${existing?.title || albumId}".`, albumId);
+    addNotification({
+      title: `Album Deleted: ${existing?.title || albumId}`,
+      message: `${currentUser?.name || 'Authorized Officer'} removed story album "${existing?.title || albumId}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Album Removed', 'The story stack album has been deleted.', 'info');
+  };
+
+  const addPhotoToAlbum = (
+    albumId: string,
+    photo: { url: string; title: string; caption: string }
+  ) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryAlbums.find((a) => a.id === albumId);
+    if (!existing) return;
+    setGalleryAlbums((prev) =>
+      prev.map((album) =>
+        album.id === albumId
+          ? syncAlbumPreviewFields({
+              ...album,
+              allImages: [...album.allImages, photo],
+            })
+          : album
+      )
+    );
+    recordAudit('GALLERY_ALBUM_PHOTO_ADDED', `Added photo "${photo.title}" to album "${existing.title}".`, albumId);
+    addNotification({
+      title: `Photo Added to ${existing.title}`,
+      message: `${currentUser?.name || 'Authorized Officer'} added "${photo.title}" to story stack "${existing.title}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Photo Added to Album', `"${photo.title}" added to "${existing.title}".`, 'success');
+  };
+
+  const replaceAlbumPhoto = (
+    albumId: string,
+    photoIndex: number,
+    updates: Partial<{ url: string; title: string; caption: string }>
+  ) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryAlbums.find((a) => a.id === albumId);
+    if (!existing || photoIndex < 0 || photoIndex >= existing.allImages.length) return;
+    setGalleryAlbums((prev) =>
+      prev.map((album) => {
+        if (album.id !== albumId) return album;
+        const nextImages = album.allImages.map((img, idx) =>
+          idx === photoIndex ? { ...img, ...updates } : img
+        );
+        return syncAlbumPreviewFields({ ...album, allImages: nextImages });
+      })
+    );
+    const photoTitle = updates.title || existing.allImages[photoIndex]?.title || `Photo #${photoIndex + 1}`;
+    recordAudit('GALLERY_ALBUM_PHOTO_REPLACED', `Replaced/edited photo "${photoTitle}" in album "${existing.title}".`, albumId);
+    addNotification({
+      title: `Album Photo Updated: ${photoTitle}`,
+      message: `${currentUser?.name || 'Authorized Officer'} replaced/edited a photo inside "${existing.title}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Album Photo Updated', `"${photoTitle}" in "${existing.title}" has been updated.`, 'success');
+  };
+
+  const deleteAlbumPhoto = (albumId: string, photoIndex: number) => {
+    if (!ensureGalleryAuthority()) return;
+    const existing = galleryAlbums.find((a) => a.id === albumId);
+    if (!existing) return;
+    if (existing.allImages.length <= 1) {
+      showToast(
+        'Cannot Remove Last Photo',
+        'Every album must keep at least 1 photo. Replace it or delete the album instead.',
+        'warning'
+      );
+      return;
+    }
+    const removedTitle = existing.allImages[photoIndex]?.title || `Photo #${photoIndex + 1}`;
+    setGalleryAlbums((prev) =>
+      prev.map((album) => {
+        if (album.id !== albumId) return album;
+        const nextImages = album.allImages.filter((_, idx) => idx !== photoIndex);
+        return syncAlbumPreviewFields({ ...album, allImages: nextImages });
+      })
+    );
+    recordAudit('GALLERY_ALBUM_PHOTO_DELETED', `Deleted photo "${removedTitle}" from album "${existing.title}".`, albumId);
+    addNotification({
+      title: `Photo Removed from ${existing.title}`,
+      message: `${currentUser?.name || 'Authorized Officer'} deleted "${removedTitle}" from "${existing.title}".`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Photo Removed from Album', `"${removedTitle}" was removed from "${existing.title}".`, 'info');
+  };
+
+  const resetGalleryToDefaults = () => {
+    if (!ensureGalleryAuthority()) return;
+    setGalleryItems(GALLERY_ITEMS);
+    setGalleryAlbums(GALLERY_ALBUMS);
+    recordAudit('GALLERY_RESET_DEFAULTS', 'Restored default BDS UET Narowal gallery photos and story albums.');
+    addNotification({
+      title: 'Gallery Restored to Defaults',
+      message: `${currentUser?.name || 'Authorized Officer'} restored default BDS gallery photos and story albums.`,
+      type: 'system',
+      category: 'gallery_update',
+      entityType: 'gallery',
+      targetTab: 'gallery-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Gallery Restored', 'Default society photos and story albums restored.', 'info');
   };
 
   // Get compatible donors for a blood request
@@ -1960,7 +3574,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         articles,
         stories,
         faqs,
-        notifications,
+        notifications: visibleNotifications,
         auditLogs,
         contactMessages,
         emergencyAlerts,
@@ -2005,6 +3619,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         approveArticle,
         rejectArticle,
         deleteArticle,
+        admins,
+        addAdmin,
+        updateAdmin,
+        removeAdmin,
+        galleryItems,
+        galleryAlbums,
+        addGalleryItem,
+        updateGalleryItem,
+        deleteGalleryItem,
+        addGalleryAlbum,
+        updateGalleryAlbum,
+        deleteGalleryAlbum,
+        addPhotoToAlbum,
+        replaceAlbumPhoto,
+        deleteAlbumPhoto,
+        resetGalleryToDefaults,
         markNotificationRead,
         markAllNotificationsRead,
         addNotification,

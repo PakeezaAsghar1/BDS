@@ -262,7 +262,9 @@ export const DonorDashboard: React.FC = () => {
                 <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                   Verification Pending
                 </span>
-                <span className="text-xs text-slate-400">ID: {currentUser.donorId || donorProfile?.donorId || donorProfile?.id || 'BDS-DNR-PENDING'}</span>
+                <span className="text-xs text-slate-400">
+                  ID: {currentUser.donorId || donorProfile?.donorId || 'Assigned via email upon verification'}
+                </span>
               </div>
               <h1 className="text-2xl font-extrabold text-slate-900 mt-1">Account Under Clinical Review</h1>
             </div>
@@ -1724,14 +1726,24 @@ export const DonorDashboard: React.FC = () => {
                     }`}
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-extrabold text-slate-900">{n.title}</span>
                         {!n.read && <span className="w-2 h-2 rounded-full bg-[#C62828]" />}
+                        {n.actorName && (
+                          <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                            By {n.actorName}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed">{n.message}</p>
                     </div>
                     <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                      {new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {new Date(n.timestamp).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </div>
                 ))

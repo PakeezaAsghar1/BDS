@@ -293,7 +293,7 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
     curator: {
       name: 'Hamza Tariq',
       role: 'President BDS',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      avatar: '',
     },
     journalNote: 'Students from all engineering departments queued in the auditorium hall. Over 280 units were collected and preserved safely for regional thalassemia centers.',
     coverImage: '/images/gallery/blood-screening/blood-screening-1.jpeg',
@@ -340,7 +340,7 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
     curator: {
       name: 'Ayesha Malik',
       role: 'General Secretary',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+      avatar: '',
     },
     journalNote: 'Walking the boulevard with banners and united voices. We broke long-held myths about blood donation and inspired first-time donors across every department.',
     coverImage: '/images/gallery/thalassemia/thalassemia-awareness-5.jpeg',
@@ -387,7 +387,7 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
     curator: {
       name: 'Saad Rehman',
       role: 'Outreach Lead',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+      avatar: '',
     },
     journalNote: 'Beyond blood drives, our society embraces human care. Spending time with the wonderful children at Children Home (Male) Narowal brought immense joy and purpose to our volunteer delegation.',
     coverImage: '/images/gallery/orphanage/orphanage-visit-1.jpeg',
@@ -439,7 +439,7 @@ export const GALLERY_ALBUMS: GalleryAlbum[] = [
     curator: {
       name: 'Fatima Noor',
       role: 'Creative & Media Head',
-      avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
+      avatar: '',
     },
     journalNote: 'Welcoming the new batch to UET Narowal and showing them that true engineers build solutions for humanity. The passion at the help desk and concourse was unforgettable.',
     coverImage: '/images/gallery/help-desk/help-desk-1.jpeg',
