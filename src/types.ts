@@ -34,7 +34,7 @@ export interface User {
   department?: string;
   avatarUrl?: string;
   donorProfileId?: string;
-  donorId?: string; // Unique Donor ID e.g. BDS-DNR-101
+  donorId?: string; // Unique Donor ID e.g. BDS-D-0001
   specialId?: string;
   designation?: string;
   addedBy?: string;
@@ -74,7 +74,7 @@ export type DonorAffiliation = 'Student' | 'Faculty' | 'Alumni' | 'Citizen';
 
 export interface Donor {
   id: string;
-  donorId?: string; // Unique Donor ID e.g. BDS-DNR-101
+  donorId?: string; // Unique Donor ID e.g. BDS-D-0001
   userId: string;
   name: string;
   email: string;

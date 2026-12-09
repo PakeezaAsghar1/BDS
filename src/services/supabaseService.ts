@@ -298,11 +298,83 @@ export function mapCampaignToDb(c: Partial<Campaign>): any {
 // SERVICE API METHODS
 // -----------------------------------------------------------------------------
 
+// Helper to detect when a dedicated user table hasn't been created in Supabase yet
+function isMissingTableError(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const msg = String(error.message || '').toLowerCase();
+  return code === 'PGRST205' || code === '42P01' || msg.includes('schema cache') || msg.includes('does not exist');
+}
+
+function mapAdminRowToUser(row: any): User {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone || '',
+    role: 'admin' as UserRole,
+    campus: row.campus || 'UET Narowal Campus',
+    department: row.department || 'Executive Council, UET Narowal',
+    specialId: row.special_id || undefined,
+    designation: row.designation || row.student_batch || 'Executive Administrator',
+    addedBy: row.added_by || undefined,
+    passwordHash: row.password_hash || undefined,
+    status: (row.status as 'Active' | 'Suspended') || 'Active',
+    avatarUrl: row.avatar_url || undefined,
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+function mapTeamRowToUser(row: any): User {
+  const verificationStatus: VerificationStatus =
+    (row.verification_status as VerificationStatus) ||
+    (row.special_id ? 'Verified' : 'Pending');
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone || '',
+    role: 'coordinator' as UserRole,
+    campus: row.campus || 'UET Narowal Campus',
+    department: row.department || 'UET Narowal',
+    batch: row.student_batch || undefined,
+    designation: row.designation || (verificationStatus === 'Verified' ? 'Verified Team Coordinator' : 'Team Coordinator Applicant'),
+    specialId: row.special_id || undefined,
+    verificationStatus,
+    verificationNotes: row.verification_notes || undefined,
+    verifiedBy: row.verified_by || undefined,
+    verifiedAt: row.verified_at || undefined,
+    passwordHash: row.password_hash || undefined,
+    status: (row.status as 'Active' | 'Suspended') || 'Active',
+    avatarUrl: row.avatar_url || undefined,
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+function mapDonorRowToUser(row: any): User {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone || '',
+    role: (row.role as UserRole) === 'requester' ? 'requester' : 'donor',
+    campus: row.campus || 'UET Narowal Campus',
+    department: row.department || undefined,
+    batch: row.student_batch || undefined,
+    donorId: row.donor_id || row.special_id || undefined,
+    donorProfileId: row.donor_profile_id || undefined,
+    verificationStatus: (row.verification_status as VerificationStatus) || 'Pending',
+    passwordHash: row.password_hash || undefined,
+    avatarUrl: row.avatar_url || undefined,
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
 export const SupabaseDataService = {
   // Test connection
   checkConnection: checkSupabaseConnection,
 
-  // 1. AUTH & USERS
+  // 1. AUTH & SEPARATE USER TABLES (donor_users, team_users, admin_users)
   async registerUser(userData: {
     id?: string;
     name: string;
@@ -313,30 +385,135 @@ export const SupabaseDataService = {
     batch?: string;
     campus?: string;
     specialId?: string;
+    donorId?: string;
+    donorProfileId?: string;
     bloodGroup?: BloodGroup;
     passwordHash?: string;
+    verificationStatus?: VerificationStatus;
   }): Promise<User> {
-    const userId = userData.id || `u-${Date.now().toString(36)}`;
+    const prefix =
+      userData.role === 'admin'
+        ? 'u-admin'
+        : userData.role === 'coordinator'
+        ? 'u-team'
+        : 'u-donor';
+    const userId = userData.id || `${prefix}-${Date.now().toString(36)}`;
     const nowIso = new Date().toISOString();
-    const userRow = {
-      id: userId,
-      email: userData.email.toLowerCase().trim(),
-      name: userData.name.trim(),
-      phone: userData.phone.trim(),
-      role: userData.role,
-      campus: userData.campus || 'UET Narowal Campus',
-      department: userData.department,
-      student_batch: userData.batch,
-      special_id: userData.specialId || null,
-      password_hash: userData.passwordHash,
-      created_at: nowIso,
-      updated_at: nowIso,
-    };
+    const cleanEmail = userData.email.toLowerCase().trim();
+    const cleanName = userData.name.trim();
+    const cleanPhone = userData.phone.trim();
+    const cleanCampus = userData.campus || 'UET Narowal Campus';
 
     try {
-      const { error } = await supabase.from('users').upsert(userRow);
-      if (error) {
-        console.warn('Supabase registerUser warning:', error.message);
+      if (userData.role === 'admin') {
+        const adminRow = {
+          id: userId,
+          email: cleanEmail,
+          name: cleanName,
+          phone: cleanPhone,
+          campus: cleanCampus,
+          department: userData.department || 'Executive Council, UET Narowal',
+          designation: 'Executive Administrator',
+          special_id: userData.specialId || null,
+          status: 'Active',
+          password_hash: userData.passwordHash,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        const { error } = await supabase.from('admin_users').upsert(adminRow);
+        if (error && isMissingTableError(error)) {
+          await supabase.from('users').upsert({
+            id: userId,
+            email: cleanEmail,
+            name: cleanName,
+            phone: cleanPhone,
+            role: 'admin',
+            campus: cleanCampus,
+            department: userData.department,
+            student_batch: 'Executive Administrator',
+            special_id: userData.specialId || null,
+            password_hash: userData.passwordHash,
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+        } else if (error) {
+          console.warn('Supabase registerUser (admin_users) warning:', error.message);
+        }
+      } else if (userData.role === 'coordinator') {
+        const teamRow = {
+          id: userId,
+          email: cleanEmail,
+          name: cleanName,
+          phone: cleanPhone,
+          campus: cleanCampus,
+          department: userData.department,
+          student_batch: userData.batch,
+          designation: 'Team Coordinator Applicant',
+          special_id: userData.specialId || null,
+          verification_status: userData.specialId ? 'Verified' : 'Pending',
+          status: 'Active',
+          password_hash: userData.passwordHash,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        const { error } = await supabase.from('team_users').upsert(teamRow);
+        if (error && isMissingTableError(error)) {
+          await supabase.from('users').upsert({
+            id: userId,
+            email: cleanEmail,
+            name: cleanName,
+            phone: cleanPhone,
+            role: 'coordinator',
+            campus: cleanCampus,
+            department: userData.department,
+            student_batch: userData.batch,
+            special_id: userData.specialId || null,
+            password_hash: userData.passwordHash,
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+        } else if (error) {
+          console.warn('Supabase registerUser (team_users) warning:', error.message);
+        }
+      } else {
+        const donorRole = userData.role === 'requester' ? 'requester' : 'donor';
+        const donorUserRow = {
+          id: userId,
+          email: cleanEmail,
+          name: cleanName,
+          phone: cleanPhone,
+          role: donorRole,
+          campus: cleanCampus,
+          department: userData.department,
+          student_batch: userData.batch,
+          blood_group: userData.bloodGroup || null,
+          donor_id: userData.donorId || null,
+          donor_profile_id: userData.donorProfileId || null,
+          verification_status: userData.verificationStatus || 'Pending',
+          password_hash: userData.passwordHash,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        const { error } = await supabase.from('donor_users').upsert(donorUserRow);
+        if (error && isMissingTableError(error)) {
+          await supabase.from('users').upsert({
+            id: userId,
+            email: cleanEmail,
+            name: cleanName,
+            phone: cleanPhone,
+            role: donorRole,
+            campus: cleanCampus,
+            department: userData.department,
+            student_batch: userData.batch,
+            special_id: userData.donorId || null,
+            donor_profile_id: userData.donorProfileId || null,
+            password_hash: userData.passwordHash,
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+        } else if (error) {
+          console.warn('Supabase registerUser (donor_users) warning:', error.message);
+        }
       }
     } catch (err) {
       console.warn('Supabase registerUser network/cache note:', err);
@@ -344,48 +521,89 @@ export const SupabaseDataService = {
 
     return {
       id: userId,
-      name: userData.name.trim(),
-      email: userData.email.toLowerCase().trim(),
-      phone: userData.phone.trim(),
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
       role: userData.role,
-      campus: userData.campus || 'UET Narowal Campus',
+      campus: cleanCampus,
       department: userData.department,
       batch: userData.batch,
+      donorId: userData.donorId,
+      donorProfileId: userData.donorProfileId,
       specialId: userData.specialId,
+      verificationStatus: userData.verificationStatus,
       passwordHash: userData.passwordHash,
       createdAt: nowIso,
     };
   },
 
   async loginUser(email: string, role?: UserRole): Promise<User | null> {
-    try {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) return null;
+
+    const queryTableForRole = async (tableName: 'admin_users' | 'team_users' | 'donor_users') => {
       const { data, error } = await supabase
-        .from('users')
+        .from(tableName)
         .select('*')
-        .ilike('email', email.trim())
+        .ilike('email', cleanEmail)
         .limit(1)
-        .single();
-      if (!error && data) {
-        return {
-          id: data.id,
-          name: data.name,
-          email: data.email,
-          phone: data.phone || '',
-          role: (data.role as UserRole) || role || 'donor',
-          campus: data.campus,
-          department: data.department,
-          batch: data.student_batch || undefined,
-          specialId: data.special_id || undefined,
-          passwordHash: data.password_hash || undefined,
-          avatarUrl: data.avatar_url,
-          verificationStatus:
-            data.role === 'coordinator'
-              ? data.special_id
-                ? 'Verified'
-                : 'Pending'
-              : undefined,
-          createdAt: data.created_at,
-        };
+        .maybeSingle();
+      if (error) {
+        if (isMissingTableError(error)) return { missing: true as const, data: null };
+        return { missing: false as const, data: null };
+      }
+      return { missing: false as const, data };
+    };
+
+    try {
+      let missingDedicatedTable = false;
+
+      if (role === 'admin' || !role) {
+        const res = await queryTableForRole('admin_users');
+        if (res.missing) missingDedicatedTable = true;
+        if (res.data) return mapAdminRowToUser(res.data);
+      }
+      if (role === 'coordinator' || !role) {
+        const res = await queryTableForRole('team_users');
+        if (res.missing) missingDedicatedTable = true;
+        if (res.data) return mapTeamRowToUser(res.data);
+      }
+      if (role === 'donor' || role === 'requester' || !role) {
+        const res = await queryTableForRole('donor_users');
+        if (res.missing) missingDedicatedTable = true;
+        if (res.data) return mapDonorRowToUser(res.data);
+      }
+
+      // Legacy fallback if dedicated tables are not yet created in Supabase
+      if (missingDedicatedTable) {
+        let query = supabase.from('users').select('*').ilike('email', cleanEmail);
+        if (role) {
+          query = query.eq('role', role);
+        }
+        const { data, error } = await query.limit(1).maybeSingle();
+        if (!error && data) {
+          return {
+            id: data.id,
+            name: data.name,
+            email: data.email,
+            phone: data.phone || '',
+            role: (data.role as UserRole) || role || 'donor',
+            campus: data.campus,
+            department: data.department,
+            batch: data.student_batch || undefined,
+            specialId: data.special_id || undefined,
+            donorProfileId: data.donor_profile_id || undefined,
+            passwordHash: data.password_hash || undefined,
+            avatarUrl: data.avatar_url,
+            verificationStatus:
+              data.role === 'coordinator'
+                ? data.special_id
+                  ? 'Verified'
+                  : 'Pending'
+                : undefined,
+            createdAt: data.created_at,
+          };
+        }
       }
     } catch (err) {
       console.warn('Supabase loginUser query note:', err);
@@ -393,28 +611,132 @@ export const SupabaseDataService = {
     return null;
   },
 
+  async getDonorUsers(): Promise<User[] | null> {
+    try {
+      const { data, error } = await supabase
+        .from('donor_users')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        if (isMissingTableError(error)) {
+          const legacy = await supabase
+            .from('users')
+            .select('*')
+            .in('role', ['donor', 'requester'])
+            .order('created_at', { ascending: false });
+          if (legacy.error) throw legacy.error;
+          return (legacy.data || []).map(mapDonorRowToUser);
+        }
+        throw error;
+      }
+      return (data || []).map(mapDonorRowToUser);
+    } catch {
+      return null;
+    }
+  },
+
+  async upsertDonorUser(donorUser: User & { bloodGroup?: BloodGroup }): Promise<void> {
+    try {
+      const row = {
+        id: donorUser.id,
+        email: donorUser.email.toLowerCase().trim(),
+        name: donorUser.name.trim(),
+        phone: donorUser.phone.trim(),
+        role: donorUser.role === 'requester' ? 'requester' : 'donor',
+        campus: donorUser.campus || 'UET Narowal Campus',
+        department: donorUser.department || null,
+        student_batch: donorUser.batch || null,
+        blood_group: donorUser.bloodGroup || null,
+        donor_id: donorUser.donorId || null,
+        donor_profile_id: donorUser.donorProfileId || null,
+        verification_status: donorUser.verificationStatus || 'Pending',
+        password_hash: donorUser.passwordHash,
+        created_at: donorUser.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('donor_users').upsert(row);
+      if (error && isMissingTableError(error)) {
+        await supabase.from('users').upsert({
+          id: donorUser.id,
+          email: row.email,
+          name: row.name,
+          phone: row.phone,
+          role: row.role,
+          campus: row.campus,
+          department: row.department,
+          student_batch: row.student_batch,
+          special_id: row.donor_id,
+          donor_profile_id: row.donor_profile_id,
+          password_hash: row.password_hash,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+        });
+      }
+    } catch (err) {
+      console.warn('Supabase upsertDonorUser notice:', err);
+    }
+  },
+
+  async updateDonorUserVerification(
+    userIdOrEmail: { userId?: string; email?: string; donorProfileId?: string },
+    updates: { donorId?: string; verificationStatus?: VerificationStatus; donorProfileId?: string }
+  ): Promise<void> {
+    try {
+      const dbUpdates: Record<string, any> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (updates.donorId !== undefined) dbUpdates.donor_id = updates.donorId;
+      if (updates.verificationStatus !== undefined) dbUpdates.verification_status = updates.verificationStatus;
+      if (updates.donorProfileId !== undefined) dbUpdates.donor_profile_id = updates.donorProfileId;
+
+      if (userIdOrEmail.userId) {
+        const { error } = await supabase
+          .from('donor_users')
+          .update(dbUpdates)
+          .eq('id', userIdOrEmail.userId);
+        if (!error) return;
+      }
+      if (userIdOrEmail.email) {
+        await supabase
+          .from('donor_users')
+          .update(dbUpdates)
+          .ilike('email', userIdOrEmail.email.trim());
+      }
+    } catch (err) {
+      console.warn('Supabase updateDonorUserVerification notice:', err);
+    }
+  },
+
+  async deleteDonorUser(id: string): Promise<void> {
+    try {
+      const { error } = await supabase.from('donor_users').delete().eq('id', id);
+      if (error && isMissingTableError(error)) {
+        await supabase.from('users').delete().eq('id', id);
+      }
+    } catch (err) {
+      console.warn('Supabase deleteDonorUser notice:', err);
+    }
+  },
+
   async getAdminUsers(): Promise<User[] | null> {
     try {
       const { data, error } = await supabase
-        .from('users')
+        .from('admin_users')
         .select('*')
-        .eq('role', 'admin')
         .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data || []).map((row: any) => ({
-        id: row.id,
-        name: row.name,
-        email: row.email,
-        phone: row.phone || '',
-        role: 'admin' as UserRole,
-        campus: row.campus || 'UET Narowal Campus',
-        department: row.department || 'Executive Council, UET Narowal',
-        specialId: row.special_id || undefined,
-        designation: row.student_batch || 'Administrator',
-        passwordHash: row.password_hash || undefined,
-        status: 'Active' as const,
-        createdAt: row.created_at || new Date().toISOString(),
-      }));
+      if (error) {
+        if (isMissingTableError(error)) {
+          const legacy = await supabase
+            .from('users')
+            .select('*')
+            .eq('role', 'admin')
+            .order('created_at', { ascending: false });
+          if (legacy.error) throw legacy.error;
+          return (legacy.data || []).map(mapAdminRowToUser);
+        }
+        throw error;
+      }
+      return (data || []).map(mapAdminRowToUser);
     } catch {
       return null;
     }
@@ -422,20 +744,37 @@ export const SupabaseDataService = {
 
   async upsertAdminUser(admin: User): Promise<void> {
     try {
-      await supabase.from('users').upsert({
+      const { error } = await supabase.from('admin_users').upsert({
         id: admin.id,
         email: admin.email.toLowerCase().trim(),
         name: admin.name.trim(),
         phone: admin.phone.trim(),
-        role: 'admin',
         campus: admin.campus || 'UET Narowal Campus',
         department: admin.department || 'Executive Council, UET Narowal',
-        student_batch: admin.designation || 'Administrator',
+        designation: admin.designation || 'Executive Administrator',
         special_id: admin.specialId,
+        added_by: admin.addedBy || null,
+        status: admin.status || 'Active',
         password_hash: admin.passwordHash,
         created_at: admin.createdAt || new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
+      if (error && isMissingTableError(error)) {
+        await supabase.from('users').upsert({
+          id: admin.id,
+          email: admin.email.toLowerCase().trim(),
+          name: admin.name.trim(),
+          phone: admin.phone.trim(),
+          role: 'admin',
+          campus: admin.campus || 'UET Narowal Campus',
+          department: admin.department || 'Executive Council, UET Narowal',
+          student_batch: admin.designation || 'Administrator',
+          special_id: admin.specialId,
+          password_hash: admin.passwordHash,
+          created_at: admin.createdAt || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+      }
     } catch (err) {
       console.warn('Supabase upsertAdminUser notice:', err);
     }
@@ -443,7 +782,10 @@ export const SupabaseDataService = {
 
   async deleteAdminUser(id: string): Promise<void> {
     try {
-      await supabase.from('users').delete().eq('id', id);
+      const { error } = await supabase.from('admin_users').delete().eq('id', id);
+      if (error && isMissingTableError(error)) {
+        await supabase.from('users').delete().eq('id', id);
+      }
     } catch (err) {
       console.warn('Supabase deleteAdminUser notice:', err);
     }
@@ -452,26 +794,22 @@ export const SupabaseDataService = {
   async getTeamUsers(): Promise<User[] | null> {
     try {
       const { data, error } = await supabase
-        .from('users')
+        .from('team_users')
         .select('*')
-        .eq('role', 'coordinator')
         .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data || []).map((row: any) => ({
-        id: row.id,
-        name: row.name,
-        email: row.email,
-        phone: row.phone || '',
-        role: 'coordinator' as UserRole,
-        campus: row.campus || 'UET Narowal Campus',
-        department: row.department || 'UET Narowal',
-        batch: row.student_batch || undefined,
-        specialId: row.special_id || undefined,
-        verificationStatus: row.special_id ? ('Verified' as VerificationStatus) : ('Pending' as VerificationStatus),
-        passwordHash: row.password_hash || undefined,
-        status: 'Active' as const,
-        createdAt: row.created_at || new Date().toISOString(),
-      }));
+      if (error) {
+        if (isMissingTableError(error)) {
+          const legacy = await supabase
+            .from('users')
+            .select('*')
+            .eq('role', 'coordinator')
+            .order('created_at', { ascending: false });
+          if (legacy.error) throw legacy.error;
+          return (legacy.data || []).map(mapTeamRowToUser);
+        }
+        throw error;
+      }
+      return (data || []).map(mapTeamRowToUser);
     } catch {
       return null;
     }
@@ -479,20 +817,41 @@ export const SupabaseDataService = {
 
   async upsertTeamUser(member: User): Promise<void> {
     try {
-      await supabase.from('users').upsert({
+      const { error } = await supabase.from('team_users').upsert({
         id: member.id,
         email: member.email.toLowerCase().trim(),
         name: member.name.trim(),
         phone: member.phone.trim(),
-        role: 'coordinator',
         campus: member.campus || 'UET Narowal Campus',
         department: member.department || 'UET Narowal',
-        student_batch: member.batch || member.designation || '',
+        student_batch: member.batch || '',
+        designation: member.designation || 'Team Coordinator Applicant',
         special_id: member.specialId || null,
+        verification_status: member.verificationStatus || (member.specialId ? 'Verified' : 'Pending'),
+        verification_notes: member.verificationNotes || null,
+        verified_by: member.verifiedBy || null,
+        verified_at: member.verifiedAt || null,
+        status: member.status || 'Active',
         password_hash: member.passwordHash,
         created_at: member.createdAt || new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
+      if (error && isMissingTableError(error)) {
+        await supabase.from('users').upsert({
+          id: member.id,
+          email: member.email.toLowerCase().trim(),
+          name: member.name.trim(),
+          phone: member.phone.trim(),
+          role: 'coordinator',
+          campus: member.campus || 'UET Narowal Campus',
+          department: member.department || 'UET Narowal',
+          student_batch: member.batch || member.designation || '',
+          special_id: member.specialId || null,
+          password_hash: member.passwordHash,
+          created_at: member.createdAt || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+      }
     } catch (err) {
       console.warn('Supabase upsertTeamUser notice:', err);
     }
@@ -500,7 +859,10 @@ export const SupabaseDataService = {
 
   async deleteTeamUser(id: string): Promise<void> {
     try {
-      await supabase.from('users').delete().eq('id', id);
+      const { error } = await supabase.from('team_users').delete().eq('id', id);
+      if (error && isMissingTableError(error)) {
+        await supabase.from('users').delete().eq('id', id);
+      }
     } catch (err) {
       console.warn('Supabase deleteTeamUser notice:', err);
     }

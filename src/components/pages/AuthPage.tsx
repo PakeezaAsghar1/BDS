@@ -78,9 +78,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('password123');
   const [loginSpecialId, setLoginSpecialId] = useState(
-    initialRole === 'admin' ? 'BDS-PATRON-01' : initialRole === 'team' ? 'BDS-COORD-2026' : ''
+    initialRole === 'admin' ? 'BDS-A-0001' : initialRole === 'team' ? 'BDS-T-0001' : ''
   );
-  const [loginDonorId, setLoginDonorId] = useState('BDS-DNR-101');
+  const [loginDonorId, setLoginDonorId] = useState('BDS-D-0001');
   const [loginError, setLoginError] = useState('');
 
   // Form states for register
@@ -250,12 +250,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setLoginEmail(target.user.email);
     }
     if (roleId === 'admin') {
-      setLoginSpecialId('BDS-PATRON-01');
+      setLoginSpecialId('BDS-A-0001');
     } else if (roleId === 'team') {
-      setLoginSpecialId('BDS-COORD-2026');
+      setLoginSpecialId('BDS-T-0001');
     } else {
       setLoginSpecialId('');
-      setLoginDonorId('BDS-DNR-101');
+      setLoginDonorId('BDS-D-0001');
     }
   };
 
@@ -743,7 +743,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                         <input
                           type="text"
-                          placeholder="e.g. BDS-PATRON-01"
+                          placeholder="e.g. BDS-A-0001"
                           value={loginSpecialId}
                           onChange={(e) => {
                             setLoginSpecialId(e.target.value);
@@ -770,7 +770,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                         <input
                           type="text"
-                          placeholder="e.g. BDS-COORD-2026"
+                          placeholder="e.g. BDS-T-0001"
                           value={loginSpecialId}
                           onChange={(e) => {
                             setLoginSpecialId(e.target.value.toUpperCase());
@@ -800,7 +800,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                         <input
                           type="text"
-                          placeholder="e.g. BDS-DNR-101"
+                          placeholder="e.g. BDS-D-0001"
                           value={loginDonorId}
                           onChange={(e) => {
                             setLoginDonorId(e.target.value.toUpperCase());
@@ -823,7 +823,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           Ready to log in as <strong>{currentRoleConfig.user.name}</strong>
                           {selectedRole === 'donor' && (
                             <span className="font-mono text-[#B4232C] ml-1.5 font-bold">
-                              (ID: {loginDonorId || 'BDS-DNR-101'})
+                              (ID: {loginDonorId || 'BDS-D-0001'})
                             </span>
                           )}
                         </span>

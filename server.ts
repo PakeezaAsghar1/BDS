@@ -233,8 +233,9 @@ app.post('/api/send-email', async (req, res) => {
       safeIssuedId ? `\n${idLabel || 'Issued ID'}: ${issuedId}` : '',
       reviewer ? `Reviewed by: ${reviewer}` : '',
       notes ? `Notes: ${notes}` : '',
-      ``,
-      `You can sign in using your registered email, password${safeIssuedId ? `, and your ${idLabel || 'Issued ID'}` : ''}.`,
+      safeIssuedId
+        ? `\nYou can sign in using your registered email, password, and your ${idLabel || 'Issued ID'}.`
+        : '',
       ``,
       `— Blood Donors Society, UET Narowal (${senderEmail})`,
     ]

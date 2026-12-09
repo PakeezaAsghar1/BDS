@@ -5,18 +5,60 @@
 -- https://supabase.com/dashboard/project/zrmajldxzdkokgayhsbg/sql/new
 -- ==============================================================================
 
--- 1. USERS & PROFILES TABLE (Login, Roles, Admin/Team/Donor accounts)
-CREATE TABLE IF NOT EXISTS public.users (
+-- 1A. DONOR USERS TABLE (Donor & Requester Login Accounts)
+CREATE TABLE IF NOT EXISTS public.donor_users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   phone TEXT,
-  role TEXT NOT NULL DEFAULT 'donor', -- 'admin', 'coordinator'/'team', 'donor', 'requester'
+  role TEXT NOT NULL DEFAULT 'donor', -- 'donor' or 'requester'
   campus TEXT DEFAULT 'UET Narowal Campus',
   department TEXT,
   student_batch TEXT,
-  special_id TEXT, -- e.g. BDS-PATRON-01 or BDS-COORD-2026
+  blood_group TEXT,
+  donor_id TEXT UNIQUE, -- Sequential e.g. BDS-D-0001
   donor_profile_id TEXT,
+  verification_status TEXT NOT NULL DEFAULT 'Pending', -- 'Verified', 'Pending', 'Rejected', 'Unverified'
+  avatar_url TEXT,
+  password_hash TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 1B. TEAM USERS TABLE (BDS Coordinator & Volunteer Portal Accounts)
+CREATE TABLE IF NOT EXISTS public.team_users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  campus TEXT DEFAULT 'UET Narowal Campus',
+  department TEXT,
+  student_batch TEXT,
+  designation TEXT DEFAULT 'Team Coordinator Applicant',
+  special_id TEXT UNIQUE, -- Sequential e.g. BDS-T-0001
+  verification_status TEXT NOT NULL DEFAULT 'Pending', -- 'Verified', 'Pending', 'Rejected', 'Unverified'
+  verification_notes TEXT,
+  verified_by TEXT,
+  verified_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'Active', -- 'Active', 'Suspended'
+  avatar_url TEXT,
+  password_hash TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 1C. ADMIN USERS TABLE (Executive Council Administrator Accounts)
+CREATE TABLE IF NOT EXISTS public.admin_users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  campus TEXT DEFAULT 'UET Narowal Campus',
+  department TEXT DEFAULT 'Executive Council, UET Narowal',
+  designation TEXT DEFAULT 'Executive Administrator',
+  special_id TEXT UNIQUE, -- Sequential e.g. BDS-A-0001
+  added_by TEXT,
+  status TEXT NOT NULL DEFAULT 'Active', -- 'Active', 'Suspended'
   avatar_url TEXT,
   password_hash TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -26,6 +68,7 @@ CREATE TABLE IF NOT EXISTS public.users (
 -- 2. DONORS DIRECTORY & SEARCH TABLE
 CREATE TABLE IF NOT EXISTS public.donors (
   id TEXT PRIMARY KEY,
+  donor_id TEXT UNIQUE, -- Sequential e.g. BDS-D-0001
   user_id TEXT,
   name TEXT NOT NULL,
   email TEXT,
@@ -33,6 +76,7 @@ CREATE TABLE IF NOT EXISTS public.donors (
   blood_group TEXT NOT NULL,
   city TEXT NOT NULL DEFAULT 'Narowal',
   campus TEXT NOT NULL DEFAULT 'UET Narowal Campus',
+  department TEXT,
   area TEXT,
   age INTEGER DEFAULT 21,
   gender TEXT DEFAULT 'Male',
@@ -40,6 +84,9 @@ CREATE TABLE IF NOT EXISTS public.donors (
   availability_status TEXT NOT NULL DEFAULT 'Available', -- 'Available', 'Unavailable', 'Temporarily Ineligible'
   emergency_available BOOLEAN NOT NULL DEFAULT true,
   verification_status TEXT NOT NULL DEFAULT 'Verified', -- 'Verified', 'Pending', 'Rejected'
+  verification_notes TEXT,
+  verified_by TEXT,
+  verified_at TIMESTAMPTZ,
   donation_count INTEGER NOT NULL DEFAULT 0,
   willing_to_travel_km INTEGER NOT NULL DEFAULT 20,
   notes TEXT,
@@ -54,6 +101,14 @@ CREATE TABLE IF NOT EXISTS public.donors (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Safe column upgrades when running against an already-created Supabase database
+ALTER TABLE public.donors ADD COLUMN IF NOT EXISTS donor_id TEXT;
+ALTER TABLE public.donors ADD COLUMN IF NOT EXISTS department TEXT;
+ALTER TABLE public.donors ADD COLUMN IF NOT EXISTS verification_notes TEXT;
+ALTER TABLE public.donors ADD COLUMN IF NOT EXISTS verified_by TEXT;
+ALTER TABLE public.donors ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_donors_donor_id_unique ON public.donors(donor_id);
 
 -- 3. BLOOD REQUESTS & TRACKING TABLE
 CREATE TABLE IF NOT EXISTS public.blood_requests (
@@ -245,6 +300,12 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 -- ==============================================================================
 -- INDEXES FOR FAST QUERIES & REAL-TIME SEARCH
 -- ==============================================================================
+CREATE INDEX IF NOT EXISTS idx_donor_users_email ON public.donor_users(email);
+CREATE INDEX IF NOT EXISTS idx_donor_users_donor_id ON public.donor_users(donor_id);
+CREATE INDEX IF NOT EXISTS idx_team_users_email ON public.team_users(email);
+CREATE INDEX IF NOT EXISTS idx_team_users_special_id ON public.team_users(special_id);
+CREATE INDEX IF NOT EXISTS idx_admin_users_email ON public.admin_users(email);
+CREATE INDEX IF NOT EXISTS idx_admin_users_special_id ON public.admin_users(special_id);
 CREATE INDEX IF NOT EXISTS idx_donors_blood_group ON public.donors(blood_group);
 CREATE INDEX IF NOT EXISTS idx_donors_city ON public.donors(city);
 CREATE INDEX IF NOT EXISTS idx_donors_avail ON public.donors(availability_status);
@@ -259,7 +320,9 @@ CREATE INDEX IF NOT EXISTS idx_campaigns_status ON public.events_campaigns(statu
 -- ROW LEVEL SECURITY (RLS) POLICIES
 -- Permissive policies for the web client anon API key
 -- ==============================================================================
-ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.donor_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.team_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.donors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.blood_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.emergency_alerts ENABLE ROW LEVEL SECURITY;
@@ -274,10 +337,18 @@ ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 DO $$ 
 BEGIN
-  -- Users
-  DROP POLICY IF EXISTS "Public access users" ON public.users;
-  CREATE POLICY "Public access users" ON public.users FOR ALL USING (true) WITH CHECK (true);
-  
+  -- Donor Users
+  DROP POLICY IF EXISTS "Public access donor_users" ON public.donor_users;
+  CREATE POLICY "Public access donor_users" ON public.donor_users FOR ALL USING (true) WITH CHECK (true);
+
+  -- Team Users
+  DROP POLICY IF EXISTS "Public access team_users" ON public.team_users;
+  CREATE POLICY "Public access team_users" ON public.team_users FOR ALL USING (true) WITH CHECK (true);
+
+  -- Admin Users
+  DROP POLICY IF EXISTS "Public access admin_users" ON public.admin_users;
+  CREATE POLICY "Public access admin_users" ON public.admin_users FOR ALL USING (true) WITH CHECK (true);
+
   -- Donors
   DROP POLICY IF EXISTS "Public access donors" ON public.donors;
   CREATE POLICY "Public access donors" ON public.donors FOR ALL USING (true) WITH CHECK (true);
@@ -327,12 +398,57 @@ END $$;
 -- INITIAL SEED DATA (BDS UET Narowal Initial Real-World Baseline)
 -- ==============================================================================
 
--- Seed Admin, Team and Initial Users
-INSERT INTO public.users (id, email, name, phone, role, campus, department, special_id)
-VALUES 
-  ('u-admin', 'president.bds@narowal.uet.edu.pk', 'Engr. Haris Tariq', '+92 300 8472910', 'admin', 'UET Narowal Campus', 'Electrical Engineering, UET Narowal', 'BDS-PATRON-01'),
-  ('u-coord', 'coordinator.emergency@narowal.uet.edu.pk', 'Fatima Noor', '+92 321 4458921', 'coordinator', 'UET Narowal Campus', 'Computer Science, UET Narowal', 'BDS-COORD-2026'),
-  ('u-donor-1', 'zain.abideen@student.uet.edu.pk', 'Zain Ul Abideen', '+92 312 9901842', 'donor', 'UET Narowal Campus', 'Mechanical Engineering, UET Narowal', NULL)
+-- Migrate any existing rows from legacy public.users table (if present)
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'users'
+  ) THEN
+    INSERT INTO public.admin_users (id, email, name, phone, campus, department, designation, special_id, avatar_url, password_hash, created_at, updated_at)
+    SELECT id, email, name, phone, campus, department, COALESCE(student_batch, 'Executive Administrator'), special_id, avatar_url, password_hash, created_at, updated_at
+    FROM public.users
+    WHERE role = 'admin'
+    ON CONFLICT (id) DO NOTHING;
+
+    INSERT INTO public.team_users (id, email, name, phone, campus, department, student_batch, special_id, verification_status, avatar_url, password_hash, created_at, updated_at)
+    SELECT id, email, name, phone, campus, department, student_batch, special_id, CASE WHEN special_id IS NOT NULL THEN 'Verified' ELSE 'Pending' END, avatar_url, password_hash, created_at, updated_at
+    FROM public.users
+    WHERE role IN ('coordinator', 'team')
+    ON CONFLICT (id) DO NOTHING;
+
+    INSERT INTO public.donor_users (id, email, name, phone, role, campus, department, student_batch, donor_profile_id, avatar_url, password_hash, created_at, updated_at)
+    SELECT id, email, name, phone, role, campus, department, student_batch, donor_profile_id, avatar_url, password_hash, created_at, updated_at
+    FROM public.users
+    WHERE role IN ('donor', 'requester')
+    ON CONFLICT (id) DO NOTHING;
+
+    -- Remove legacy combined users table now that all accounts are separated
+    DROP TABLE IF EXISTS public.users;
+  END IF;
+END $$;
+
+-- Normalize any legacy random/non-sequential demo IDs from earlier installs
+UPDATE public.admin_users SET special_id = 'BDS-A-0001' WHERE id = 'u-admin' AND (special_id IS NULL OR special_id = 'BDS-PATRON-01');
+UPDATE public.team_users SET special_id = 'BDS-T-0001' WHERE id = 'u-coord' AND (special_id IS NULL OR special_id = 'BDS-COORD-2026');
+UPDATE public.donor_users SET donor_id = 'BDS-D-0001' WHERE id = 'u-donor-1' AND (donor_id IS NULL OR donor_id = 'BDS-DNR-101');
+
+-- Seed Admin Users
+INSERT INTO public.admin_users (id, email, name, phone, campus, department, designation, special_id, status)
+VALUES
+  ('u-admin', 'president.bds@narowal.uet.edu.pk', 'Engr. Haris Tariq', '+92 300 8472910', 'UET Narowal Campus', 'Electrical Engineering, UET Narowal', 'Executive President / Patron', 'BDS-A-0001', 'Active')
+ON CONFLICT (id) DO NOTHING;
+
+-- Seed Team Users
+INSERT INTO public.team_users (id, email, name, phone, campus, department, designation, special_id, verification_status, status)
+VALUES
+  ('u-coord', 'coordinator.emergency@narowal.uet.edu.pk', 'Fatima Noor', '+92 321 4458921', 'UET Narowal Campus', 'Computer Science, UET Narowal', 'Emergency Blood Coordinator', 'BDS-T-0001', 'Verified', 'Active')
+ON CONFLICT (id) DO NOTHING;
+
+-- Seed Donor Users
+INSERT INTO public.donor_users (id, email, name, phone, role, campus, department, donor_id, verification_status)
+VALUES
+  ('u-donor-1', 'zain.abideen@student.uet.edu.pk', 'Zain Ul Abideen', '+92 312 9901842', 'donor', 'UET Narowal Campus', 'Mechanical Engineering, UET Narowal', 'BDS-D-0001', 'Verified')
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed Donors
@@ -397,3 +513,91 @@ VALUES
   ('story-001', '35 Minutes to Midnight: Saving Little Ahmed', 'Ahmed, 8-year-old Thalassemia patient', 'B+', 'Sughra Shafi Medical Complex (Narowal)', 'When Ahmed HB count plummeted to 4.2 g/dL during a severe anemia episode, BDS emergency hotline was dialed at 11:20 PM. Within 35 minutes, mechanical engineering student Zain arrived on a motorcycle and donated directly.', 'Seeing Ahmed smile when the bag was connected made every late-night ride worth it.', 'We thought we would have to rush to Lahore. UET boys saved our only child.', '2024-03-12', 1, 'Thalassemia Support'),
   ('story-002', 'Emergency Trauma Response for Road Accident Victim', 'Bashir Ahmed, 46, Farmer', 'O-', 'DHQ Hospital (Narowal)', 'Two critically injured accident victims arrived simultaneously at DHQ trauma room. Rare O- negative blood was completely out of stock. BDS emergency broadcast matched 3 UET electrical engineering students within 20 minutes.', 'As universal donors, we are on constant standby. Donating blood is our national duty.', 'Doctors said he wouldn’t have survived the night without those two pints.', '2024-02-18', 2, 'Emergency Trauma')
 ON CONFLICT (id) DO NOTHING;
+
+-- ==============================================================================
+-- 13. EMAIL AUTOMATION QUEUE, DELIVERY TRACKING, PREFERENCES & IMMUTABLE AUDIT
+-- (Synced with supabase/migrations/20261209_email_automation_workflow.sql)
+-- ==============================================================================
+
+CREATE TABLE IF NOT EXISTS public.email_events (
+  id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'system',
+  recipient_id TEXT,
+  recipient_email TEXT NOT NULL,
+  related_record_id TEXT,
+  idempotency_key TEXT UNIQUE NOT NULL,
+  event_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  is_essential BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.email_outbox (
+  id TEXT PRIMARY KEY,
+  event_id TEXT UNIQUE NOT NULL REFERENCES public.email_events(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'processing', 'sent', 'failed', 'cancelled')),
+  delivery_status TEXT NOT NULL DEFAULT 'queued' CHECK (
+    delivery_status IN ('queued', 'accepted_by_provider', 'delivered', 'bounced', 'complained', 'failed', 'cancelled')
+  ),
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  max_retries INTEGER NOT NULL DEFAULT 5,
+  next_retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  locked_at TIMESTAMPTZ,
+  locked_by TEXT,
+  sent_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  last_error TEXT,
+  provider TEXT NOT NULL DEFAULT 'resend',
+  provider_message_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.email_delivery_attempts (
+  id TEXT PRIMARY KEY,
+  outbox_id TEXT NOT NULL REFERENCES public.email_outbox(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL REFERENCES public.email_events(id) ON DELETE CASCADE,
+  attempt_number INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  http_status INTEGER,
+  provider TEXT NOT NULL DEFAULT 'resend',
+  provider_message_id TEXT,
+  error_message TEXT,
+  is_uncertain_outcome BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.email_preferences (
+  user_id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  essential_security_enabled BOOLEAN NOT NULL DEFAULT true CHECK (essential_security_enabled = true),
+  status_updates_enabled BOOLEAN NOT NULL DEFAULT true,
+  event_reminders_enabled BOOLEAN NOT NULL DEFAULT true,
+  announcements_enabled BOOLEAN NOT NULL DEFAULT true,
+  admin_digests_enabled BOOLEAN NOT NULL DEFAULT true,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS admin_id TEXT;
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS admin_name TEXT;
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS entity_type TEXT;
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS previous_status TEXT;
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS new_status TEXT;
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS result TEXT DEFAULT 'success';
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS failure_reason TEXT;
+ALTER TABLE public.audit_logs ADD COLUMN IF NOT EXISTS is_duplicate_attempt BOOLEAN DEFAULT false;
+
+CREATE OR REPLACE FUNCTION public.prevent_audit_log_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Audit logs are strictly immutable and cannot be updated or deleted.';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON public.audit_logs;
+CREATE TRIGGER trg_audit_logs_immutable
+  BEFORE UPDATE OR DELETE ON public.audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_audit_log_mutation();

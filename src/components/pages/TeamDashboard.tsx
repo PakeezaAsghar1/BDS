@@ -20,6 +20,7 @@ import {
 import { SupabaseContactMessage } from '../../services/supabaseService';
 import { COMPATIBILITY_DATA, UET_CAMPUSES, MAJOR_HOSPITALS } from '../../data/mockData';
 import { SUPABASE_PROJECT_ID, SUPABASE_URL } from '../../lib/supabase';
+import { generateNextSequentialId } from '../../utils/idGenerator';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 import {
   Users,
@@ -454,6 +455,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     addAdmin,
     updateAdmin,
     removeAdmin,
+    donorAccounts,
     teamAccounts,
     verifyTeamAccount,
     toggleTeamAccountStatus,
@@ -548,7 +550,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   // Fallback Coordinator/Admin data
   const coordinatorInfo = useMemo(() => {
     return {
-      id: currentUser?.id || (isAdmin ? 'BDS-PATRON-01' : 'BDS-COORD-2026'),
+      id: currentUser?.id || (isAdmin ? 'BDS-A-0001' : 'BDS-T-0001'),
       name: profileName,
       email: profileEmail,
       socialLink: profileSocialLink,
@@ -1763,9 +1765,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
   // Admin Management Handlers (Admin Console Only)
   const createSuggestedAdminId = () => {
-    const year = new Date().getFullYear();
-    const randomCode = Math.floor(1000 + Math.random() * 9000);
-    return `BDS-ADMIN-${year}-${randomCode}`;
+    return generateNextSequentialId(
+      'BDS-A-',
+      (admins || []).map((a) => a.specialId)
+    );
   };
 
   const handleOpenAddAdminModal = () => {
@@ -1793,7 +1796,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     setFormAdminDesignation(admin.designation || 'Executive Administrator');
     setFormAdminDept(admin.department || 'Executive Council, UET Narowal');
     setFormAdminCampus(admin.campus || 'UET Narowal Campus');
-    setFormAdminSpecialId(admin.specialId || 'BDS-PATRON-01');
+    setFormAdminSpecialId(admin.specialId || createSuggestedAdminId());
     setFormAdminPassword('');
     setShowAdminPassword(false);
     setAdminFormError('');
@@ -1892,20 +1895,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
   // Team Member Verification & Coordinator ID Issuance (Admin Only)
   const createSuggestedCoordinatorId = () => {
-    const existingIds = new Set(
-      (teamAccounts || [])
-        .map((t) => t.specialId?.trim().toUpperCase())
-        .filter((id): id is string => Boolean(id))
+    return generateNextSequentialId(
+      'BDS-T-',
+      (teamAccounts || []).map((t) => t.specialId)
     );
-    const year = new Date().getFullYear();
-    let candidate = '';
-    let attempts = 0;
-    do {
-      const randomCode = Math.floor(1000 + Math.random() * 9000);
-      candidate = `BDS-COORD-${year}-${randomCode}`;
-      attempts++;
-    } while (existingIds.has(candidate) && attempts < 50);
-    return candidate;
   };
 
   const handleOpenVerifyTeamModal = (account: UserType) => {
@@ -2906,8 +2899,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                       <span className="text-slate-400">{isAdmin ? 'Admin ID: ' : 'Coordinator ID: '}</span>
                       <strong className="font-mono text-slate-900">
                         {isAdmin
-                          ? currentUser?.specialId || 'BDS-PATRON-01'
-                          : currentUser?.specialId || 'BDS-COORD-2026'}
+                          ? currentUser?.specialId || 'BDS-A-0001'
+                          : currentUser?.specialId || 'BDS-T-0001'}
                       </strong>
                     </div>
                     <div>
@@ -5841,12 +5834,12 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                               Executive Admin ID
                             </span>
                             <span className="font-mono text-xs font-extrabold text-[#C62828] truncate block">
-                              {admin.specialId || 'BDS-PATRON-01'}
+                              {admin.specialId || 'BDS-A-0001'}
                             </span>
                           </div>
                           <button
                             type="button"
-                            onClick={() => handleCopyAdminId(admin.specialId || 'BDS-PATRON-01')}
+                            onClick={() => handleCopyAdminId(admin.specialId || 'BDS-A-0001')}
                             className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
                             title="Copy Admin ID"
                           >
@@ -7368,7 +7361,22 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
             </div>
 
             {/* Tables Metric Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 text-xs">
+              <div className="bg-white p-4 rounded-xl border border-slate-200">
+                <span className="text-slate-400 font-bold block uppercase text-[10px]">donor_users</span>
+                <span className="text-xl font-black text-slate-900 mt-1 block">{donorAccounts.length}</span>
+                <span className="text-[10px] text-emerald-600 font-bold">Donor User Accounts</span>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200">
+                <span className="text-slate-400 font-bold block uppercase text-[10px]">team_users</span>
+                <span className="text-xl font-black text-slate-900 mt-1 block">{teamAccounts.length}</span>
+                <span className="text-[10px] text-emerald-600 font-bold">Team User Accounts</span>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200">
+                <span className="text-slate-400 font-bold block uppercase text-[10px]">admin_users</span>
+                <span className="text-xl font-black text-slate-900 mt-1 block">{admins.length}</span>
+                <span className="text-[10px] text-emerald-600 font-bold">Admin User Accounts</span>
+              </div>
               <div className="bg-white p-4 rounded-xl border border-slate-200">
                 <span className="text-slate-400 font-bold block uppercase text-[10px]">donors</span>
                 <span className="text-xl font-black text-slate-900 mt-1 block">{donors.length}</span>
@@ -9837,7 +9845,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   required
                   value={formAdminSpecialId}
                   onChange={(e) => setFormAdminSpecialId(e.target.value.toUpperCase())}
-                  placeholder="e.g. BDS-ADMIN-2026-4812"
+                  placeholder="e.g. BDS-A-0002"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold text-[#C62828] bg-white uppercase outline-none focus:ring-2 focus:ring-[#C62828]"
                   id="admin-form-special-id"
                 />
@@ -9964,7 +9972,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     setTeamVerifyCustomId(e.target.value.toUpperCase());
                     setTeamVerifyError('');
                   }}
-                  placeholder="e.g. BDS-COORD-2026-4812"
+                  placeholder="e.g. BDS-T-0002"
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-blue-950 bg-white uppercase outline-none focus:ring-2 focus:ring-blue-500"
                   id="verify-team-id-input"
                 />

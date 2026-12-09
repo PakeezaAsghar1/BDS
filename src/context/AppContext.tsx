@@ -38,6 +38,7 @@ import {
   SupabaseEmergencyAlert,
 } from '../services/supabaseService';
 import { supabase } from '../lib/supabase';
+import { generateNextSequentialId } from '../utils/idGenerator';
 import {
   GALLERY_ITEMS,
   GALLERY_ALBUMS,
@@ -175,6 +176,7 @@ interface AppContextType {
   updateAdmin: (adminId: string, updates: Partial<User> & { password?: string }) => Promise<void>;
   removeAdmin: (adminId: string) => Promise<void>;
 
+  donorAccounts: User[];
   teamAccounts: User[];
   verifyTeamAccount: (
     accountId: string,
@@ -237,6 +239,7 @@ const STORAGE_KEYS = {
   DONATIONS: 'bds_uet_donations_v1',
   ADMINS: 'bds_uet_admins_v1',
   TEAM_ACCOUNTS: 'bds_uet_team_accounts_v1',
+  DONOR_ACCOUNTS: 'bds_uet_donor_accounts_v1',
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
 };
@@ -257,7 +260,7 @@ const syncAlbumPreviewFields = (album: GalleryAlbum): GalleryAlbum => {
 
 const SEEDED_ADMINS: User[] = INITIAL_USERS.filter((u) => u.role === 'admin').map((u) => ({
   ...u,
-  specialId: u.specialId || 'BDS-PATRON-01',
+  specialId: u.specialId || 'BDS-A-0001',
   designation: u.designation || 'Society Patron & Executive Admin',
   status: 'Active',
   addedBy: 'System Founder',
@@ -265,13 +268,17 @@ const SEEDED_ADMINS: User[] = INITIAL_USERS.filter((u) => u.role === 'admin').ma
 
 const SEEDED_TEAM_ACCOUNTS: User[] = INITIAL_USERS.filter((u) => u.role === 'coordinator').map((u) => ({
   ...u,
-  specialId: u.specialId || 'BDS-COORD-2026',
+  specialId: u.specialId || 'BDS-T-0001',
   designation: u.designation || 'Senior Emergency Coordinator',
   verificationStatus: 'Verified' as VerificationStatus,
   status: 'Active',
   verifiedBy: 'Engr. Haris Tariq (Society Patron)',
   verifiedAt: u.createdAt,
 }));
+
+const SEEDED_DONOR_ACCOUNTS: User[] = INITIAL_USERS.filter(
+  (u) => u.role === 'donor' || u.role === 'requester'
+);
 
 const hashCredentialSecret = async (secret: string): Promise<string> => {
   try {
@@ -639,9 +646,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     try {
       const parsed: User[] = JSON.parse(saved);
       if (!Array.isArray(parsed) || parsed.length === 0) return SEEDED_ADMINS;
-      const existingIds = new Set(parsed.map((a) => a.id));
+      const normalized = parsed.map((a) =>
+        a.id === 'u-admin' && a.specialId === 'BDS-PATRON-01'
+          ? { ...a, specialId: 'BDS-A-0001' }
+          : a
+      );
+      const existingIds = new Set(normalized.map((a) => a.id));
       const missingSeeded = SEEDED_ADMINS.filter((s) => !existingIds.has(s.id));
-      return [...parsed, ...missingSeeded];
+      return [...normalized, ...missingSeeded];
     } catch {
       return SEEDED_ADMINS;
     }
@@ -653,11 +665,35 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     try {
       const parsed: User[] = JSON.parse(saved);
       if (!Array.isArray(parsed) || parsed.length === 0) return SEEDED_TEAM_ACCOUNTS;
-      const existingIds = new Set(parsed.map((t) => t.id));
+      const normalized = parsed.map((t) =>
+        t.id === 'u-coord' && t.specialId === 'BDS-COORD-2026'
+          ? { ...t, specialId: 'BDS-T-0001' }
+          : t
+      );
+      const existingIds = new Set(normalized.map((t) => t.id));
       const missingSeeded = SEEDED_TEAM_ACCOUNTS.filter((s) => !existingIds.has(s.id));
-      return [...parsed, ...missingSeeded];
+      return [...normalized, ...missingSeeded];
     } catch {
       return SEEDED_TEAM_ACCOUNTS;
+    }
+  });
+
+  const [donorAccounts, setDonorAccounts] = useState<User[]>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.DONOR_ACCOUNTS);
+    if (!saved) return SEEDED_DONOR_ACCOUNTS;
+    try {
+      const parsed: User[] = JSON.parse(saved);
+      if (!Array.isArray(parsed) || parsed.length === 0) return SEEDED_DONOR_ACCOUNTS;
+      const normalized = parsed.map((d) =>
+        d.id === 'u-donor-1' && (!d.donorId || d.donorId === 'BDS-DNR-101')
+          ? { ...d, donorId: 'BDS-D-0001' }
+          : d
+      );
+      const existingIds = new Set(normalized.map((d) => d.id));
+      const missingSeeded = SEEDED_DONOR_ACCOUNTS.filter((s) => !existingIds.has(s.id));
+      return [...normalized, ...missingSeeded];
+    } catch {
+      return SEEDED_DONOR_ACCOUNTS;
     }
   });
 
@@ -697,6 +733,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             ...a,
             author: canonical.author,
             authorRole: canonical.authorRole,
+            authorEmail: canonical.authorEmail,
             authorAffiliation: canonical.authorAffiliation,
             ...(canonicalImageSlugs.has(a.slug) ? { featuredImage: canonical.featuredImage } : {}),
           };
@@ -808,6 +845,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.TEAM_ACCOUNTS, JSON.stringify(teamAccounts));
   }, [teamAccounts]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.DONOR_ACCOUNTS, JSON.stringify(donorAccounts));
+  }, [donorAccounts]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.ROLE, currentRole);
@@ -1065,6 +1106,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           remoteNotifications,
           remoteAdmins,
           remoteTeamUsers,
+          remoteDonorUsers,
         ] = await Promise.all([
           SupabaseDataService.getDonors(),
           SupabaseDataService.getBloodRequests(),
@@ -1076,6 +1118,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           SupabaseDataService.getNotifications(),
           SupabaseDataService.getAdminUsers(),
           SupabaseDataService.getTeamUsers(),
+          SupabaseDataService.getDonorUsers(),
         ]);
 
         if (remoteDonors) {
@@ -1123,12 +1166,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             for (const remoteAdmin of remoteAdmins) {
               const key = remoteAdmin.email.toLowerCase();
               const existing = byEmail.get(key);
+              const normalizedRemoteId =
+                remoteAdmin.id === 'u-admin' && remoteAdmin.specialId === 'BDS-PATRON-01'
+                  ? 'BDS-A-0001'
+                  : remoteAdmin.specialId;
               byEmail.set(key, {
                 ...remoteAdmin,
                 status: existing?.status || remoteAdmin.status || 'Active',
                 addedBy: existing?.addedBy || remoteAdmin.addedBy,
                 designation: existing?.designation || remoteAdmin.designation,
-                specialId: remoteAdmin.specialId || existing?.specialId,
+                specialId: normalizedRemoteId || existing?.specialId,
                 passwordHash: remoteAdmin.passwordHash || existing?.passwordHash,
               });
             }
@@ -1147,7 +1194,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             for (const remoteTeam of remoteTeamUsers) {
               const key = remoteTeam.email.toLowerCase();
               const existing = byEmail.get(key);
-              const resolvedSpecialId = remoteTeam.specialId || existing?.specialId;
+              const normalizedRemoteId =
+                remoteTeam.id === 'u-coord' && remoteTeam.specialId === 'BDS-COORD-2026'
+                  ? 'BDS-T-0001'
+                  : remoteTeam.specialId;
+              const resolvedSpecialId = normalizedRemoteId || existing?.specialId;
               const resolvedVerification: VerificationStatus = resolvedSpecialId
                 ? existing?.verificationStatus === 'Unverified'
                   ? 'Unverified'
@@ -1164,6 +1215,33 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 verifiedAt: existing?.verifiedAt,
                 verificationNotes: existing?.verificationNotes,
                 passwordHash: remoteTeam.passwordHash || existing?.passwordHash,
+              });
+            }
+            return Array.from(byEmail.values());
+          });
+        }
+        if (remoteDonorUsers && remoteDonorUsers.length > 0) {
+          setDonorAccounts((prev) => {
+            const byEmail = new Map<string, User>();
+            for (const s of SEEDED_DONOR_ACCOUNTS) {
+              byEmail.set(s.email.toLowerCase(), s);
+            }
+            for (const localDonorUser of prev) {
+              byEmail.set(localDonorUser.email.toLowerCase(), localDonorUser);
+            }
+            for (const remoteDonorUser of remoteDonorUsers) {
+              const key = remoteDonorUser.email.toLowerCase();
+              const existing = byEmail.get(key);
+              const normalizedRemoteDonorId =
+                remoteDonorUser.id === 'u-donor-1' && remoteDonorUser.donorId === 'BDS-DNR-101'
+                  ? 'BDS-D-0001'
+                  : remoteDonorUser.donorId;
+              byEmail.set(key, {
+                ...remoteDonorUser,
+                donorId: normalizedRemoteDonorId || existing?.donorId,
+                donorProfileId: remoteDonorUser.donorProfileId || existing?.donorProfileId,
+                verificationStatus: remoteDonorUser.verificationStatus || existing?.verificationStatus || 'Pending',
+                passwordHash: remoteDonorUser.passwordHash || existing?.passwordHash,
               });
             }
             return Array.from(byEmail.values());
@@ -1267,12 +1345,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               (canonicalImageSlugs.has(a.slug) && a.featuredImage !== canonicalArticle.featuredImage) ||
               Boolean(a.featuredImage?.includes('unsplash.com'));
             const needsAuthorUpdate =
-              a.author !== canonicalArticle.author || a.authorRole !== canonicalArticle.authorRole;
+              a.author !== canonicalArticle.author ||
+              a.authorRole !== canonicalArticle.authorRole ||
+              a.authorEmail !== canonicalArticle.authorEmail;
             if (needsImageUpdate || needsAuthorUpdate) {
               const updated = {
                 ...a,
                 author: canonicalArticle.author,
                 authorRole: canonicalArticle.authorRole,
+                authorEmail: canonicalArticle.authorEmail,
                 authorAffiliation: canonicalArticle.authorAffiliation,
                 ...(needsImageUpdate ? { featuredImage: canonicalArticle.featuredImage } : {}),
               };
@@ -1525,7 +1606,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       .on('postgres_changes', { event: '*', schema: 'public', table: 'events_campaigns' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'contact_messages' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'donation_records' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'donor_users' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_users' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_users' }, scheduleRefresh)
       .subscribe();
 
     return () => {
@@ -1621,7 +1704,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const finalAdmin: User = {
           ...matchedAdmin,
           role: 'admin',
-          specialId: matchedAdmin.specialId || trimmedSpecialId || 'BDS-PATRON-01',
+          specialId: matchedAdmin.specialId || trimmedSpecialId || 'BDS-A-0001',
         };
         setCurrentUser(finalAdmin);
         setCurrentRole('admin');
@@ -1723,13 +1806,70 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (matchedInitialUser) {
         const finalUser: User = {
           ...matchedInitialUser,
-          donorId: matchedInitialUser.donorId || trimmedSpecialId || 'BDS-DNR-101',
+          donorId: matchedInitialUser.donorId || trimmedSpecialId || 'BDS-D-0001',
           specialId: trimmedSpecialId || matchedInitialUser.specialId,
         };
         setCurrentUser(finalUser);
         setCurrentRole(finalUser.role);
         recordAudit('USER_LOGIN', `User ${finalUser.name} (${finalUser.role}, Donor ID: ${finalUser.donorId || 'N/A'}) logged in successfully.`, finalUser.id);
         return { success: true, user: finalUser };
+      }
+
+      // Check donor_users accounts directory
+      const matchedDonorAccount =
+        !role || role === 'donor' || role === 'requester'
+          ? donorAccounts.find((d) => {
+              const emailMatch = d.email.toLowerCase() === trimmedEmail;
+              const idMatch = d.id.toLowerCase() === trimmedEmail || d.donorProfileId?.toLowerCase() === trimmedEmail;
+              const donorIdMatch =
+                d.donorId?.toLowerCase() === trimmedEmail ||
+                (trimmedSpecialId && d.donorId?.toUpperCase() === trimmedSpecialId);
+              return emailMatch || idMatch || donorIdMatch;
+            })
+          : undefined;
+
+      if (matchedDonorAccount) {
+        if (matchedDonorAccount.passwordHash) {
+          if (!password) {
+            return {
+              success: false,
+              error: 'Password is required for this donor account.',
+            };
+          }
+          const providedHash = await hashCredentialSecret(password);
+          if (providedHash !== matchedDonorAccount.passwordHash) {
+            return {
+              success: false,
+              error: 'Incorrect password for this donor account.',
+            };
+          }
+        }
+        const linkedDonorProfile = donors.find(
+          (d) =>
+            d.id === matchedDonorAccount.donorProfileId ||
+            d.userId === matchedDonorAccount.id ||
+            d.email.toLowerCase() === matchedDonorAccount.email.toLowerCase()
+        );
+        const resolvedDonorUser: User = {
+          ...matchedDonorAccount,
+          donorProfileId: linkedDonorProfile?.id || matchedDonorAccount.donorProfileId,
+          donorId:
+            linkedDonorProfile?.donorId ||
+            matchedDonorAccount.donorId ||
+            (linkedDonorProfile?.verificationStatus === 'Verified' || matchedDonorAccount.verificationStatus === 'Verified'
+              ? trimmedSpecialId || undefined
+              : undefined),
+          verificationStatus:
+            linkedDonorProfile?.verificationStatus || matchedDonorAccount.verificationStatus || 'Pending',
+        };
+        setCurrentUser(resolvedDonorUser);
+        setCurrentRole(resolvedDonorUser.role);
+        recordAudit(
+          'USER_LOGIN',
+          `Donor ${resolvedDonorUser.name} (ID: ${resolvedDonorUser.donorId || 'Pending Verification'}) logged in successfully.`,
+          resolvedDonorUser.id
+        );
+        return { success: true, user: resolvedDonorUser };
       }
 
       // Check if user exists in live donors list
@@ -1810,6 +1950,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 error: 'Incorrect password for this team member account.',
               };
             }
+          }
+        }
+        if ((userFromDb.role === 'donor' || userFromDb.role === 'requester') && userFromDb.passwordHash) {
+          if (!password) {
+            return {
+              success: false,
+              error: 'Password is required for this donor account.',
+            };
+          }
+          const providedHash = await hashCredentialSecret(password);
+          if (providedHash !== userFromDb.passwordHash) {
+            return {
+              success: false,
+              error: 'Incorrect password for this donor account.',
+            };
           }
         }
         const finalUser: User = {
@@ -1943,6 +2098,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const exists = prev.some((a) => a.email.toLowerCase() === userWithDonorId.email.toLowerCase());
           return exists ? prev : [userWithDonorId, ...prev];
         });
+      } else if (userData.role === 'donor' || userData.role === 'requester') {
+        setDonorAccounts((prev) => [
+          userWithDonorId,
+          ...prev.filter((d) => d.email.toLowerCase() !== normalizedEmail),
+        ]);
       }
       setCurrentUser(userWithDonorId);
       setCurrentRole(userWithDonorId.role);
@@ -1972,7 +2132,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const normalizedEmail = adminData.email.trim().toLowerCase();
     const generatedSpecialId =
       adminData.specialId?.trim().toUpperCase() ||
-      `BDS-ADMIN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      generateNextSequentialId(
+        'BDS-A-',
+        admins.map((a) => a.specialId)
+      );
 
     if (!adminData.name.trim() || !normalizedEmail || !adminData.phone.trim()) {
       return { success: false, error: 'Full name, email address, and phone number are required.' };
@@ -2223,23 +2386,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const nowIso = new Date().toISOString();
 
     const generateUniqueCoordinatorId = (): string => {
-      const existingIds = new Set(
-        teamAccounts
-          .map((t) => t.specialId?.trim().toUpperCase())
-          .filter((id): id is string => Boolean(id))
+      return generateNextSequentialId(
+        'BDS-T-',
+        teamAccounts.map((t) => t.specialId)
       );
-      const year = new Date().getFullYear();
-      let candidate = '';
-      let attempts = 0;
-      do {
-        const randomDigits = Math.floor(1000 + Math.random() * 9000);
-        candidate = `BDS-COORD-${year}-${randomDigits}`;
-        attempts++;
-      } while (existingIds.has(candidate) && attempts < 100);
-      if (existingIds.has(candidate)) {
-        candidate = `BDS-COORD-${year}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
-      }
-      return candidate;
     };
 
     let assignedId: string | undefined = target.specialId;
@@ -2961,9 +3111,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Add donor
   const addDonor = async (donorData: Partial<Donor>): Promise<Donor> => {
     const assignedDonorId =
-      donorData.donorId ||
+      donorData.donorId?.trim().toUpperCase() ||
       (donorData.verificationStatus === 'Verified'
-        ? currentUser?.donorId || `BDS-DNR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+        ? currentUser?.donorId ||
+          generateNextSequentialId('BDS-D-', [
+            ...donors.map((d) => d.donorId),
+            ...donorAccounts.map((a) => a.donorId),
+          ])
         : undefined);
 
     const newDonorPayload: Partial<Donor> = {
@@ -3002,6 +3156,29 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const savedDonor = await SupabaseDataService.saveDonor(newDonorPayload);
 
     setDonors((prev) => [savedDonor, ...prev]);
+    if (savedDonor.userId || savedDonor.email) {
+      setDonorAccounts((prev) =>
+        prev.map((acc) =>
+          acc.id === savedDonor.userId ||
+          (savedDonor.email && acc.email.toLowerCase() === savedDonor.email.toLowerCase())
+            ? {
+                ...acc,
+                donorProfileId: savedDonor.id,
+                donorId: savedDonor.donorId || acc.donorId,
+                verificationStatus: savedDonor.verificationStatus,
+              }
+            : acc
+        )
+      );
+      SupabaseDataService.updateDonorUserVerification(
+        { userId: savedDonor.userId, email: savedDonor.email },
+        {
+          donorProfileId: savedDonor.id,
+          donorId: savedDonor.donorId,
+          verificationStatus: savedDonor.verificationStatus,
+        }
+      ).catch(() => {});
+    }
     recordAudit(
       'DONOR_APPLICATION_SUBMITTED',
       `New voluntary donor registration submitted by ${savedDonor.name} (${savedDonor.bloodGroup}, Email: ${savedDonor.email}). Application placed in pending review for admin/team verification.`,
@@ -3302,23 +3479,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const nowIso = new Date().toISOString();
 
     const generateUniqueDonorId = (): string => {
-      const existingIds = new Set(
-        donors
-          .map((d) => d.donorId?.trim().toUpperCase())
-          .filter((id): id is string => Boolean(id))
-      );
-      const year = new Date().getFullYear();
-      let candidate = '';
-      let attempts = 0;
-      do {
-        const randomDigits = Math.floor(1000 + Math.random() * 9000);
-        candidate = `BDS-DNR-${year}-${randomDigits}`;
-        attempts++;
-      } while (existingIds.has(candidate) && attempts < 100);
-      if (existingIds.has(candidate)) {
-        candidate = `BDS-DNR-${year}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
-      }
-      return candidate;
+      return generateNextSequentialId('BDS-D-', [
+        ...donors.map((d) => d.donorId),
+        ...donorAccounts.map((a) => a.donorId),
+      ]);
     };
 
     const assignedDonorId =
@@ -3368,6 +3532,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       verifiedBy: reviewer,
       verifiedAt: nowIso,
     });
+
+    setDonorAccounts((prev) =>
+      prev.map((acc) =>
+        acc.donorProfileId === (target?.id || donorId) ||
+        (target?.userId && acc.id === target.userId) ||
+        (target?.email && acc.email.toLowerCase() === target.email.toLowerCase())
+          ? {
+              ...acc,
+              donorProfileId: target?.id || acc.donorProfileId,
+              ...(assignedDonorId ? { donorId: assignedDonorId } : {}),
+              verificationStatus: status,
+            }
+          : acc
+      )
+    );
+
+    SupabaseDataService.updateDonorUserVerification(
+      { userId: target?.userId, email: target?.email },
+      {
+        donorProfileId: target?.id || donorId,
+        ...(assignedDonorId ? { donorId: assignedDonorId } : {}),
+        verificationStatus: status,
+      }
+    );
 
     const rawDonorEmail = target?.email?.trim() || '';
 
@@ -3919,8 +4107,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const target = articles.find((a) => a.id === articleId);
     const targetTitle = target?.title || 'Educational Guide';
     const targetAuthor = target?.author || 'Contributor';
+    const rawAuthorEmail = target?.authorEmail?.trim() || '';
     const targetAuthorEmail =
-      target?.authorEmail ||
+      rawAuthorEmail ||
       (target?.author
         ? `${target.author.toLowerCase().replace(/[^a-z0-9]/g, '.')}@narowal.uet.edu.pk`
         : 'author@narowal.uet.edu.pk');
@@ -3942,16 +4131,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     SupabaseDataService.updateArticleStatus(articleId, 'approved', reviewerNotes, reviewer);
 
-    // Automated Email Dispatch to Author
     recordAudit(
-      'ARTICLE_APPROVED_EMAIL_SENT',
-      `[EMAIL DISPATCHED TO ${targetAuthorEmail}] Subject: BDS UET Narowal - Your Article "${targetTitle}" Has Been Approved & Published! Notice delivered to ${targetAuthor}. Reviewer: ${reviewer}. Notes: ${reviewerNotes || 'Standard clinical standards met.'}`,
+      'ARTICLE_APPROVED',
+      `Article "${targetTitle}" approved by ${reviewer} for author ${targetAuthor} (${targetAuthorEmail}).`,
       articleId
     );
 
     addNotification({
       title: `Guide Approved & Published: "${targetTitle}"`,
-      message: `"${targetTitle}" was approved by ${reviewer} and published live. Confirmation email delivered to ${targetAuthorEmail}.`,
+      message: `"${targetTitle}" was approved by ${reviewer} and published live.`,
       type: 'match',
       category: 'article_decision',
       entityType: 'articles',
@@ -3960,19 +4148,48 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       actionLink: 'admin',
     });
 
-    showToast(
-      'Article Approved & Email Sent',
-      `"${targetTitle}" is live! Official confirmation email dispatched to ${targetAuthorEmail}.`,
-      'success'
-    );
+    void dispatchAccountEmail(
+      {
+        to: targetAuthorEmail,
+        subject: `BDS UET Narowal — Your Guide "${targetTitle}" Has Been Approved & Published`,
+        recipientName: targetAuthor,
+        roleLabel: target?.authorRole || 'Community Health Contributor',
+        statusTitle: 'Educational Guide Approved & Published',
+        message: `Congratulations! Your educational guide "${targetTitle}" has been reviewed by our editorial desk and is now published live on the Blood Donors Society (BDS), UET Narowal portal.`,
+        reviewer,
+        notes: reviewerNotes || 'Clinical and community standards verified.',
+      },
+      articleId
+    ).then((emailRes) => {
+      if (emailRes.sent) {
+        showToast(
+          'Article Approved & Email Sent',
+          `"${targetTitle}" is live! Confirmation email delivered to ${targetAuthorEmail}.`,
+          'success'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          'Article Approved (Email Failed)',
+          `"${targetTitle}" is live, but email to ${targetAuthorEmail} failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          'Article Approved & Published',
+          `"${targetTitle}" is live! Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+          'info'
+        );
+      }
+    });
   };
 
   const rejectArticle = (articleId: string, reason: string) => {
     const target = articles.find((a) => a.id === articleId);
     const targetTitle = target?.title || 'Educational Guide';
     const targetAuthor = target?.author || 'Contributor';
+    const rawAuthorEmail = target?.authorEmail?.trim() || '';
     const targetAuthorEmail =
-      target?.authorEmail ||
+      rawAuthorEmail ||
       (target?.author
         ? `${target.author.toLowerCase().replace(/[^a-z0-9]/g, '.')}@narowal.uet.edu.pk`
         : 'author@narowal.uet.edu.pk');
@@ -3995,10 +4212,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     SupabaseDataService.updateArticleStatus(articleId, 'rejected', reason);
 
-    // Automated Email Dispatch to Author
     recordAudit(
-      'ARTICLE_REJECTED_EMAIL_SENT',
-      `[EMAIL DISPATCHED TO ${targetAuthorEmail}] Subject: BDS UET Narowal - Editorial Review Decision: "${targetTitle}". Rejection feedback delivered to ${targetAuthor}. Reason: ${reason}`,
+      'ARTICLE_REJECTED',
+      `Article "${targetTitle}" rejected by ${reviewer} for author ${targetAuthor} (${targetAuthorEmail}). Reason: ${reason || 'Editorial revision required.'}`,
       articleId
     );
 
@@ -4013,11 +4229,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       actionLink: 'admin',
     });
 
-    showToast(
-      'Article Rejected & Email Sent',
-      `Rejection feedback and notice dispatched to author at ${targetAuthorEmail}.`,
-      'info'
-    );
+    void dispatchAccountEmail(
+      {
+        to: targetAuthorEmail,
+        subject: `BDS UET Narowal — Editorial Review Decision: "${targetTitle}"`,
+        recipientName: targetAuthor,
+        roleLabel: target?.authorRole || 'Community Health Contributor',
+        statusTitle: 'Educational Guide Submission Update',
+        message: `Thank you for submitting "${targetTitle}" to the Blood Donors Society (BDS), UET Narowal portal. After editorial review, this submission was not approved for publication at this time.`,
+        reviewer,
+        notes: reason?.trim() || 'Editorial revisions or clinical references are required before publication.',
+      },
+      articleId
+    ).then((emailRes) => {
+      if (emailRes.sent) {
+        showToast(
+          'Article Rejected & Email Sent',
+          `Rejection feedback emailed to ${targetAuthorEmail}.`,
+          'info'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          'Article Rejected (Email Failed)',
+          `Article rejected, but email to ${targetAuthorEmail} failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          'Article Rejected',
+          `Article rejected. Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+          'info'
+        );
+      }
+    });
   };
 
   const deleteArticle = (articleId: string) => {
@@ -4394,6 +4638,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         addAdmin,
         updateAdmin,
         removeAdmin,
+        donorAccounts,
         teamAccounts,
         verifyTeamAccount,
         toggleTeamAccountStatus,
