@@ -25,7 +25,9 @@ import {
   KeyRound,
   AlertCircle,
   Heart,
-  MapPin
+  MapPin,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 
@@ -92,7 +94,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [regBatch, setRegBatch] = useState('2022-2026');
   const [regCampus, setRegCampus] = useState('UET Narowal Campus');
   const [regEmergencyAvailable, setRegEmergencyAvailable] = useState(true);
-  const [regSpecialId, setRegSpecialId] = useState(''); // Team ID / Admin ID (Compulsory)
   const [donorRegStep, setDonorRegStep] = useState<1 | 2>(1);
   const [regAffiliation, setRegAffiliation] = useState<DonorAffiliation>('Student');
   const [regOccupation, setRegOccupation] = useState('');
@@ -108,6 +109,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [regConsentContact, setRegConsentContact] = useState(false);
   const [regConsentPrivacy, setRegConsentPrivacy] = useState(false);
   const [regError, setRegError] = useState('');
+  const [teamPendingConfirmation, setTeamPendingConfirmation] = useState<{
+    name: string;
+    email: string;
+  } | null>(null);
 
   // Sync mode when route changes
   useEffect(() => {
@@ -239,19 +244,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setDonorRegStep(1);
     setLoginError('');
     setRegError('');
+    setTeamPendingConfirmation(null);
     const target = roleDefinitions.find((r) => r.id === roleId);
     if (target?.user?.email) {
       setLoginEmail(target.user.email);
     }
     if (roleId === 'admin') {
       setLoginSpecialId('BDS-PATRON-01');
-      setRegSpecialId('');
     } else if (roleId === 'team') {
       setLoginSpecialId('BDS-COORD-2026');
-      setRegSpecialId('');
     } else {
       setLoginSpecialId('');
-      setRegSpecialId('');
       setLoginDonorId('BDS-DNR-101');
     }
   };
@@ -259,6 +262,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
+
+    const effectiveEmail = (loginEmail || currentRoleConfig.user.email).trim();
 
     // Credentials ID validation: compulsory for admin, team, and donor
     if (selectedRole === 'admin' && !loginSpecialId.trim()) {
@@ -278,7 +283,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     try {
       const activeSpecialId = selectedRole === 'donor' ? loginDonorId.trim() : loginSpecialId.trim();
       const res = await loginWithSupabase(
-        loginEmail,
+        effectiveEmail,
         loginPassword,
         activeSpecialId,
         currentRoleConfig.userRole
@@ -351,17 +356,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       }
     }
 
-    // Credentials ID validation: compulsory for admin and team
-    if (selectedRole === 'admin' && !regSpecialId.trim()) {
-      setRegError('Executive Council Admin ID is compulsory for Admin registration.');
-      return;
-    }
-
-    if (selectedRole === 'team' && !regSpecialId.trim()) {
-      setRegError('BDS Team Coordinator ID is compulsory for Team Member registration.');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const regRes = await registerWithSupabase({
@@ -372,10 +366,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         department: regDepartment,
         batch: regBatch,
         campus: regCampus,
-        specialId: selectedRole === 'donor' ? undefined : regSpecialId,
         bloodGroup: regBloodGroup,
         password: regPassword,
       });
+
+      if (!regRes.success) {
+        setRegError(regRes.error || 'Could not complete registration.');
+        setIsSubmitting(false);
+        return;
+      }
 
       if (selectedRole === 'donor') {
         await addDonor({
@@ -410,6 +409,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           'success'
         );
         navigate('donor-dashboard');
+      } else if (selectedRole === 'team') {
+        const submittedEmail = regEmail.trim();
+        const submittedName = regName.trim();
+        setTeamPendingConfirmation({ name: submittedName, email: submittedEmail });
+        setRegPassword('');
+        setRegConfirmPassword('');
+        showToast(
+          'Registration Submitted for Admin Approval',
+          `Once an Admin verifies your account, your unique Team Coordinator ID will be issued so you can log in.`,
+          'success'
+        );
       } else {
         showToast(
           'Account Registered in Supabase!',
@@ -584,6 +594,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       setDonorRegStep(1);
                       setRegError('');
                       setLoginError('');
+                      setTeamPendingConfirmation(null);
                     }}
                     className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       mode === 'login'
@@ -602,6 +613,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       setDonorRegStep(1);
                       setRegError('');
                       setLoginError('');
+                      setTeamPendingConfirmation(null);
                     }}
                     className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       mode === 'register'
@@ -761,14 +773,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           placeholder="e.g. BDS-COORD-2026"
                           value={loginSpecialId}
                           onChange={(e) => {
-                            setLoginSpecialId(e.target.value);
+                            setLoginSpecialId(e.target.value.toUpperCase());
                             setLoginError('');
                           }}
-                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-medium bg-white"
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-bold font-mono text-blue-900 bg-white uppercase"
                           required
                           id="login-input-team-id"
                         />
                       </div>
+                      <p className="text-[11px] text-slate-500 pt-0.5">
+                        Use the unique Team Coordinator ID issued after Admin verification and approval.
+                      </p>
                     </div>
                   )}
 
@@ -800,20 +815,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   )}
 
                   {/* Quick One-Click Credentials Notice */}
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs text-slate-600">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>
-                        Ready to log in as <strong>{currentRoleConfig.user.name}</strong>
-                        {selectedRole === 'donor' && (
-                          <span className="font-mono text-[#B4232C] ml-1.5 font-bold">
-                            (ID: {loginDonorId || 'BDS-DNR-101'})
-                          </span>
-                        )}
+                  {(!loginEmail || loginEmail.toLowerCase() === currentRoleConfig.user.email.toLowerCase()) && (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>
+                          Ready to log in as <strong>{currentRoleConfig.user.name}</strong>
+                          {selectedRole === 'donor' && (
+                            <span className="font-mono text-[#B4232C] ml-1.5 font-bold">
+                              (ID: {loginDonorId || 'BDS-DNR-101'})
+                            </span>
+                          )}
+                        </span>
                       </span>
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Demo Ready</span>
-                  </div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Demo Ready</span>
+                    </div>
+                  )}
 
                   {/* Crimson-Red Primary Log In Button */}
                   <button
@@ -845,6 +862,78 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     </p>
                   </div>
                 </form>
+              ) : selectedRole === 'team' && teamPendingConfirmation ? (
+                <div
+                  className="p-5 sm:p-6 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-5 text-left"
+                  id="team-registration-pending-confirmation"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-11 h-11 rounded-2xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0">
+                      <Clock className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                        Pending Admin Verification
+                      </span>
+                      <h3 className="text-lg font-black text-slate-900 mt-1">
+                        Team Member Registration Submitted
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                    <p>
+                      Thank you, <strong className="text-slate-900">{teamPendingConfirmation.name}</strong>. Your team member account for{' '}
+                      <strong className="text-slate-900">{teamPendingConfirmation.email}</strong> has been submitted for BDS Administration review.
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Once an Administrator verifies and approves your information, your unique{' '}
+                      <strong className="text-slate-900">BDS Team Coordinator ID</strong> will be issued to you. You can then log in below using your email, password, and assigned Coordinator ID to access your team portal.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-amber-200/80 space-y-2 text-xs">
+                    <div className="flex items-center gap-2 text-emerald-700 font-bold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>1. Registration submitted cleanly</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-amber-800 font-bold">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>2. Awaiting Admin approval &amp; Coordinator ID issuance</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-slate-500 font-semibold">
+                      <KeyRound className="w-4 h-4 shrink-0" />
+                      <span>3. Log in with your issued ID to access the Team Portal</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoginEmail(teamPendingConfirmation.email);
+                        setLoginSpecialId('');
+                        setLoginPassword('');
+                        setSelectedRole('team');
+                        setMode('login');
+                        setLoginError('');
+                        setTeamPendingConfirmation(null);
+                      }}
+                      className="flex-1 py-3 px-4 bg-[#B4232C] hover:bg-[#8F1D25] text-white rounded-xl font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                      id="team-pending-goto-login-btn"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      <span>Go to Team Log In</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('home')}
+                      className="py-3 px-4 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs sm:text-sm cursor-pointer"
+                    >
+                      Back to Home
+                    </button>
+                  </div>
+                </div>
               ) : (
                 /* ---------------------------------------------------- */
                 /* REGISTRATION FORM                                    */
@@ -1045,50 +1134,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       You will receive verified SMS/WhatsApp dispatches only for critical and compatible emergency cases.
                     </p>
                   </div>
-
-                  {/* Team ID / Admin ID (COMPULSORY for Admin or Team) */}
-                  {(selectedRole === 'team' || selectedRole === 'admin') && (
-                    <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          {selectedRole === 'admin' ? (
-                            <Shield className="w-4 h-4 text-slate-900" />
-                          ) : (
-                            <Users className="w-4 h-4 text-blue-600" />
-                          )}
-                          <span>
-                            {selectedRole === 'admin' ? 'Executive Council Admin ID' : 'BDS Team Coordinator ID'}{' '}
-                            <span className="text-[#B4232C]">* (Compulsory)</span>
-                          </span>
-                        </label>
-                        <span className="text-[10px] font-bold text-red-600 uppercase tracking-wider bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
-                          Required
-                        </span>
-                      </div>
-                      <div className="relative">
-                        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
-                        <input
-                          type="text"
-                          placeholder={selectedRole === 'admin' ? 'Enter issued Executive Admin ID' : 'Enter issued Coordinator ID'}
-                          value={regSpecialId}
-                          onChange={(e) => {
-                            setRegSpecialId(e.target.value);
-                            setRegError('');
-                          }}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none font-medium bg-white"
-                          required
-                          id="reg-input-special-id"
-                        />
-                      </div>
-                      <div className="text-[11px] text-slate-500 pt-0.5">
-                        <span>
-                          {selectedRole === 'admin'
-                            ? 'Compulsory executive appointment code issued by the Society Council.'
-                            : 'Compulsory team coordinator code issued by BDS Administration.'}
-                        </span>
-                      </div>
-                    </div>
-                  )}
                     </>
                   )}
 
@@ -1363,6 +1408,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           </span>
                         </label>
                       </div>
+                    </div>
+                  )}
+
+                  {selectedRole === 'team' && (
+                    <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 text-xs text-blue-900 flex items-start gap-2">
+                      <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      <span>
+                        After registration, an Administrator will review and verify your profile and issue your unique Team Coordinator ID for login.
+                      </span>
                     </div>
                   )}
 

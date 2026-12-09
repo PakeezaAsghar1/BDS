@@ -337,19 +337,25 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Seed Donors
 INSERT INTO public.donors (
-  id, user_id, name, email, phone, blood_group, city, campus, area, age, gender, 
-  last_donation_date, availability_status, emergency_available, verification_status, 
-  donation_count, willing_to_travel_km, notes, student_batch, affiliation, is_public
+  id, user_id, name, email, phone, blood_group, city, campus, area, age, gender,
+  availability_status, emergency_available, verification_status,
+  donation_count, willing_to_travel_km, student_batch, affiliation, is_public
 )
-VALUES 
-  ('d-001', 'u-donor-1', 'Zain Ul Abideen', 'zain.abideen@student.uet.edu.pk', '+92 312 9901842', 'O+', 'Narowal', 'UET Narowal Campus', 'Department of Mechanical Engineering, UET Narowal', 22, 'Male', '2024-01-15', 'Available', true, 'Verified', 4, 25, 'Always available for thalassemia pediatric calls at DHQ Hospital.', '2021-2025', 'Student', true),
-  ('d-002', 'u-coord', 'Fatima Noor', 'coordinator.emergency@narowal.uet.edu.pk', '+92 321 4458921', 'A+', 'Narowal', 'UET Narowal Campus', 'Department of Computer Science, UET Narowal', 21, 'Female', '2024-02-10', 'Available', true, 'Verified', 3, 15, 'Executive coordinator; campus hall donation drive leader.', '2022-2026', 'Student', true),
-  ('d-003', NULL, 'Dr. Muhammad Bilal', 'm.bilal@narowal.uet.edu.pk', '+92 301 7789012', 'B+', 'Narowal', 'UET Narowal Campus', 'Faculty Hostels, UET Narowal', 34, 'Male', '2023-11-20', 'Available', true, 'Verified', 12, 30, 'Senior faculty mentor. Regular O/B positive donor.', 'Faculty', 'Faculty', true),
-  ('d-004', NULL, 'Hamza Rafique', 'hamza.rafique@student.uet.edu.pk', '+92 333 5512398', 'O-', 'Narowal', 'UET Narowal Campus', 'Department of Electrical Engineering, UET Narowal', 23, 'Male', '2023-12-05', 'Available', true, 'Verified', 5, 40, 'Universal donor (O-). Critical emergency contact.', '2021-2025', 'Student', true),
-  ('d-005', NULL, 'Usman Tariq', 'usman.tariq@gmail.com', '+92 300 6678912', 'AB+', 'Narowal', 'Narowal City & District (General Public)', 'Katchery Road, Narowal City', 28, 'Male', '2024-03-01', 'Available', false, 'Verified', 2, 10, 'Alumni donor resident in Narowal city center.', 'Alumni (2018)', 'Alumni', true),
-  ('d-006', NULL, 'Ayesha Siddiqa', 'ayesha.s@student.uet.edu.pk', '+92 345 8890123', 'A-', 'Narowal', 'UET Narowal Campus', 'Girls Hostel Block A, UET Narowal', 20, 'Female', '2024-01-20', 'Available', true, 'Verified', 2, 15, 'Verified negative donor for maternal care.', '2023-2027', 'Student', true),
-  ('d-007', NULL, 'Bilal Hassan', 'bilal.h@student.uet.edu.pk', '+92 313 4456789', 'B-', 'Narowal', 'UET Narowal Campus', 'Department of Civil Engineering, UET Narowal', 22, 'Male', '2023-10-18', 'Available', true, 'Verified', 3, 20, 'Civil dept coordinator.', '2022-2026', 'Student', true),
-  ('d-008', NULL, 'Saad Mehmood', 'saad.m@student.uet.edu.pk', '+92 322 1122334', 'AB-', 'Narowal', 'UET Narowal Campus', 'Department of Computer Science, UET Narowal', 21, 'Male', '2024-02-28', 'Available', true, 'Verified', 1, 35, 'Rare AB- donor available for emergency plasma/RBC.', '2023-2027', 'Student', true)
+VALUES
+  ('donor-real-01', 'u-donor-real-01', 'Muhammad Hamza', 'muhammad.hamza.me25@student.uet.edu.pk', '0340-3300032', 'B+', 'Lahore', 'UET Narowal Campus', 'Lahore', 20, 'Male', 'Available', true, 'Verified', 5, 25, 'ME-25', 'Student', true),
+  ('donor-real-02', 'u-donor-real-02', 'Talha Akbar', 'talha.akbar.me25@student.uet.edu.pk', '0321-3856437', 'B+', 'Khushab', 'UET Narowal Campus', 'Khushab', 20, 'Male', 'Available', true, 'Verified', 3, 25, 'ME-25', 'Student', true),
+  ('donor-real-03', 'u-donor-real-03', 'Asadullah', 'asadullah.me25@student.uet.edu.pk', '0344-6356951', 'B+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 4, 20, 'ME-25', 'Student', true),
+  ('donor-real-04', 'u-donor-real-04', 'Mateen', 'mateen.me25@student.uet.edu.pk', '0300-7948907', 'B+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 2, 20, 'ME-25', 'Student', true),
+  ('donor-real-05', 'u-donor-real-05', 'Rai Ahsan', 'rai.ahsan.me25@student.uet.edu.pk', '0308-6218204', 'A+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 6, 20, 'ME-25', 'Student', true),
+  ('donor-real-06', 'u-donor-real-06', 'Muhammad Salman', 'muhammad.salman.me24@student.uet.edu.pk', '0320-7079224', 'A+', 'Sialkot', 'UET Narowal Campus', 'Sialkot', 21, 'Male', 'Available', true, 'Verified', 4, 25, 'ME-24', 'Student', true),
+  ('donor-real-07', 'u-donor-real-07', 'Abdul Qadoos', 'abdul.qadoos.me24@student.uet.edu.pk', '0336-0935930', 'A+', 'Chawinda', 'UET Narowal Campus', 'Chawinda', 21, 'Male', 'Available', true, 'Verified', 7, 25, 'ME-24', 'Student', true),
+  ('donor-real-08', 'u-donor-real-08', 'Aftab Ahmed', 'aftab.ahmed.civ25@student.uet.edu.pk', '0303-8504752', 'AB+', 'Okada', 'UET Narowal Campus', 'Okada', 20, 'Male', 'Available', true, 'Verified', 3, 20, 'CIV-25', 'Student', true),
+  ('donor-real-09', 'u-donor-real-09', 'Shahnam Mughal', 'shahnam.mughal.me25@student.uet.edu.pk', '0328-7434430', 'AB+', 'Narowal', 'UET Narowal Campus', 'Narowal', 20, 'Male', 'Available', true, 'Verified', 5, 20, 'ME-25', 'Student', true),
+  ('donor-real-10', 'u-donor-real-10', 'Roman Khan', 'roman.khan@student.uet.edu.pk', '0302-6884377', 'O+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 4, 20, NULL, 'Student', true),
+  ('donor-real-11', 'u-donor-real-11', 'Muhammad Ali', 'muhammad.ali@student.uet.edu.pk', '0310-4802972', 'O+', 'Narowal', 'UET Narowal Campus', 'Narowal', 21, 'Male', 'Available', true, 'Verified', 6, 20, NULL, 'Student', true),
+  ('donor-real-12', 'u-donor-real-12', 'Ali Raza', 'ali.raza.me24@student.uet.edu.pk', '0326-6465271', 'O+', 'Arif Wala', 'UET Narowal Campus', 'Arif Wala', 21, 'Male', 'Available', true, 'Verified', 8, 25, 'ME-24', 'Student', true),
+  ('donor-real-13', 'u-donor-real-13', 'Sohaib Zafar', 'sohaib.zafar@student.uet.edu.pk', '0325-8963394', 'O+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 3, 20, NULL, 'Student', true),
+  ('donor-real-14', 'u-donor-real-14', 'Uzair', 'uzair.me24@student.uet.edu.pk', '0343-0502446', 'O-', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 5, 25, 'ME-24', 'Student', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed Blood Requests

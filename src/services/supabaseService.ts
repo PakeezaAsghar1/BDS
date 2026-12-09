@@ -327,7 +327,7 @@ export const SupabaseDataService = {
       campus: userData.campus || 'UET Narowal Campus',
       department: userData.department,
       student_batch: userData.batch,
-      special_id: userData.specialId,
+      special_id: userData.specialId || null,
       password_hash: userData.passwordHash,
       created_at: nowIso,
       updated_at: nowIso,
@@ -350,6 +350,7 @@ export const SupabaseDataService = {
       role: userData.role,
       campus: userData.campus || 'UET Narowal Campus',
       department: userData.department,
+      batch: userData.batch,
       specialId: userData.specialId,
       passwordHash: userData.passwordHash,
       createdAt: nowIso,
@@ -373,9 +374,16 @@ export const SupabaseDataService = {
           role: (data.role as UserRole) || role || 'donor',
           campus: data.campus,
           department: data.department,
+          batch: data.student_batch || undefined,
           specialId: data.special_id || undefined,
           passwordHash: data.password_hash || undefined,
           avatarUrl: data.avatar_url,
+          verificationStatus:
+            data.role === 'coordinator'
+              ? data.special_id
+                ? 'Verified'
+                : 'Pending'
+              : undefined,
           createdAt: data.created_at,
         };
       }
@@ -438,6 +446,63 @@ export const SupabaseDataService = {
       await supabase.from('users').delete().eq('id', id);
     } catch (err) {
       console.warn('Supabase deleteAdminUser notice:', err);
+    }
+  },
+
+  async getTeamUsers(): Promise<User[] | null> {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'coordinator')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data || []).map((row: any) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone || '',
+        role: 'coordinator' as UserRole,
+        campus: row.campus || 'UET Narowal Campus',
+        department: row.department || 'UET Narowal',
+        batch: row.student_batch || undefined,
+        specialId: row.special_id || undefined,
+        verificationStatus: row.special_id ? ('Verified' as VerificationStatus) : ('Pending' as VerificationStatus),
+        passwordHash: row.password_hash || undefined,
+        status: 'Active' as const,
+        createdAt: row.created_at || new Date().toISOString(),
+      }));
+    } catch {
+      return null;
+    }
+  },
+
+  async upsertTeamUser(member: User): Promise<void> {
+    try {
+      await supabase.from('users').upsert({
+        id: member.id,
+        email: member.email.toLowerCase().trim(),
+        name: member.name.trim(),
+        phone: member.phone.trim(),
+        role: 'coordinator',
+        campus: member.campus || 'UET Narowal Campus',
+        department: member.department || 'UET Narowal',
+        student_batch: member.batch || member.designation || '',
+        special_id: member.specialId || null,
+        password_hash: member.passwordHash,
+        created_at: member.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('Supabase upsertTeamUser notice:', err);
+    }
+  },
+
+  async deleteTeamUser(id: string): Promise<void> {
+    try {
+      await supabase.from('users').delete().eq('id', id);
+    } catch (err) {
+      console.warn('Supabase deleteTeamUser notice:', err);
     }
   },
 

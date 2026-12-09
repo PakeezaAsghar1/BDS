@@ -41,6 +41,10 @@ export interface User {
   status?: 'Active' | 'Suspended';
   passwordHash?: string;
   verificationStatus?: VerificationStatus;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  verificationNotes?: string;
+  batch?: string;
   createdAt: string;
 }
 
@@ -290,6 +294,7 @@ export type NotificationCategory =
   | 'donation_verification'
   | 'campaign'
   | 'admin_management'
+  | 'team_verification'
   | 'gallery_update'
   | 'general';
 

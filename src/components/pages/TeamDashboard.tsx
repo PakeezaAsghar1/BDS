@@ -393,6 +393,16 @@ export const getNotificationMeta = (notif: NotificationItem) => {
       iconBg: 'bg-slate-200 text-slate-900',
     };
   }
+  if (cat === 'team_verification' || title.includes('team member') || title.includes('team account')) {
+    return {
+      tab: 'team-management' as TeamTab,
+      label: 'Team Verification',
+      badgeColor: 'bg-blue-50 text-blue-800 border-blue-200/80',
+      dotColor: 'bg-blue-600',
+      icon: Users,
+      iconBg: 'bg-blue-100 text-blue-700',
+    };
+  }
   if (
     cat === 'gallery_update' ||
     notif.entityType === 'gallery' ||
@@ -444,6 +454,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     addAdmin,
     updateAdmin,
     removeAdmin,
+    teamAccounts,
+    verifyTeamAccount,
+    toggleTeamAccountStatus,
+    deleteTeamAccount,
     galleryItems,
     galleryAlbums,
     addGalleryItem,
@@ -835,6 +849,19 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [adminFormError, setAdminFormError] = useState('');
   const [isSavingAdmin, setIsSavingAdmin] = useState(false);
+
+  // Team Account Verification & ID Issuance states (Admin Console)
+  const [teamAccountStatusFilter, setTeamAccountStatusFilter] = useState<
+    'All' | 'Pending' | 'Verified' | 'Rejected'
+  >('All');
+  const [teamAccountSearch, setTeamAccountSearch] = useState('');
+  const [teamVerifyModalAccount, setTeamVerifyModalAccount] = useState<UserType | null>(null);
+  const [teamVerifyCustomId, setTeamVerifyCustomId] = useState('');
+  const [teamVerifyNotes, setTeamVerifyNotes] = useState('');
+  const [teamVerifyError, setTeamVerifyError] = useState('');
+  const [isVerifyingTeam, setIsVerifyingTeam] = useState(false);
+  const [teamRejectModalAccount, setTeamRejectModalAccount] = useState<UserType | null>(null);
+  const [teamRejectReason, setTeamRejectReason] = useState('');
 
   // Gallery Management states (accessible to Admins & Coordinators)
   const [gallerySubTab, setGallerySubTab] = useState<'photos' | 'albums'>('photos');
@@ -1442,6 +1469,48 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     });
   }, [admins, adminSearch, adminStatusFilter]);
 
+  const pendingTeamAccounts = useMemo(
+    () => (teamAccounts || []).filter((t) => (t.verificationStatus || 'Pending') === 'Pending'),
+    [teamAccounts]
+  );
+
+  const verifiedTeamAccounts = useMemo(
+    () => (teamAccounts || []).filter((t) => t.verificationStatus === 'Verified'),
+    [teamAccounts]
+  );
+
+  const rejectedTeamAccounts = useMemo(
+    () =>
+      (teamAccounts || []).filter(
+        (t) => t.verificationStatus === 'Rejected' || t.verificationStatus === 'Unverified'
+      ),
+    [teamAccounts]
+  );
+
+  const filteredTeamAccounts = useMemo(() => {
+    return (teamAccounts || []).filter((t) => {
+      const status = t.verificationStatus || 'Pending';
+      if (teamAccountStatusFilter === 'Pending' && status !== 'Pending') return false;
+      if (teamAccountStatusFilter === 'Verified' && status !== 'Verified') return false;
+      if (
+        teamAccountStatusFilter === 'Rejected' &&
+        status !== 'Rejected' &&
+        status !== 'Unverified'
+      ) {
+        return false;
+      }
+      if (!teamAccountSearch.trim()) return true;
+      const q = teamAccountSearch.toLowerCase();
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.email.toLowerCase().includes(q) ||
+        (t.specialId || '').toLowerCase().includes(q) ||
+        (t.department || '').toLowerCase().includes(q) ||
+        (t.phone || '').includes(q)
+      );
+    });
+  }, [teamAccounts, teamAccountStatusFilter, teamAccountSearch]);
+
   // Volunteers memo
   const volunteerPendingCount = useMemo(() => {
     return (volunteers || []).filter((v) => v.status === 'Pending Review').length;
@@ -1821,6 +1890,82 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     }
   };
 
+  // Team Member Verification & Coordinator ID Issuance (Admin Only)
+  const createSuggestedCoordinatorId = () => {
+    const existingIds = new Set(
+      (teamAccounts || [])
+        .map((t) => t.specialId?.trim().toUpperCase())
+        .filter((id): id is string => Boolean(id))
+    );
+    const year = new Date().getFullYear();
+    let candidate = '';
+    let attempts = 0;
+    do {
+      const randomCode = Math.floor(1000 + Math.random() * 9000);
+      candidate = `BDS-COORD-${year}-${randomCode}`;
+      attempts++;
+    } while (existingIds.has(candidate) && attempts < 50);
+    return candidate;
+  };
+
+  const handleOpenVerifyTeamModal = (account: UserType) => {
+    if (!isAdmin) return;
+    setTeamVerifyModalAccount(account);
+    setTeamVerifyCustomId(account.specialId || createSuggestedCoordinatorId());
+    setTeamVerifyNotes('Team coordinator profile verified and approved by BDS Administration.');
+    setTeamVerifyError('');
+  };
+
+  const handleConfirmVerifyTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !teamVerifyModalAccount) return;
+    setTeamVerifyError('');
+
+    if (!teamVerifyCustomId.trim()) {
+      setTeamVerifyError('Please enter or generate a unique Team Coordinator ID.');
+      return;
+    }
+
+    setIsVerifyingTeam(true);
+    try {
+      const res = await verifyTeamAccount(
+        teamVerifyModalAccount.id,
+        'Verified',
+        teamVerifyCustomId.trim().toUpperCase(),
+        teamVerifyNotes.trim() || undefined
+      );
+      if (!res.success) {
+        setTeamVerifyError(res.error || 'Could not verify team member.');
+        return;
+      }
+      setTeamVerifyModalAccount(null);
+    } finally {
+      setIsVerifyingTeam(false);
+    }
+  };
+
+  const handleConfirmRejectTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !teamRejectModalAccount) return;
+    await verifyTeamAccount(
+      teamRejectModalAccount.id,
+      'Rejected',
+      undefined,
+      teamRejectReason.trim() || 'Application declined by BDS Administration.'
+    );
+    setTeamRejectModalAccount(null);
+    setTeamRejectReason('');
+  };
+
+  const handleCopyTeamId = async (coordIdCode: string) => {
+    try {
+      await navigator.clipboard.writeText(coordIdCode);
+      showToast('Coordinator ID Copied', `${coordIdCode} copied to clipboard.`, 'info');
+    } catch {
+      showToast('Coordinator ID', `Team Coordinator ID: ${coordIdCode}`, 'info');
+    }
+  };
+
   // Handle Refresh from Supabase
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -1999,7 +2144,13 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       id: 'team-management' as TeamTab,
       label: 'Team management',
       icon: Users,
-      badge: teamMembers.length > 0 ? teamMembers.length : undefined,
+      badge:
+        isAdmin && pendingTeamAccounts.length > 0
+          ? pendingTeamAccounts.length
+          : teamMembers.length > 0
+          ? teamMembers.length
+          : undefined,
+      badgeColor: isAdmin && pendingTeamAccounts.length > 0 ? 'bg-amber-500 text-white' : undefined,
     },
     ...(isAdmin
       ? [
@@ -2043,6 +2194,133 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     },
     { id: 'settings' as TeamTab, label: 'Settings', icon: Settings },
   ];
+
+  // Enforce Admin verification & issued Team Coordinator ID before granting Team Portal access
+  const matchedCoordinatorAccount =
+    !isAdmin && currentUser?.role === 'coordinator'
+      ? (teamAccounts || []).find(
+          (t) =>
+            t.id === currentUser.id ||
+            t.email.toLowerCase() === currentUser.email.toLowerCase()
+        )
+      : undefined;
+
+  const coordinatorVerificationStatus =
+    matchedCoordinatorAccount?.verificationStatus || currentUser?.verificationStatus || 'Verified';
+  const coordinatorAccountStatus =
+    matchedCoordinatorAccount?.status || currentUser?.status || 'Active';
+  const coordinatorHasIssuedId = Boolean(
+    matchedCoordinatorAccount?.specialId || currentUser?.specialId
+  );
+
+  if (
+    !isAdmin &&
+    currentUser?.role === 'coordinator' &&
+    (coordinatorVerificationStatus !== 'Verified' ||
+      coordinatorAccountStatus === 'Suspended' ||
+      !coordinatorHasIssuedId)
+  ) {
+    const isRejectedOrUnverified =
+      coordinatorVerificationStatus === 'Rejected' ||
+      coordinatorVerificationStatus === 'Unverified';
+    const isSuspended = coordinatorAccountStatus === 'Suspended';
+
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] py-16 px-4 flex items-center justify-center">
+        <div className="max-w-xl w-full bg-white rounded-2xl shadow-xl border border-slate-200/90 p-8 sm:p-10 space-y-6">
+          <div className="flex items-center gap-4 border-b border-slate-100 pb-6">
+            <div
+              className={`w-14 h-14 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isRejectedOrUnverified || isSuspended
+                  ? 'bg-red-50 border-red-200 text-[#C62828]'
+                  : 'bg-amber-50 border-amber-200 text-amber-600'
+              }`}
+            >
+              {isRejectedOrUnverified || isSuspended ? (
+                <AlertCircle className="w-7 h-7" />
+              ) : (
+                <Clock className="w-7 h-7" />
+              )}
+            </div>
+            <div>
+              <span
+                className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                  isRejectedOrUnverified || isSuspended
+                    ? 'bg-red-100 text-red-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {isSuspended
+                  ? 'Account Suspended'
+                  : isRejectedOrUnverified
+                  ? `Verification ${coordinatorVerificationStatus}`
+                  : 'Pending Admin Verification'}
+              </span>
+              <h1 className="text-2xl font-extrabold text-slate-900 mt-1">
+                {isSuspended
+                  ? 'Team Portal Access Suspended'
+                  : isRejectedOrUnverified
+                  ? 'Team Member Application Not Approved'
+                  : 'Team Coordinator ID Pending Approval'}
+              </h1>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+            <p>
+              Hello, <strong className="text-slate-900">{currentUser.name}</strong>.{' '}
+              {isSuspended
+                ? 'Your team coordinator account is currently suspended by BDS Administration.'
+                : isRejectedOrUnverified
+                ? 'Your team member verification was declined or revoked by BDS Administration.'
+                : 'Your team member registration has been received and is awaiting Admin verification.'}
+            </p>
+            {!isSuspended && !isRejectedOrUnverified && (
+              <p className="text-xs text-slate-500">
+                Once an Administrator approves your profile, a unique BDS Team Coordinator ID will be assigned to you. Log in with that Coordinator ID to unlock the Team Dashboard.
+              </p>
+            )}
+            {matchedCoordinatorAccount?.verificationNotes && (
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                <strong className="text-slate-900 block mb-0.5">Administrator Notes:</strong>
+                <span>{matchedCoordinatorAccount.verificationNotes}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={async () => {
+                await refreshFromSupabase();
+                showToast('Status Checked', 'Checked database for Admin approval updates.', 'info');
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Refresh Status</span>
+            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <button
+                type="button"
+                onClick={() => navigate('home')}
+                className="py-2.5 px-4 rounded-xl font-semibold text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Return to Home
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="py-2.5 px-4 rounded-xl font-semibold text-xs text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row text-slate-900" id={isAdmin ? "bds-admin-dashboard" : "bds-team-dashboard"}>
@@ -2689,6 +2967,38 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 </div>
               </div>
             </div>
+
+            {isAdmin && pendingTeamAccounts.length > 0 && (
+              <div
+                className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                id="overview-pending-team-banner"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      {pendingTeamAccounts.length} Team Member{pendingTeamAccounts.length > 1 ? 's' : ''} Pending Verification &amp; ID Issuance
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Review registered team applicants and approve them to issue their unique Team Coordinator IDs for portal login.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeamAccountStatusFilter('Pending');
+                    setActiveTab('team-management');
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs shrink-0 flex items-center gap-1.5 cursor-pointer self-start sm:self-center"
+                >
+                  <UserCheck className="w-4 h-4" />
+                  <span>Verify &amp; Issue IDs</span>
+                </button>
+              </div>
+            )}
 
             {/* TWO-COLUMN CONTENT GRID */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -4838,7 +5148,260 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
             TAB: TEAM MANAGEMENT
         ======================================================== */}
         {activeTab === 'team-management' && (
-          <div className="p-4 sm:p-8 space-y-6 max-w-7xl mx-auto w-full">
+          <div className="p-4 sm:p-8 space-y-8 max-w-7xl mx-auto w-full">
+            {/* ADMIN ONLY: TEAM MEMBER PORTAL VERIFICATION & COORDINATOR ID ISSUANCE */}
+            {isAdmin && (
+              <section
+                className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-5 sm:p-6 space-y-5"
+                id="admin-team-verification-section"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-5 h-5 text-[#C62828]" />
+                      <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                        Team Member Verification &amp; Portal IDs
+                      </h3>
+                      {pendingTeamAccounts.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
+                          {pendingTeamAccounts.length} Pending Approval
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Approve registered team members to generate and issue their unique Team Coordinator IDs required to log in.
+                    </p>
+                  </div>
+
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Search name, email, Coordinator ID..."
+                      value={teamAccountSearch}
+                      onChange={(e) => setTeamAccountSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#C62828] focus:border-[#C62828] outline-hidden bg-slate-50/50"
+                      id="team-accounts-search-input"
+                    />
+                  </div>
+                </div>
+
+                {/* Status Filter Buttons */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: 'All' as const, label: `All Accounts (${teamAccounts.length})` },
+                    { id: 'Pending' as const, label: `Pending Approval (${pendingTeamAccounts.length})` },
+                    { id: 'Verified' as const, label: `Verified & IDs Issued (${verifiedTeamAccounts.length})` },
+                    { id: 'Rejected' as const, label: `Declined / Revoked (${rejectedTeamAccounts.length})` },
+                  ].map((tabOpt) => (
+                    <button
+                      key={tabOpt.id}
+                      type="button"
+                      onClick={() => setTeamAccountStatusFilter(tabOpt.id)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        teamAccountStatusFilter === tabOpt.id
+                          ? 'bg-[#C62828] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tabOpt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Accounts Grid */}
+                {filteredTeamAccounts.length === 0 ? (
+                  <div className="p-8 text-center rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <Users className="w-9 h-9 text-slate-300 mx-auto" />
+                    <p className="text-sm font-bold text-slate-800">No team member accounts in this view</p>
+                    <p className="text-xs text-slate-500">
+                      New team members who register from Create Account appear here for Admin verification and ID assignment.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredTeamAccounts.map((acc) => {
+                      const status = acc.verificationStatus || 'Pending';
+                      const isPending = status === 'Pending';
+                      const isVerified = status === 'Verified';
+                      const isSuspended = acc.status === 'Suspended';
+
+                      return (
+                        <div
+                          key={acc.id}
+                          className={`rounded-2xl p-4 border flex flex-col justify-between space-y-4 transition-all ${
+                            isPending
+                              ? 'border-amber-200 bg-amber-50/25'
+                              : isVerified
+                              ? 'border-slate-200/90 bg-white'
+                              : 'border-rose-200 bg-rose-50/20'
+                          }`}
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-start justify-between gap-2.5">
+                              <div className="min-w-0">
+                                <h4 className="font-extrabold text-sm text-slate-900 truncate">
+                                  {acc.name}
+                                </h4>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                  {acc.department || 'UET Narowal'} {acc.batch ? `• ${acc.batch}` : ''}
+                                </p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <span
+                                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                                    isVerified
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : isPending
+                                      ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                                  }`}
+                                >
+                                  {isPending ? 'Pending Approval' : status}
+                                </span>
+                                {isSuspended && (
+                                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                                    Suspended
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Assigned Team Coordinator ID Box */}
+                            {isVerified && acc.specialId ? (
+                              <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wider block">
+                                    Issued Coordinator ID
+                                  </span>
+                                  <span className="font-mono text-xs font-extrabold text-blue-950 truncate block">
+                                    {acc.specialId}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyTeamId(acc.specialId!)}
+                                  className="p-1.5 rounded-lg bg-white border border-blue-200 text-blue-700 hover:bg-blue-100 cursor-pointer shrink-0"
+                                  title="Copy Coordinator ID"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2">
+                                <KeyRound className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span>
+                                  {isPending
+                                    ? 'Coordinator ID will be issued upon Admin verification'
+                                    : 'No active login ID (access disabled)'}
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="space-y-1 text-[11px] text-slate-600">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-slate-400">Email:</span>
+                                <span className="font-medium text-slate-800 truncate">{acc.email}</span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-slate-400">Phone:</span>
+                                <span className="font-mono font-bold text-slate-800">{acc.phone || '—'}</span>
+                              </div>
+                              {acc.verifiedBy && (
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-slate-400">Reviewed by:</span>
+                                  <span className="text-slate-700 truncate">{acc.verifiedBy}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Card Footer Actions */}
+                          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                            {isPending || !isVerified ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenVerifyTeamModal(acc)}
+                                  className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                  id={`verify-team-btn-${acc.id}`}
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Verify &amp; Issue ID</span>
+                                </button>
+                                {isPending && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTeamRejectModalAccount(acc);
+                                      setTeamRejectReason('');
+                                    }}
+                                    className="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                                  >
+                                    Decline
+                                  </button>
+                                )}
+                                {!isPending && acc.id !== 'u-coord' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteTeamAccount(acc.id)}
+                                    className="p-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                                    title="Delete account"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggleTeamAccountStatus(acc.id, isSuspended ? 'Active' : 'Suspended')
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                                    isSuspended
+                                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                                      : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                                  }`}
+                                >
+                                  <Lock className="w-3 h-3" />
+                                  <span>{isSuspended ? 'Reactivate' : 'Suspend'}</span>
+                                </button>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenVerifyTeamModal(acc)}
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                                    title="Edit Coordinator ID"
+                                  >
+                                    Edit ID
+                                  </button>
+                                  {acc.id !== 'u-coord' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setTeamRejectModalAccount(acc);
+                                        setTeamRejectReason('');
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer"
+                                      title="Revoke access & ID"
+                                    >
+                                      Revoke
+                                    </button>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* Header & Stats Banner */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -9331,6 +9894,168 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                       ? 'Save Admin Changes'
                       : 'Create Admin Account'}
                   </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: VERIFY TEAM MEMBER & ISSUE COORDINATOR ID (ADMIN ONLY)
+      ======================================================== */}
+      {teamVerifyModalAccount && isAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <UserCheck className="w-5 h-5 text-emerald-600" />
+                  <span>Verify Team Member &amp; Issue ID</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Assign a unique Coordinator ID so {teamVerifyModalAccount.name} can log in
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeamVerifyModalAccount(null)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {teamVerifyError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{teamVerifyError}</span>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
+              <p className="font-bold text-slate-900">{teamVerifyModalAccount.name}</p>
+              <p className="text-slate-600">{teamVerifyModalAccount.email}</p>
+              <p className="text-slate-500">
+                {teamVerifyModalAccount.department || 'UET Narowal'} • {teamVerifyModalAccount.phone}
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmVerifyTeam} className="space-y-4 text-xs" id="verify-team-member-form">
+              <div className="p-3.5 bg-blue-50/60 rounded-2xl border border-blue-200/80 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <KeyRound className="w-4 h-4 text-blue-600" />
+                    <span>BDS Team Coordinator ID *</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setTeamVerifyCustomId(createSuggestedCoordinatorId())}
+                    className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Generate New ID
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={teamVerifyCustomId}
+                  onChange={(e) => {
+                    setTeamVerifyCustomId(e.target.value.toUpperCase());
+                    setTeamVerifyError('');
+                  }}
+                  placeholder="e.g. BDS-COORD-2026-4812"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-blue-950 bg-white uppercase outline-none focus:ring-2 focus:ring-blue-500"
+                  id="verify-team-id-input"
+                />
+                <p className="text-[11px] text-slate-500">
+                  The team member will use this exact ID alongside email and password to log in.
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Approval Notes (Optional)</label>
+                <textarea
+                  rows={2}
+                  value={teamVerifyNotes}
+                  onChange={(e) => setTeamVerifyNotes(e.target.value)}
+                  placeholder="Verification remarks..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setTeamVerifyModalAccount(null)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isVerifyingTeam}
+                  id="confirm-verify-team-btn"
+                  className="px-5 py-2.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isVerifyingTeam ? 'Approving...' : 'Approve & Issue ID'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: DECLINE / REVOKE TEAM MEMBER (ADMIN ONLY)
+      ======================================================== */}
+      {teamRejectModalAccount && isAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <XCircle className="w-5 h-5 text-rose-600" />
+                <span>Decline / Revoke Team Access</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTeamRejectModalAccount(null)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600">
+              Declining or revoking <strong>{teamRejectModalAccount.name}</strong> ({teamRejectModalAccount.email}) will prevent them from logging in to the Team Portal.
+            </p>
+
+            <form onSubmit={handleConfirmRejectTeam} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Reason / Remarks</label>
+                <textarea
+                  rows={3}
+                  value={teamRejectReason}
+                  onChange={(e) => setTeamRejectReason(e.target.value)}
+                  placeholder="Enter reason for declining or revoking team access..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setTeamRejectModalAccount(null)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                >
+                  Confirm Decline / Revoke
                 </button>
               </div>
             </form>

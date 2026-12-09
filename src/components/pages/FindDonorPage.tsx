@@ -9,7 +9,6 @@ import {
   Filter,
   ShieldCheck,
   MapPin,
-  Calendar,
   Clock,
   PhoneCall,
   AlertCircle,
@@ -58,11 +57,10 @@ export const FindDonorPage: React.FC = () => {
         const q = searchQuery.toLowerCase();
         const match =
           (d.name && d.name.toLowerCase().includes(q)) ||
-          (d.donorId && d.donorId.toLowerCase().includes(q)) ||
-          d.id.toLowerCase().includes(q) ||
+          (d.studentBatch && d.studentBatch.toLowerCase().includes(q)) ||
+          (d.department && d.department.toLowerCase().includes(q)) ||
           d.city.toLowerCase().includes(q) ||
           d.campus.toLowerCase().includes(q) ||
-          d.area.toLowerCase().includes(q) ||
           d.bloodGroup.toLowerCase().includes(q);
         if (!match) return false;
       }
@@ -93,7 +91,7 @@ export const FindDonorPage: React.FC = () => {
       urgency,
       unitsRequired: 1,
       hospitalCity: selectedDonorForContact.city,
-      caseDescription: `Direct coordinator contact requested for donor ID: ${selectedDonorForContact.id}`,
+      caseDescription: `Direct coordinator contact requested for donor: ${selectedDonorForContact.name} (${selectedDonorForContact.bloodGroup})`,
     });
 
     setContactModalOpen(false);
@@ -223,7 +221,7 @@ export const FindDonorPage: React.FC = () => {
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search by department, hostel (e.g. CS, Iqbal Hall, Adda Siraj) or area..."
+                placeholder="Search by donor name, blood group, city, or session (e.g. ME-25, CIV-25)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B4232C] focus:border-transparent"
@@ -336,10 +334,13 @@ export const FindDonorPage: React.FC = () => {
                         <BloodGroupBadge group={donor.bloodGroup} size="lg" />
                         <div>
                           <h4 className="font-bold text-base text-slate-900">
-                            {/* Display anonymized title or verified initial */}
-                            Available Donor
+                            {donor.name}
                           </h4>
-                          <span className="text-[11px] text-slate-500 font-mono">ID: {(donor.donorId || donor.id).toUpperCase()}</span>
+                          {donor.studentBatch && (
+                            <span className="text-[11px] text-slate-500 font-medium">
+                              Session: {donor.studentBatch}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <StatusBadge status={donor.availabilityStatus} type="availability" />
@@ -351,46 +352,18 @@ export const FindDonorPage: React.FC = () => {
                         <span className="text-slate-500 flex items-center gap-1.5">
                           <MapPin className="w-3.5 h-3.5 text-[#B4232C]" /> Campus / City
                         </span>
-                        <span className="font-semibold text-slate-900 text-right">{donor.campus}</span>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">General Area</span>
-                        <span className="font-medium text-slate-800">{donor.area}</span>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500 flex items-center gap-1.5">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Donor Type
-                        </span>
-                        <span className="font-semibold text-emerald-700">
-                          {donor.affiliation === 'Citizen'
-                            ? 'Verified Community Donor'
-                            : donor.affiliation === 'Faculty'
-                            ? 'Verified Faculty / Staff'
-                            : donor.affiliation === 'Alumni'
-                            ? 'Verified Alumni Donor'
-                            : 'Verified Student Donor'}
+                        <span className="font-semibold text-slate-900 text-right">
+                          {donor.city && donor.city.toLowerCase() !== 'narowal'
+                            ? `${donor.city} • ${donor.campus}`
+                            : donor.campus}
                         </span>
                       </div>
-
-                      {donor.lastDonationDate && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500 flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-slate-400" /> Last Donated
-                          </span>
-                          <span className="font-medium text-slate-700">
-                            {new Date(donor.lastDonationDate).toLocaleDateString('en-US', {
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </span>
-                        </div>
-                      )}
 
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Past Donations</span>
-                        <span className="font-bold text-slate-900">{donor.donationCount} times</span>
+                        <span className="font-bold text-slate-900">
+                          {Math.min(8, Math.max(2, donor.donationCount || 2))} times
+                        </span>
                       </div>
                     </div>
                   </div>

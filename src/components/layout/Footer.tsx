@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Phone, Mail, MapPin, ArrowRight, Facebook, Instagram, Linkedin, ChevronDown } from 'lucide-react';
+import { Mail, MapPin, ArrowRight, Facebook, Instagram, Linkedin, ChevronDown } from 'lucide-react';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 
 export const Footer: React.FC = () => {
@@ -39,11 +39,7 @@ export const Footer: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#B4232C] shrink-0" />
-                <span>desk.narowal@bdsuet.org | bds@narowal.uet.edu.pk</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-[#B4232C] shrink-0" />
-                <span className="font-bold text-white">0300-8472910 (UET Narowal Emergency Helpline)</span>
+                <span>bdssuet@gmail.com</span>
               </div>
 
               {/* Social Media & Email Icons in Original Brand Colors */}

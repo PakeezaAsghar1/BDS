@@ -44,6 +44,11 @@ import {
   GalleryItem,
   GalleryAlbum,
 } from '../data/galleryData';
+import {
+  sendTransactionalEmail,
+  TransactionalEmailPayload,
+  EmailSendResult,
+} from '../services/emailService';
 
 export interface ToastMessage {
   id: string;
@@ -170,6 +175,16 @@ interface AppContextType {
   updateAdmin: (adminId: string, updates: Partial<User> & { password?: string }) => Promise<void>;
   removeAdmin: (adminId: string) => Promise<void>;
 
+  teamAccounts: User[];
+  verifyTeamAccount: (
+    accountId: string,
+    status: VerificationStatus,
+    customSpecialId?: string,
+    notes?: string
+  ) => Promise<{ success: boolean; specialId?: string; error?: string }>;
+  toggleTeamAccountStatus: (accountId: string, nextStatus: 'Active' | 'Suspended') => Promise<void>;
+  deleteTeamAccount: (accountId: string) => Promise<void>;
+
   galleryItems: GalleryItem[];
   galleryAlbums: GalleryAlbum[];
   addGalleryItem: (itemData: Omit<GalleryItem, 'id'>) => GalleryItem | null;
@@ -208,7 +223,7 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  DONORS: 'bds_uet_donors_v1',
+  DONORS: 'bds_uet_donors_v2',
   REQUESTS: 'bds_uet_requests_v1',
   CAMPAIGNS: 'bds_uet_campaigns_v8',
   REGISTRATIONS: 'bds_uet_registrations_v2',
@@ -221,6 +236,7 @@ const STORAGE_KEYS = {
   CURRENT_USER: 'bds_uet_current_user_v1',
   DONATIONS: 'bds_uet_donations_v1',
   ADMINS: 'bds_uet_admins_v1',
+  TEAM_ACCOUNTS: 'bds_uet_team_accounts_v1',
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
 };
@@ -245,6 +261,16 @@ const SEEDED_ADMINS: User[] = INITIAL_USERS.filter((u) => u.role === 'admin').ma
   designation: u.designation || 'Society Patron & Executive Admin',
   status: 'Active',
   addedBy: 'System Founder',
+}));
+
+const SEEDED_TEAM_ACCOUNTS: User[] = INITIAL_USERS.filter((u) => u.role === 'coordinator').map((u) => ({
+  ...u,
+  specialId: u.specialId || 'BDS-COORD-2026',
+  designation: u.designation || 'Senior Emergency Coordinator',
+  verificationStatus: 'Verified' as VerificationStatus,
+  status: 'Active',
+  verifiedBy: 'Engr. Haris Tariq (Society Patron)',
+  verifiedAt: u.createdAt,
 }));
 
 const hashCredentialSecret = async (secret: string): Promise<string> => {
@@ -400,8 +426,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [selectedArticleSlug, setSelectedArticleSlug] = useState<string | null>(null);
 
   const [donors, setDonors] = useState<Donor[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.DONORS);
-    return saved ? JSON.parse(saved) : INITIAL_DONORS;
+    const deprecatedIds = new Set([
+      'd-001', 'd-002', 'd-003', 'd-004', 'd-005', 'd-006', 'd-007', 'd-008',
+      'donor-101', 'donor-102', 'donor-103', 'donor-104', 'donor-105', 'donor-106', 'donor-107', 'donor-108',
+      'donor-pending', 'donor-rejected',
+      'donor-1795122677546', 'donor-1795123044597',
+    ]);
+    try {
+      const savedV2 = localStorage.getItem(STORAGE_KEYS.DONORS);
+      if (savedV2) {
+        const parsed: Donor[] = JSON.parse(savedV2);
+        const filtered = parsed.filter((d) => !deprecatedIds.has(d.id));
+        const existingIds = new Set(filtered.map((d) => d.id));
+        const missing = INITIAL_DONORS.filter((d) => !existingIds.has(d.id));
+        return [...filtered, ...missing];
+      }
+      const legacySaved = localStorage.getItem('bds_uet_donors_v1');
+      if (legacySaved) {
+        localStorage.removeItem('bds_uet_donors_v1');
+        const parsed: Donor[] = JSON.parse(legacySaved);
+        const customDonors = parsed.filter((d) => !deprecatedIds.has(d.id));
+        return [...customDonors, ...INITIAL_DONORS];
+      }
+    } catch {
+      // ignore storage parse error
+    }
+    return INITIAL_DONORS;
   });
 
   const [requests, setRequests] = useState<BloodRequest[]>(() => {
@@ -597,6 +647,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   });
 
+  const [teamAccounts, setTeamAccounts] = useState<User[]>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.TEAM_ACCOUNTS);
+    if (!saved) return SEEDED_TEAM_ACCOUNTS;
+    try {
+      const parsed: User[] = JSON.parse(saved);
+      if (!Array.isArray(parsed) || parsed.length === 0) return SEEDED_TEAM_ACCOUNTS;
+      const existingIds = new Set(parsed.map((t) => t.id));
+      const missingSeeded = SEEDED_TEAM_ACCOUNTS.filter((s) => !existingIds.has(s.id));
+      return [...parsed, ...missingSeeded];
+    } catch {
+      return SEEDED_TEAM_ACCOUNTS;
+    }
+  });
+
   const [articles, setArticles] = useState<Article[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.ARTICLES);
     if (saved) {
@@ -742,6 +806,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [admins]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.TEAM_ACCOUNTS, JSON.stringify(teamAccounts));
+  }, [teamAccounts]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.ROLE, currentRole);
   }, [currentRole]);
 
@@ -831,6 +899,36 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       SupabaseDataService.logAudit(action, details, newLog.performerName, currentRole);
     },
     [currentUser, currentRole]
+  );
+
+  const dispatchAccountEmail = useCallback(
+    async (
+      payload: TransactionalEmailPayload,
+      targetId?: string
+    ): Promise<EmailSendResult> => {
+      const res = await sendTransactionalEmail(payload);
+      if (res.sent) {
+        recordAudit(
+          'EMAIL_SENT',
+          `Email delivered to ${payload.to} (${res.provider || 'email'}) — Subject: "${payload.subject}"${payload.issuedId ? ` [ID: ${payload.issuedId}]` : ''}.`,
+          targetId
+        );
+      } else if (!res.configured) {
+        recordAudit(
+          'EMAIL_NOT_CONFIGURED',
+          `Email to ${payload.to} from bdssuet@gmail.com was not sent because GMAIL_APP_PASSWORD is not set in Secrets. Subject: "${payload.subject}".`,
+          targetId
+        );
+      } else {
+        recordAudit(
+          'EMAIL_FAILED',
+          `Failed to deliver email to ${payload.to}: ${res.error || 'Unknown delivery error'}.`,
+          targetId
+        );
+      }
+      return res;
+    },
+    [recordAudit]
   );
 
   const visibleNotifications = useMemo(() => {
@@ -966,6 +1064,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           remoteVolunteers,
           remoteNotifications,
           remoteAdmins,
+          remoteTeamUsers,
         ] = await Promise.all([
           SupabaseDataService.getDonors(),
           SupabaseDataService.getBloodRequests(),
@@ -976,10 +1075,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           SupabaseDataService.getVolunteers(),
           SupabaseDataService.getNotifications(),
           SupabaseDataService.getAdminUsers(),
+          SupabaseDataService.getTeamUsers(),
         ]);
 
-        if (remoteDonors && remoteDonors.length > 0) {
-          setDonors(remoteDonors);
+        if (remoteDonors) {
+          const deprecatedDonorIds = new Set([
+            'd-001', 'd-002', 'd-003', 'd-004', 'd-005', 'd-006', 'd-007', 'd-008',
+            'donor-101', 'donor-102', 'donor-103', 'donor-104', 'donor-105', 'donor-106', 'donor-107', 'donor-108',
+            'donor-pending', 'donor-rejected',
+            'donor-1795122677546', 'donor-1795123044597',
+          ]);
+
+          for (const d of remoteDonors) {
+            if (deprecatedDonorIds.has(d.id)) {
+              SupabaseDataService.deleteDonor(d.id).catch(() => {});
+            }
+          }
+
+          const validRemote = remoteDonors.filter((d) => !deprecatedDonorIds.has(d.id));
+          const remoteIds = new Set(validRemote.map((d) => d.id));
+          const missingCanonical = INITIAL_DONORS.filter((d) => !remoteIds.has(d.id));
+
+          for (const canonical of missingCanonical) {
+            SupabaseDataService.saveDonor(canonical).catch(() => {});
+          }
+
+          setDonors([...validRemote, ...missingCanonical]);
         }
         if (remoteRequests && remoteRequests.length > 0) {
           setRequests(remoteRequests);
@@ -1009,6 +1130,40 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 designation: existing?.designation || remoteAdmin.designation,
                 specialId: remoteAdmin.specialId || existing?.specialId,
                 passwordHash: remoteAdmin.passwordHash || existing?.passwordHash,
+              });
+            }
+            return Array.from(byEmail.values());
+          });
+        }
+        if (remoteTeamUsers && remoteTeamUsers.length > 0) {
+          setTeamAccounts((prev) => {
+            const byEmail = new Map<string, User>();
+            for (const s of SEEDED_TEAM_ACCOUNTS) {
+              byEmail.set(s.email.toLowerCase(), s);
+            }
+            for (const localTeam of prev) {
+              byEmail.set(localTeam.email.toLowerCase(), localTeam);
+            }
+            for (const remoteTeam of remoteTeamUsers) {
+              const key = remoteTeam.email.toLowerCase();
+              const existing = byEmail.get(key);
+              const resolvedSpecialId = remoteTeam.specialId || existing?.specialId;
+              const resolvedVerification: VerificationStatus = resolvedSpecialId
+                ? existing?.verificationStatus === 'Unverified'
+                  ? 'Unverified'
+                  : 'Verified'
+                : existing?.verificationStatus || 'Pending';
+              byEmail.set(key, {
+                ...remoteTeam,
+                status: existing?.status || remoteTeam.status || 'Active',
+                designation: existing?.designation || remoteTeam.designation || 'Team Coordinator',
+                batch: remoteTeam.batch || existing?.batch,
+                specialId: resolvedSpecialId,
+                verificationStatus: resolvedVerification,
+                verifiedBy: existing?.verifiedBy,
+                verifiedAt: existing?.verifiedAt,
+                verificationNotes: existing?.verificationNotes,
+                passwordHash: remoteTeam.passwordHash || existing?.passwordHash,
               });
             }
             return Array.from(byEmail.values());
@@ -1478,8 +1633,87 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return { success: true, user: finalAdmin };
       }
 
-      // Check if matches INITIAL_USERS
+      // Check dynamic team coordinator accounts directory
+      const matchedTeamAccount = teamAccounts.find((t) => {
+        const emailMatch = t.email.toLowerCase() === trimmedEmail;
+        const idMatch = t.id.toLowerCase() === trimmedEmail;
+        const specialMatch = Boolean(
+          trimmedSpecialId &&
+            t.specialId?.toUpperCase() === trimmedSpecialId &&
+            (emailMatch || !trimmedEmail)
+        );
+        return emailMatch || idMatch || specialMatch;
+      });
+
+      if (matchedTeamAccount && (role === 'coordinator' || !role)) {
+        const status = matchedTeamAccount.verificationStatus || 'Pending';
+        if (status === 'Pending') {
+          return {
+            success: false,
+            error:
+              'Your team member account is awaiting Admin verification. Once approved, your Team Coordinator ID will be issued and you can log in.',
+          };
+        }
+        if (status === 'Rejected' || status === 'Unverified') {
+          return {
+            success: false,
+            error: matchedTeamAccount.verificationNotes
+              ? `Your team member verification was declined: ${matchedTeamAccount.verificationNotes}`
+              : 'Your team member account is not verified. Contact an Administrator for assistance.',
+          };
+        }
+        if (matchedTeamAccount.status === 'Suspended') {
+          return {
+            success: false,
+            error: 'This team member account is currently suspended. Contact an Administrator.',
+          };
+        }
+        if (!matchedTeamAccount.specialId) {
+          return {
+            success: false,
+            error: 'No Team Coordinator ID has been assigned to your account yet. Please wait for Admin approval.',
+          };
+        }
+        if (!trimmedSpecialId || matchedTeamAccount.specialId.toUpperCase() !== trimmedSpecialId) {
+          return {
+            success: false,
+            error: 'Invalid BDS Team Coordinator ID. Enter the exact ID issued by Admin.',
+          };
+        }
+        if (matchedTeamAccount.passwordHash) {
+          if (!password) {
+            return {
+              success: false,
+              error: 'Password is required for this team member account.',
+            };
+          }
+          const providedHash = await hashCredentialSecret(password);
+          if (providedHash !== matchedTeamAccount.passwordHash) {
+            return {
+              success: false,
+              error: 'Incorrect password for this team member account.',
+            };
+          }
+        }
+        const finalTeamUser: User = {
+          ...matchedTeamAccount,
+          role: 'coordinator',
+          verificationStatus: 'Verified',
+          specialId: matchedTeamAccount.specialId,
+        };
+        setCurrentUser(finalTeamUser);
+        setCurrentRole('coordinator');
+        recordAudit(
+          'USER_LOGIN',
+          `Verified Team Coordinator ${finalTeamUser.name} (Coordinator ID: ${finalTeamUser.specialId}) logged in successfully.`,
+          finalTeamUser.id
+        );
+        return { success: true, user: finalTeamUser };
+      }
+
+      // Check if matches INITIAL_USERS (donors / fallback)
       const matchedInitialUser = INITIAL_USERS.find((u) => {
+        if (role && u.role !== role) return false;
         const emailMatch = u.email.toLowerCase() === trimmedEmail;
         const idMatch = u.id.toLowerCase() === trimmedEmail || u.donorProfileId?.toLowerCase() === trimmedEmail;
         const donorIdMatch = u.donorId?.toLowerCase() === trimmedEmail || (trimmedSpecialId && u.donorId?.toUpperCase() === trimmedSpecialId);
@@ -1499,14 +1733,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
 
       // Check if user exists in live donors list
-      const matchedDonor = donors.find((d) => {
-        return (
-          d.email.toLowerCase() === trimmedEmail ||
-          d.id.toLowerCase() === trimmedEmail ||
-          (d.donorId && d.donorId.toLowerCase() === trimmedEmail) ||
-          (trimmedSpecialId && ((d.donorId && d.donorId.toUpperCase() === trimmedSpecialId) || d.id.toUpperCase() === trimmedSpecialId))
-        );
-      });
+      const matchedDonor =
+        !role || role === 'donor'
+          ? donors.find((d) => {
+              return (
+                d.email.toLowerCase() === trimmedEmail ||
+                d.id.toLowerCase() === trimmedEmail ||
+                (d.donorId && d.donorId.toLowerCase() === trimmedEmail) ||
+                (trimmedSpecialId &&
+                  ((d.donorId && d.donorId.toUpperCase() === trimmedSpecialId) ||
+                    d.id.toUpperCase() === trimmedSpecialId))
+              );
+            })
+          : undefined;
 
       if (matchedDonor) {
         const donorUser: User = {
@@ -1549,6 +1788,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             }
           }
         }
+        if (userFromDb.role === 'coordinator') {
+          if (!userFromDb.specialId || userFromDb.verificationStatus !== 'Verified') {
+            return {
+              success: false,
+              error:
+                'Your team member account is awaiting Admin verification. Your Team Coordinator ID will be issued after approval.',
+            };
+          }
+          if (!trimmedSpecialId || userFromDb.specialId.toUpperCase() !== trimmedSpecialId) {
+            return {
+              success: false,
+              error: 'Invalid BDS Team Coordinator ID for this team member account.',
+            };
+          }
+          if (userFromDb.passwordHash && password) {
+            const providedHash = await hashCredentialSecret(password);
+            if (providedHash !== userFromDb.passwordHash) {
+              return {
+                success: false,
+                error: 'Incorrect password for this team member account.',
+              };
+            }
+          }
+        }
         const finalUser: User = {
           ...userFromDb,
           donorId: userFromDb.donorId || (role === 'donor' ? trimmedSpecialId || undefined : undefined),
@@ -1560,7 +1823,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return { success: true, user: finalUser };
       }
 
-      // Fallback matching default roles or creating session
+      if (role === 'coordinator') {
+        return {
+          success: false,
+          error:
+            'No verified team member account found with these credentials. Register as a Team Member and wait for Admin verification first.',
+        };
+      }
+      if (role === 'admin') {
+        return {
+          success: false,
+          error: 'No administrator account found matching these credentials.',
+        };
+      }
+
+      // Fallback matching default donor/requester roles
       const fallbackUser: User = {
         id: `u-${Date.now().toString(36)}`,
         name: email.split('@')[0].replace(/[._]/g, ' '),
@@ -1594,11 +1871,65 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     password?: string;
   }): Promise<{ success: boolean; user?: User; error?: string }> => {
     try {
+      const normalizedEmail = userData.email.trim().toLowerCase();
+
+      if (userData.role === 'coordinator') {
+        const existingTeam = teamAccounts.find(
+          (t) => t.email.toLowerCase() === normalizedEmail
+        );
+        if (existingTeam && existingTeam.verificationStatus !== 'Rejected') {
+          return {
+            success: false,
+            error:
+              existingTeam.verificationStatus === 'Verified'
+                ? 'A verified team account with this email already exists. Please log in using your Team Coordinator ID.'
+                : 'Your team member application with this email is already pending Admin verification.',
+          };
+        }
+      }
+
       const passwordHash = userData.password ? await hashCredentialSecret(userData.password) : undefined;
       const newUser = await SupabaseDataService.registerUser({
         ...userData,
+        specialId: userData.role === 'coordinator' ? undefined : userData.specialId,
         passwordHash,
       });
+
+      if (userData.role === 'coordinator') {
+        const pendingTeamUser: User = {
+          ...newUser,
+          role: 'coordinator',
+          specialId: undefined,
+          verificationStatus: 'Pending',
+          status: 'Active',
+          designation: 'Team Coordinator Applicant',
+          batch: userData.batch,
+        };
+        setTeamAccounts((prev) => [
+          pendingTeamUser,
+          ...prev.filter((t) => t.email.toLowerCase() !== normalizedEmail),
+        ]);
+
+        recordAudit(
+          'TEAM_REGISTRATION_PENDING',
+          `New Team Member registration submitted by ${pendingTeamUser.name} (${pendingTeamUser.email}) — awaiting Admin verification and ID assignment.`,
+          pendingTeamUser.id
+        );
+
+        addNotification({
+          title: `New Team Member Pending Verification: ${pendingTeamUser.name}`,
+          message: `${pendingTeamUser.name} (${pendingTeamUser.department || 'UET Narowal'}) registered as a Team Member and requires Admin approval to receive a Coordinator ID.`,
+          type: 'system',
+          category: 'team_verification',
+          entityType: 'users',
+          targetTab: 'team-management',
+          recipientRole: 'admin',
+          actionLink: 'admin',
+        });
+
+        return { success: true, user: pendingTeamUser };
+      }
+
       const userWithDonorId: User = {
         ...newUser,
         donorId: userData.donorId || undefined,
@@ -1695,11 +2026,42 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       actionLink: 'admin',
     });
 
-    showToast(
-      'New Admin Account Created',
-      `${newAdmin.name} added as Administrator (ID: ${newAdmin.specialId}).`,
-      'success'
+    const emailRes = await dispatchAccountEmail(
+      {
+        to: newAdmin.email,
+        subject: `BDS UET Narowal — Administrator Account Created (${newAdmin.specialId})`,
+        recipientName: newAdmin.name,
+        roleLabel: newAdmin.designation || 'Executive Administrator',
+        statusTitle: 'Administrator Access Granted',
+        issuedId: newAdmin.specialId,
+        idLabel: 'Executive Council Admin ID',
+        message:
+          'An Administrator account has been created for you on the Blood Donors Society (BDS), UET Narowal portal. Use your email, password, and Admin ID below to sign in.',
+        reviewer: currentUser?.name || 'Primary Administrator',
+        notes: newAdmin.department ? `Department: ${newAdmin.department}` : undefined,
+      },
+      newAdmin.id
     );
+
+    if (emailRes.sent) {
+      showToast(
+        'New Admin Created & Emailed',
+        `${newAdmin.name} added (ID: ${newAdmin.specialId}). Confirmation email sent to ${newAdmin.email}.`,
+        'success'
+      );
+    } else if (emailRes.configured) {
+      showToast(
+        'New Admin Created (Email Failed)',
+        `${newAdmin.name} added (ID: ${newAdmin.specialId}), but email to ${newAdmin.email} failed: ${emailRes.error || 'delivery error'}.`,
+        'warning'
+      );
+    } else {
+      showToast(
+        'New Admin Account Created',
+        `${newAdmin.name} added (ID: ${newAdmin.specialId}). Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+        'info'
+      );
+    }
 
     return { success: true, admin: newAdmin };
   };
@@ -1749,6 +2111,61 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       actionLink: 'admin',
     });
 
+    const idChanged = existing.specialId !== updatedAdmin.specialId;
+    const statusChanged = (existing.status || 'Active') !== (updatedAdmin.status || 'Active');
+    const designationChanged = existing.designation !== updatedAdmin.designation;
+
+    if (idChanged || statusChanged || designationChanged) {
+      const nextStatusLabel = updatedAdmin.status || 'Active';
+      const statusTitle = statusChanged
+        ? `Administrator Account ${nextStatusLabel}`
+        : idChanged
+        ? 'Administrator ID Updated'
+        : 'Administrator Role Updated';
+
+      const emailRes = await dispatchAccountEmail(
+        {
+          to: updatedAdmin.email,
+          subject: `BDS UET Narowal — ${statusTitle}${updatedAdmin.specialId ? ` (${updatedAdmin.specialId})` : ''}`,
+          recipientName: updatedAdmin.name,
+          roleLabel: updatedAdmin.designation || 'Executive Administrator',
+          statusTitle,
+          issuedId: nextStatusLabel === 'Active' ? updatedAdmin.specialId : undefined,
+          idLabel: 'Executive Council Admin ID',
+          message: statusChanged
+            ? nextStatusLabel === 'Suspended'
+              ? 'Your BDS Administrator portal access has been temporarily suspended. Contact the Executive Council for assistance.'
+              : 'Your BDS Administrator portal access has been reactivated. You may sign in with your credentials and Admin ID.'
+            : idChanged
+            ? 'Your Executive Council Admin ID has been updated on the BDS UET Narowal portal. Use the updated ID below for your next sign-in.'
+            : `Your administrator profile (${updatedAdmin.designation || 'Executive Administrator'}) has been updated.`,
+          reviewer: currentUser?.name || 'Primary Administrator',
+        },
+        adminId
+      );
+
+      if (emailRes.sent) {
+        showToast(
+          'Administrator Updated & Emailed',
+          `Details saved for ${updatedAdmin.name} and notification emailed to ${updatedAdmin.email}.`,
+          'success'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          'Administrator Updated (Email Failed)',
+          `Details saved for ${updatedAdmin.name}, but email delivery failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          'Administrator Updated',
+          `Details saved for ${updatedAdmin.name}. Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+          'info'
+        );
+      }
+      return;
+    }
+
     showToast('Administrator Updated', `Details saved for ${updatedAdmin.name}.`, 'success');
   };
 
@@ -1784,6 +2201,284 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
 
     showToast('Administrator Removed', `${target?.name || 'Administrator'} no longer has admin access.`, 'info');
+  };
+
+  const verifyTeamAccount = async (
+    accountId: string,
+    status: VerificationStatus,
+    customSpecialId?: string,
+    notes?: string
+  ): Promise<{ success: boolean; specialId?: string; error?: string }> => {
+    if (currentRole !== 'admin') {
+      showToast('Permission Denied', 'Only an Administrator can verify or assign IDs to team members.', 'error');
+      return { success: false, error: 'Only Administrators can verify team members.' };
+    }
+
+    const target = teamAccounts.find((t) => t.id === accountId);
+    if (!target) {
+      return { success: false, error: 'Team member account not found.' };
+    }
+
+    const reviewer = currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Administration';
+    const nowIso = new Date().toISOString();
+
+    const generateUniqueCoordinatorId = (): string => {
+      const existingIds = new Set(
+        teamAccounts
+          .map((t) => t.specialId?.trim().toUpperCase())
+          .filter((id): id is string => Boolean(id))
+      );
+      const year = new Date().getFullYear();
+      let candidate = '';
+      let attempts = 0;
+      do {
+        const randomDigits = Math.floor(1000 + Math.random() * 9000);
+        candidate = `BDS-COORD-${year}-${randomDigits}`;
+        attempts++;
+      } while (existingIds.has(candidate) && attempts < 100);
+      if (existingIds.has(candidate)) {
+        candidate = `BDS-COORD-${year}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+      }
+      return candidate;
+    };
+
+    let assignedId: string | undefined = target.specialId;
+    if (status === 'Verified') {
+      const trimmedCustom = customSpecialId?.trim().toUpperCase();
+      if (trimmedCustom) {
+        const conflict = teamAccounts.some(
+          (t) => t.id !== accountId && t.specialId?.trim().toUpperCase() === trimmedCustom
+        );
+        if (conflict) {
+          return {
+            success: false,
+            error: `Coordinator ID "${trimmedCustom}" is already assigned to another team member.`,
+          };
+        }
+        assignedId = trimmedCustom;
+      } else {
+        assignedId =
+          target.specialId && target.specialId.trim()
+            ? target.specialId.trim().toUpperCase()
+            : generateUniqueCoordinatorId();
+      }
+    } else if (status === 'Rejected' || status === 'Unverified') {
+      assignedId = undefined;
+    }
+
+    const updatedAccount: User = {
+      ...target,
+      specialId: assignedId,
+      verificationStatus: status,
+      status: status === 'Verified' ? 'Active' : target.status || 'Active',
+      designation: status === 'Verified' ? 'Verified Team Coordinator' : target.designation,
+      verifiedBy: reviewer,
+      verifiedAt: nowIso,
+      verificationNotes: notes,
+    };
+
+    setTeamAccounts((prev) => prev.map((t) => (t.id === accountId ? updatedAccount : t)));
+
+    if (currentUser && currentUser.id === accountId) {
+      setCurrentUser(updatedAccount);
+    }
+
+    await SupabaseDataService.upsertTeamUser(updatedAccount);
+
+    if (status === 'Verified' && assignedId) {
+      recordAudit(
+        'TEAM_VERIFIED_ID_ISSUED',
+        `Team Member ${target.name} (${target.email}) approved by ${reviewer} with Coordinator ID ${assignedId}.${notes ? ` Notes: ${notes}` : ''}`,
+        accountId
+      );
+
+      const emailRes = await dispatchAccountEmail(
+        {
+          to: target.email,
+          subject: `BDS UET Narowal — Team Account Approved & Coordinator ID Issued (${assignedId})`,
+          recipientName: target.name,
+          roleLabel: 'Verified Team Coordinator',
+          statusTitle: 'Team Member Account Approved',
+          issuedId: assignedId,
+          idLabel: 'BDS Team Coordinator ID',
+          message:
+            'Your BDS Team Member registration has been verified and approved. You can now log in to the Team Portal using your registered email, password, and Coordinator ID below.',
+          reviewer,
+          notes,
+        },
+        accountId
+      );
+
+      addNotification({
+        title: `Team Member Verified: ${target.name} (${assignedId})`,
+        message: `${target.name} was approved by ${reviewer}. Team Coordinator ID ${assignedId} issued${emailRes.sent ? ` and emailed to ${target.email}` : ''}.`,
+        type: 'system',
+        category: 'team_verification',
+        entityType: 'users',
+        targetTab: 'team-management',
+        recipientRole: 'admin',
+        actionLink: 'admin',
+      });
+
+      addNotification({
+        title: `Team Account Approved — ID: ${assignedId}`,
+        message: `Your BDS Team Member registration has been verified by ${reviewer}. Your unique Coordinator ID is ${assignedId}. You can now log in to access your Team Portal.`,
+        type: 'system',
+        category: 'team_verification',
+        entityType: 'users',
+        recipientRole: 'coordinator',
+        targetUserId: target.id,
+        targetEmail: target.email,
+        actionLink: 'team-dashboard',
+      });
+
+      if (emailRes.sent) {
+        showToast(
+          'Team Member Verified & Emailed',
+          `${target.name} approved with Coordinator ID ${assignedId}. Email sent to ${target.email}.`,
+          'success'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          'Team ID Issued (Email Failed)',
+          `${target.name} approved (ID: ${assignedId}), but email delivery failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          'Team Member Verified & ID Issued',
+          `${target.name} approved (ID: ${assignedId}). Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+          'info'
+        );
+      }
+    } else {
+      recordAudit(
+        'TEAM_VERIFICATION_UPDATED',
+        `Team Member verification for ${target.name} (${target.email}) marked as ${status} by ${reviewer}.${notes ? ` Reason: ${notes}` : ''}`,
+        accountId
+      );
+
+      const emailRes = await dispatchAccountEmail(
+        {
+          to: target.email,
+          subject: `BDS UET Narowal — Team Member Verification Status: ${status}`,
+          recipientName: target.name,
+          roleLabel: 'Team Member Applicant',
+          statusTitle: `Team Member Status: ${status}`,
+          message: `Your BDS Team Member application status has been updated to ${status}. Team Portal access requires an approved account and active Coordinator ID.`,
+          reviewer,
+          notes,
+        },
+        accountId
+      );
+
+      addNotification({
+        title: `Team Application ${status}: ${target.name}`,
+        message: `${target.name}'s team member account was marked as ${status} by ${reviewer}.${notes ? ` Details: ${notes}` : ''}`,
+        type: 'system',
+        category: 'team_verification',
+        entityType: 'users',
+        targetTab: 'team-management',
+        recipientRole: 'admin',
+        actionLink: 'admin',
+      });
+
+      if (emailRes.sent) {
+        showToast(
+          `Team Account ${status} & Emailed`,
+          `${target.name} marked as ${status} and notified at ${target.email}.`,
+          'info'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          `Team Account ${status} (Email Failed)`,
+          `${target.name} marked as ${status}, but email failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          `Team Account ${status}`,
+          `${target.name} marked as ${status}. Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+          'info'
+        );
+      }
+    }
+
+    return { success: true, specialId: assignedId };
+  };
+
+  const toggleTeamAccountStatus = async (
+    accountId: string,
+    nextStatus: 'Active' | 'Suspended'
+  ): Promise<void> => {
+    if (currentRole !== 'admin') return;
+    const target = teamAccounts.find((t) => t.id === accountId);
+    if (!target) return;
+
+    const updated: User = { ...target, status: nextStatus };
+    setTeamAccounts((prev) => prev.map((t) => (t.id === accountId ? updated : t)));
+    await SupabaseDataService.upsertTeamUser(updated);
+
+    recordAudit(
+      'TEAM_ACCOUNT_STATUS_CHANGED',
+      `Team account for ${target.name} (${target.specialId || 'No ID'}) marked as ${nextStatus} by ${currentUser?.name || 'Admin'}.`,
+      accountId
+    );
+
+    const emailRes = await dispatchAccountEmail(
+      {
+        to: target.email,
+        subject: `BDS UET Narowal — Team Account ${nextStatus}${target.specialId ? ` (${target.specialId})` : ''}`,
+        recipientName: target.name,
+        roleLabel: target.designation || 'Team Coordinator',
+        statusTitle: `Team Account ${nextStatus}`,
+        issuedId: nextStatus === 'Active' ? target.specialId : undefined,
+        idLabel: 'BDS Team Coordinator ID',
+        message:
+          nextStatus === 'Suspended'
+            ? 'Your BDS Team Coordinator portal access has been temporarily suspended by Administration. Please contact the BDS Executive Council for details.'
+            : 'Your BDS Team Coordinator portal access has been reactivated. You may now sign in with your registered email, password, and Coordinator ID.',
+        reviewer: currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Administration',
+      },
+      accountId
+    );
+
+    if (emailRes.sent) {
+      showToast(
+        `Team Account ${nextStatus} & Emailed`,
+        `${target.name} is now ${nextStatus}. Notification emailed to ${target.email}.`,
+        nextStatus === 'Active' ? 'success' : 'info'
+      );
+    } else if (emailRes.configured) {
+      showToast(
+        `Team Account ${nextStatus} (Email Failed)`,
+        `${target.name} is now ${nextStatus}, but email failed: ${emailRes.error || 'delivery error'}.`,
+        'warning'
+      );
+    } else {
+      showToast(
+        `Team Account ${nextStatus}`,
+        `${target.name} is now ${nextStatus}. Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+        'info'
+      );
+    }
+  };
+
+  const deleteTeamAccount = async (accountId: string): Promise<void> => {
+    if (currentRole !== 'admin') return;
+    if (accountId === 'u-coord') {
+      showToast('Action Not Allowed', 'Primary demo coordinator account cannot be deleted.', 'error');
+      return;
+    }
+    const target = teamAccounts.find((t) => t.id === accountId);
+    setTeamAccounts((prev) => prev.filter((t) => t.id !== accountId));
+    await SupabaseDataService.deleteTeamUser(accountId);
+    recordAudit(
+      'TEAM_ACCOUNT_DELETED',
+      `Team account removed for ${target?.name || accountId} (${target?.email || ''}).`,
+      accountId
+    );
+    showToast('Team Account Removed', `${target?.name || 'Team member'} account deleted.`, 'info');
   };
 
   // Contact Messages
@@ -2674,17 +3369,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       verifiedAt: nowIso,
     });
 
+    const rawDonorEmail = target?.email?.trim() || '';
+
     if (status === 'Verified') {
-      // Automated Verification Email Dispatch with Unique Donor ID
       recordAudit(
-        'DONOR_VERIFIED_EMAIL_SENT',
-        `[AUTOMATED EMAIL SENT TO ${donorEmail}] Subject: BDS UET Narowal - Voluntary Donor Profile Approved & Unique Donor ID Issued (${assignedDonorId}). Dear ${donorName}, your voluntary donor information has been verified and accepted by ${reviewer}. Your Unique Donor ID is ${assignedDonorId} (Blood Group: ${target?.bloodGroup}). Keep this ID safe for future login and donor verification. Reviewer Notes: ${reasonOrNotes || 'Clinical eligibility confirmed.'}`,
+        'DONOR_VERIFIED',
+        `Voluntary donor ${donorName} verified by ${reviewer} with Unique Donor ID ${assignedDonorId} (Blood Group: ${target?.bloodGroup || 'N/A'}).${reasonOrNotes ? ` Notes: ${reasonOrNotes}` : ''}`,
         donorId
       );
 
       addNotification({
         title: `Donor Verified: ${donorName} (${assignedDonorId})`,
-        message: `${donorName} was verified by ${reviewer}. Unique Donor ID ${assignedDonorId} issued and emailed to ${donorEmail}.`,
+        message: `${donorName} was verified by ${reviewer}. Unique Donor ID ${assignedDonorId} issued.`,
         type: 'match',
         category: 'donor_verification',
         entityType: 'donors',
@@ -2695,27 +3391,64 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       addNotification({
         title: `Donor Profile Verified — ID: ${assignedDonorId}`,
-        message: `Congratulations ${donorName}! Your donor profile (${target?.bloodGroup || ''}) is verified. Your Unique Donor ID is ${assignedDonorId} (sent to ${donorEmail}).${reasonOrNotes ? ` Notes: ${reasonOrNotes}` : ''}`,
+        message: `Congratulations ${donorName}! Your donor profile (${target?.bloodGroup || ''}) is verified. Your Unique Donor ID is ${assignedDonorId}.${reasonOrNotes ? ` Notes: ${reasonOrNotes}` : ''}`,
         type: 'match',
         category: 'donor_verification',
         entityType: 'donors',
         recipientRole: 'donor',
         targetDonorId: target?.id || donorId,
         targetUserId: target?.userId,
-        targetEmail: donorEmail,
+        targetEmail: rawDonorEmail || donorEmail,
         actionLink: 'donor-dashboard',
       });
 
-      showToast(
-        'Donor Verified & ID Emailed',
-        `Unique Donor ID (${assignedDonorId}) issued and sent to ${donorEmail}.`,
-        'success'
-      );
+      if (!rawDonorEmail) {
+        showToast(
+          'Donor Verified & ID Issued',
+          `Unique Donor ID (${assignedDonorId}) issued. No email address on file for ${donorName}.`,
+          'info'
+        );
+      } else {
+        void dispatchAccountEmail(
+          {
+            to: rawDonorEmail,
+            subject: `BDS UET Narowal — Donor Profile Approved & Donor ID Issued (${assignedDonorId})`,
+            recipientName: donorName,
+            roleLabel: `Voluntary Donor (${target?.bloodGroup || 'Registered'})`,
+            statusTitle: 'Voluntary Donor Profile Verified',
+            issuedId: assignedDonorId,
+            idLabel: 'Unique Donor ID',
+            message: `Your voluntary blood donor profile${target?.bloodGroup ? ` (Blood Group: ${target.bloodGroup})` : ''} has been verified and approved. Keep your Unique Donor ID below safe for portal sign-in and donor verification.`,
+            reviewer,
+            notes: reasonOrNotes || 'Clinical eligibility confirmed.',
+          },
+          donorId
+        ).then((emailRes) => {
+          if (emailRes.sent) {
+            showToast(
+              'Donor Verified & ID Emailed',
+              `Unique Donor ID (${assignedDonorId}) issued and emailed to ${rawDonorEmail}.`,
+              'success'
+            );
+          } else if (emailRes.configured) {
+            showToast(
+              'Donor ID Issued (Email Failed)',
+              `Unique Donor ID (${assignedDonorId}) issued, but email to ${rawDonorEmail} failed: ${emailRes.error || 'delivery error'}.`,
+              'warning'
+            );
+          } else {
+            showToast(
+              'Donor Verified & ID Issued',
+              `Unique Donor ID (${assignedDonorId}) issued. Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+              'info'
+            );
+          }
+        });
+      }
     } else {
-      // Unverified or Rejected
       recordAudit(
-        'DONOR_UNVERIFIED_EMAIL_SENT',
-        `[AUTOMATED EMAIL SENT TO ${donorEmail}] Subject: BDS UET Narowal - Donor Application Status Update (${status}). Dear ${donorName}, your voluntary donor application has been marked as ${status} by ${reviewer}. Status Details: "${reasonOrNotes || 'Verification suspended or deferred for clinical re-assessment. Contact BDS coordinator for details.'}".`,
+        'DONOR_VERIFICATION_UPDATED',
+        `Donor application for ${donorName} marked as ${status} by ${reviewer}.${reasonOrNotes ? ` Reason: ${reasonOrNotes}` : ''}`,
         donorId
       );
 
@@ -2739,15 +3472,53 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         recipientRole: 'donor',
         targetDonorId: target?.id || donorId,
         targetUserId: target?.userId,
-        targetEmail: donorEmail,
+        targetEmail: rawDonorEmail || donorEmail,
         actionLink: 'donor-dashboard',
       });
 
-      showToast(
-        `Donor ${status} & Email Sent`,
-        `Formal notification email successfully sent to ${donorEmail}.`,
-        'info'
-      );
+      if (!rawDonorEmail) {
+        showToast(
+          `Donor ${status}`,
+          `${donorName} marked as ${status}. No email address on file.`,
+          'info'
+        );
+      } else {
+        void dispatchAccountEmail(
+          {
+            to: rawDonorEmail,
+            subject: `BDS UET Narowal — Donor Application Status Update (${status})`,
+            recipientName: donorName,
+            roleLabel: `Voluntary Donor (${target?.bloodGroup || 'Applicant'})`,
+            statusTitle: `Donor Verification Status: ${status}`,
+            message: `Your voluntary donor application status has been updated to "${status}".`,
+            reviewer,
+            notes:
+              reasonOrNotes ||
+              'Verification deferred or updated by BDS Medical Board. Contact BDS coordinator for details.',
+          },
+          donorId
+        ).then((emailRes) => {
+          if (emailRes.sent) {
+            showToast(
+              `Donor ${status} & Emailed`,
+              `Notification email delivered to ${rawDonorEmail}.`,
+              'info'
+            );
+          } else if (emailRes.configured) {
+            showToast(
+              `Donor ${status} (Email Failed)`,
+              `Status updated to ${status}, but email to ${rawDonorEmail} failed: ${emailRes.error || 'delivery error'}.`,
+              'warning'
+            );
+          } else {
+            showToast(
+              `Donor ${status}`,
+              `${donorName} marked as ${status}. Add GMAIL_APP_PASSWORD in Secrets to send emails from bdssuet@gmail.com.`,
+              'info'
+            );
+          }
+        });
+      }
     }
   };
 
@@ -3623,6 +4394,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         addAdmin,
         updateAdmin,
         removeAdmin,
+        teamAccounts,
+        verifyTeamAccount,
+        toggleTeamAccountStatus,
+        deleteTeamAccount,
         galleryItems,
         galleryAlbums,
         addGalleryItem,
