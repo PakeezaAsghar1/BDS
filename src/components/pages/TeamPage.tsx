@@ -122,82 +122,6 @@ export const TEAM_MEMBERS: TeamMember[] = [
     twitter: 'https://twitter.com',
   },
   {
-    id: 'hira-shah',
-    name: 'Hira Shah',
-    role: 'Media & Design Lead',
-    department: 'Department of Computer Science',
-    session: 'Session 2023-2027',
-    bloodGroup: 'AB+',
-    photo: '',
-    activityPhoto1: heartInHandsImg,
-    activityPhoto2: bdsVolunteersImg,
-    haloColor: 'bg-orange-200/80',
-    doodleType: 'heart',
-    bio: 'Creates the visual campaigns, donor recognition stories, social outreach graphics, and digital awareness drives across UET.',
-    email: 'hira.media@narowal.uet.edu.pk',
-    phone: '+92 305 1234567',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'talha-mehmood',
-    name: 'Talha Mehmood',
-    role: 'Logistics Lead',
-    department: 'Department of Mechanical Engineering',
-    session: 'Session 2022-2026',
-    bloodGroup: 'B-',
-    photo: '',
-    activityPhoto1: emergencyTransitImg,
-    activityPhoto2: uetBloodCampImg,
-    haloColor: 'bg-emerald-200/80',
-    doodleType: 'heart',
-    bio: 'Coordinates campus camp logistics, medical supplies, donor refreshments, and emergency transport vehicles for regional hospital cases.',
-    email: 'talha.logistics@narowal.uet.edu.pk',
-    phone: '+92 303 6549871',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'sana-iqbal',
-    name: 'Sana Iqbal',
-    role: 'Events Lead',
-    department: 'Department of Electrical Engineering',
-    session: 'Session 2023-2027',
-    bloodGroup: 'A-',
-    photo: '',
-    activityPhoto1: uetAwarenessRallyImg,
-    activityPhoto2: uetCampusTowerImg,
-    haloColor: 'bg-pink-200/80',
-    doodleType: 'rays',
-    bio: 'Organizes large-scale semester blood camps, Thalassemia awareness seminars, and community health screening workshops.',
-    email: 'sana.events@narowal.uet.edu.pk',
-    phone: '+92 306 7891234',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'ahmed-raza',
-    name: 'Ahmed Raza',
-    role: 'IT & Website Lead',
-    department: 'Department of Computer Science',
-    session: 'Session 2022-2026',
-    bloodGroup: 'O+',
-    photo: '',
-    activityPhoto1: bdsVolunteersImg,
-    activityPhoto2: bloodDonorArmImg,
-    haloColor: 'bg-indigo-200/80',
-    doodleType: 'heart',
-    bio: 'Develops and maintains the BDS UET donor matching portal, verification engines, real-time inventory displays, and digital systems.',
-    email: 'ahmed.it@narowal.uet.edu.pk',
-    phone: '+92 307 2345678',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
     id: 'dawud-malik',
     name: 'Dawud Malik',
     role: 'Co-Director Emergency',
@@ -256,7 +180,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
   },
   {
     id: 'bilal-ahmed',
-    name: 'Bilal Ahmed',
+    name: 'Ali Raza',
     role: 'General Secretary',
     department: 'Department of Civil Engineering',
     session: 'Session 2022-2026',
@@ -540,12 +464,9 @@ export const TeamPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
                   <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
-                    Patron &amp; Advisory Board
+                    Executive Leadership
                   </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60">
-                  Faculty Mentors
-                </span>
               </div>
 
               {/* 3 Circular Portraits: Left (Medical Advisor), Mid (Patron-in-Chief), Right (Faculty Advisor) */}
@@ -576,14 +497,6 @@ export const TeamPage: React.FC = () => {
                   <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
                     {PATRON_MEMBERS[0].name}
                   </h4>
-                  <p className="text-[9px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                    {PATRON_MEMBERS[0].department}
-                  </p>
-                  <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                    <a href={PATRON_MEMBERS[0].linkedin || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                      <Linkedin className="w-2.5 h-2.5" />
-                    </a>
-                  </div>
                 </div>
 
                 {/* Mid: President BDS (Elevated larger circle) */}
@@ -612,14 +525,6 @@ export const TeamPage: React.FC = () => {
                   <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
                     {PATRON_MEMBERS[1].name}
                   </h4>
-                  <p className="text-[10px] text-slate-600 font-semibold line-clamp-1 mt-0.5">
-                    {PATRON_MEMBERS[1].department}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                    <a href={PATRON_MEMBERS[1].linkedin || '#'} className="w-5.5 h-5.5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
-                      <Linkedin className="w-2.5 h-2.5" />
-                    </a>
-                  </div>
                 </div>
 
                 {/* Right: Female Vice President */}
@@ -648,14 +553,6 @@ export const TeamPage: React.FC = () => {
                   <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
                     {PATRON_MEMBERS[2].name}
                   </h4>
-                  <p className="text-[9px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                    {PATRON_MEMBERS[2].department}
-                  </p>
-                  <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                    <a href={PATRON_MEMBERS[2].linkedin || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                      <Linkedin className="w-2.5 h-2.5" />
-                    </a>
-                  </div>
                 </div>
               </div>
             </div>
@@ -721,45 +618,6 @@ export const TeamPage: React.FC = () => {
                       <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
                         {member.name}
                       </h4>
-                      <p className="text-[10px] sm:text-[11px] text-white/85 font-medium leading-tight mt-0.5 line-clamp-1">
-                        {member.department.replace('Department of ', '')}
-                      </p>
-                      <p className="text-[9px] sm:text-[10px] text-white/60 font-medium leading-tight mt-0.5">
-                        {member.session}
-                      </p>
-
-                      <div
-                        className="flex items-center gap-1.5 mt-2 pt-2 border-t border-white/20 w-full"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <a
-                          href={member.linkedin || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`${member.name} LinkedIn`}
-                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-[#0077B5] text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
-                        >
-                          <Linkedin className="w-3 h-3 text-white" />
-                        </a>
-                        <a
-                          href={member.instagram || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`${member.name} Instagram`}
-                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
-                        >
-                          <Instagram className="w-3 h-3 text-white" />
-                        </a>
-                        <a
-                          href={member.twitter || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`${member.name} X`}
-                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-slate-900 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
-                        >
-                          <XIcon className="w-3 h-3 text-white" />
-                        </a>
-                      </div>
                     </div>
                   </div>
                 ))}
@@ -786,7 +644,7 @@ export const TeamPage: React.FC = () => {
 
               {/* Two Persons: General Secretary & Joint Secretary with details & icons ON image */}
               <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                {[TEAM_MEMBERS[11], TEAM_MEMBERS[12]].map((member) => (
+                {TEAM_MEMBERS.filter((m) => m.id === 'bilal-ahmed' || m.id === 'ayesha-tariq').map((member) => (
                   <div
                     key={member.id}
                     onClick={() => setSelectedMember(member)}
@@ -827,240 +685,12 @@ export const TeamPage: React.FC = () => {
                       <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
                         {member.name}
                       </h4>
-                      <p className="text-[10px] sm:text-[11px] text-white/85 font-medium leading-tight mt-0.5 line-clamp-1">
-                        {member.department.replace('Department of ', '')}
-                      </p>
-                      <p className="text-[9px] sm:text-[10px] text-white/60 font-medium leading-tight mt-0.5">
-                        {member.session}
-                      </p>
-
-                      <div
-                        className="flex items-center gap-1.5 mt-2 pt-2 border-t border-white/20 w-full"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <a
-                          href={member.linkedin || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`${member.name} LinkedIn`}
-                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-[#0077B5] text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
-                        >
-                          <Linkedin className="w-3 h-3 text-white" />
-                        </a>
-                        <a
-                          href={member.instagram || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`${member.name} Instagram`}
-                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
-                        >
-                          <Instagram className="w-3 h-3 text-white" />
-                        </a>
-                        <a
-                          href={member.twitter || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`${member.name} X`}
-                          className="w-6 h-6 rounded-full bg-white/20 hover:bg-slate-900 text-white border border-white/30 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-90"
-                        >
-                          <XIcon className="w-3 h-3 text-white" />
-                        </a>
-                      </div>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Department Field Cards: 3 Persons in Circle Form (Head/Director in Mid slightly larger, 2 Co-Directors Side by Side) */}
-            {[
-              {
-                id: 'mobile-team-cluster-operations-outreach',
-                category: 'Operations & Outreach Field',
-                subtitle: 'Emergency Dispatch & Regional Desk',
-                head: TEAM_MEMBERS[2], // Zainab Fatima (Head / Director Operations)
-                coDirector1: TEAM_MEMBERS[3], // Usama Raza (Co-Director Outreach)
-                coDirector2: TEAM_MEMBERS[8], // Dawud Malik (Co-Director Emergency)
-                dotColor1: 'bg-emerald-500',
-                dotColor2: 'bg-blue-500',
-              },
-              {
-                id: 'mobile-team-cluster-media-tech',
-                category: 'Media & Technology Field',
-                subtitle: 'Creative Design & Digital Systems',
-                head: TEAM_MEMBERS[4], // Hira Shah (Head / Director Media & Creative)
-                coDirector1: TEAM_MEMBERS[7], // Ahmed Raza (Co-Director IT & Systems)
-                coDirector2: TEAM_MEMBERS[9], // Mahnoor Asif (Co-Director Visual Arts)
-                dotColor1: 'bg-amber-500',
-                dotColor2: 'bg-purple-500',
-              },
-              {
-                id: 'mobile-team-cluster-logistics-events',
-                category: 'Logistics & Events Field',
-                subtitle: 'Campus Drives, Medical Camps & Rallies',
-                head: TEAM_MEMBERS[5], // Talha Mehmood (Head / Director Logistics)
-                coDirector1: TEAM_MEMBERS[6], // Sana Iqbal (Co-Director Events & Seminars)
-                coDirector2: TEAM_MEMBERS[10], // Farhan Ali (Co-Director Field Ops)
-                dotColor1: 'bg-rose-500',
-                dotColor2: 'bg-teal-500',
-              },
-            ].map((field) => (
-              <div
-                key={field.id}
-                id={field.id}
-                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden select-none"
-              >
-                {/* Category Header */}
-                <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
-                    <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
-                      {field.category}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60">
-                    3 Officers
-                  </span>
-                </div>
-
-                {/* 3 Circular Portraits: One in the mid (Head/Director, slightly larger) and two in the side by side (Co-Directors) */}
-                <div className="flex items-end justify-center gap-2.5 sm:gap-4 my-2 px-1">
-                  
-                  {/* Left: Co-Director 1 (Slightly smaller circle) */}
-                  <div
-                    onClick={() => setSelectedMember(field.coDirector1)}
-                    className="flex flex-col items-center flex-1 cursor-pointer group text-center"
-                  >
-                    <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                      {field.coDirector1.photo ? (
-                        <img
-                          src={field.coDirector1.photo}
-                          alt={field.coDirector1.name}
-                          className="w-full h-full object-cover rounded-full"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full rounded-full bg-slate-100 text-slate-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
-                          {getMemberInitials(field.coDirector1.name)}
-                        </div>
-                      )}
-                    </div>
-                    {/* Circle Indicator Dot matching Reference 1000073077_5ad59d90.jpg */}
-                    <div className={`w-2 h-2 rounded-full ${field.dotColor1} mt-2 mb-1 shadow-2xs`} />
-                    <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
-                      Co-Director
-                    </span>
-                    <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
-                      {field.coDirector1.name}
-                    </h4>
-                    <p className="text-[9px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                      {field.coDirector1.role}
-                    </p>
-                    {/* Social Icons */}
-                    <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                      <a href={field.coDirector1.linkedin || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                        <Linkedin className="w-2.5 h-2.5" />
-                      </a>
-                      <a href={field.coDirector1.instagram || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-rose-500 hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                        <Instagram className="w-2.5 h-2.5" />
-                      </a>
-                      <a href={field.coDirector1.twitter || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                        <XIcon className="w-2.5 h-2.5" />
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Mid: Head / Director (Slightly larger image, elevated ring) */}
-                  <div
-                    onClick={() => setSelectedMember(field.head)}
-                    className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-3 z-10"
-                  >
-                    <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
-                      {field.head.photo ? (
-                        <img
-                          src={field.head.photo}
-                          alt={field.head.name}
-                          className="w-full h-full object-cover rounded-full"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
-                          {getMemberInitials(field.head.name)}
-                        </div>
-                      )}
-                    </div>
-                    {/* Director Indicator Dot */}
-                    <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2 mb-1 shadow-2xs" />
-                    <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60">
-                      Head / Director
-                    </span>
-                    <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
-                      {field.head.name}
-                    </h4>
-                    <p className="text-[10px] text-slate-600 font-semibold line-clamp-1 mt-0.5">
-                      {field.head.role}
-                    </p>
-                    {/* Social Icons */}
-                    <div className="flex items-center gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                      <a href={field.head.linkedin || '#'} className="w-5.5 h-5.5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
-                        <Linkedin className="w-2.5 h-2.5" />
-                      </a>
-                      <a href={field.head.instagram || '#'} className="w-5.5 h-5.5 rounded-full bg-slate-100 hover:bg-rose-500 hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
-                        <Instagram className="w-2.5 h-2.5" />
-                      </a>
-                      <a href={field.head.twitter || '#'} className="w-5.5 h-5.5 rounded-full bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
-                        <XIcon className="w-2.5 h-2.5" />
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Right: Co-Director 2 (Slightly smaller circle) */}
-                  <div
-                    onClick={() => setSelectedMember(field.coDirector2)}
-                    className="flex flex-col items-center flex-1 cursor-pointer group text-center"
-                  >
-                    <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                      {field.coDirector2.photo ? (
-                        <img
-                          src={field.coDirector2.photo}
-                          alt={field.coDirector2.name}
-                          className="w-full h-full object-cover rounded-full"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full rounded-full bg-rose-50 text-rose-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
-                          {getMemberInitials(field.coDirector2.name)}
-                        </div>
-                      )}
-                    </div>
-                    {/* Circle Indicator Dot matching Reference 1000073077_5ad59d90.jpg */}
-                    <div className={`w-2 h-2 rounded-full ${field.dotColor2} mt-2 mb-1 shadow-2xs`} />
-                    <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
-                      Co-Director
-                    </span>
-                    <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
-                      {field.coDirector2.name}
-                    </h4>
-                    <p className="text-[9px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                      {field.coDirector2.role}
-                    </p>
-                    {/* Social Icons */}
-                    <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                      <a href={field.coDirector2.linkedin || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                        <Linkedin className="w-2.5 h-2.5" />
-                      </a>
-                      <a href={field.coDirector2.instagram || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-rose-500 hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                        <Instagram className="w-2.5 h-2.5" />
-                      </a>
-                      <a href={field.coDirector2.twitter || '#'} className="w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                        <XIcon className="w-2.5 h-2.5" />
-                      </a>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-            ))}
           </div>
 
           {/* Desktop Patron & Advisory Board Card */}
@@ -1193,7 +823,7 @@ export const TeamPage: React.FC = () => {
           {/* (Matching Reference 1000073062_b8184775.png)             */}
           {/* ======================================================== */}
           <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7 items-stretch">
-            {TEAM_MEMBERS.slice(0, 8).map((member) => (
+            {TEAM_MEMBERS.slice(0, 4).map((member) => (
               <div
                 key={member.id}
                 onClick={() => setSelectedMember(member)}

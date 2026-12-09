@@ -35,7 +35,7 @@ export const Footer: React.FC = () => {
             <div className="pt-2 text-xs text-slate-400 space-y-2">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[#B4232C] shrink-0" />
-                <span>Society Desk, Admin Block, UET Narowal Campus, Adda Siraj, Muridke-Narowal Road, Narowal</span>
+                <span>UET Narowal Campus, Adda Siraj, Muridke-Narowal Road, Narowal</span>
               </div>
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#B4232C] shrink-0" />
