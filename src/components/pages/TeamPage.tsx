@@ -1,276 +1,23 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { CoreTeamMember } from '../../types';
 import { Modal } from '../common/Modal';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
 import {
   Heart,
-  Droplets,
   ArrowRight,
   ShieldCheck,
   Mail,
   Phone,
   Linkedin,
   Instagram,
-  Sparkles,
-  MapPin,
   GraduationCap,
-  X
+  SlidersHorizontal,
 } from 'lucide-react';
 import heartInHandsImg from '../../assets/images/heart_in_hands.webp';
 import bloodDonorArmImg from '../../assets/images/blood_donor_arm.webp';
-import uetBloodCampImg from '../../assets/images/uet_blood_camp.webp';
-import bdsVolunteersImg from '../../assets/images/bds_team_volunteers.webp';
-import uetAwarenessRallyImg from '../../assets/images/uet_awareness_rally.webp';
-import emergencyTransitImg from '../../assets/images/emergency_blood_transit.webp';
-import uetCampusTowerImg from '../../assets/images/uet_campus_tower.webp';
 
-export interface TeamMember {
-  id: string;
-  name: string;
-  role: string;
-  department: string;
-  session: string;
-  bloodGroup: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
-  photo: string;
-  activityPhoto1: string;
-  activityPhoto2: string;
-  haloColor: string;
-  bio: string;
-  email: string;
-  phone: string;
-  doodleType: 'rays' | 'heart' | 'sparkle';
-  linkedin?: string;
-  instagram?: string;
-  twitter?: string;
-}
-
-export const TEAM_MEMBERS: TeamMember[] = [
-  {
-    id: 'mian-hamid-zahid',
-    name: 'Mian Hamid Zahid',
-    role: 'Treasurer',
-    department: 'Department of Electrical Engineering',
-    session: 'Session 2022-2026',
-    bloodGroup: 'O+',
-    photo: '',
-    activityPhoto1: uetBloodCampImg,
-    activityPhoto2: heartInHandsImg,
-    haloColor: 'bg-amber-200/80',
-    doodleType: 'rays',
-    bio: 'Manages society funds, donation drive budgets, financial transparency, and welfare resource allocation at BDS UET Narowal.',
-    email: 'hamid.treasurer@narowal.uet.edu.pk',
-    phone: '+92 301 8456123',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'ali-sher',
-    name: 'Ali Sher',
-    role: 'Mentor',
-    department: 'Department of Mechanical Engineering',
-    session: 'Session 2022-2026',
-    bloodGroup: 'B+',
-    photo: '',
-    activityPhoto1: uetAwarenessRallyImg,
-    activityPhoto2: uetCampusTowerImg,
-    haloColor: 'bg-purple-200/80',
-    doodleType: 'rays',
-    bio: 'Guides executive cabinet strategy, mentors student volunteers, and supports inter-departmental blood drive initiatives at BDS UET Narowal.',
-    email: 'alisher.mentor@narowal.uet.edu.pk',
-    phone: '+92 302 7654321',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'zainab-fatima',
-    name: 'Zainab Fatima',
-    role: 'Operations Lead',
-    department: 'Department of Computer Science',
-    session: 'Session 2023-2027',
-    bloodGroup: 'A+',
-    photo: '',
-    activityPhoto1: emergencyTransitImg,
-    activityPhoto2: bloodDonorArmImg,
-    haloColor: 'bg-sky-200/80',
-    doodleType: 'rays',
-    bio: 'Manages the 24/7 on-call emergency hospital dispatch desk, ensuring rapid donor cross-matching within 15–20 minutes.',
-    email: 'zainab.ops@narowal.uet.edu.pk',
-    phone: '+92 304 9876543',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'usama-raza',
-    name: 'Usama Raza',
-    role: 'Outreach Lead',
-    department: 'Department of Civil Engineering',
-    session: 'Session 2022-2026',
-    bloodGroup: 'O-',
-    photo: '',
-    activityPhoto1: bdsVolunteersImg,
-    activityPhoto2: uetAwarenessRallyImg,
-    haloColor: 'bg-rose-200/80',
-    doodleType: 'rays',
-    bio: 'Directs external relations with Punjab healthcare institutions, Rescue 1122, and regional blood transfusion services.',
-    email: 'usama.outreach@narowal.uet.edu.pk',
-    phone: '+92 300 4567890',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'dawud-malik',
-    name: 'Dawud Malik',
-    role: 'Co-Director Emergency',
-    department: 'Department of Computer Science',
-    session: 'Session 2023-2027',
-    bloodGroup: 'B+',
-    photo: '',
-    activityPhoto1: emergencyTransitImg,
-    activityPhoto2: bloodDonorArmImg,
-    haloColor: 'bg-emerald-200/80',
-    doodleType: 'rays',
-    bio: 'Coordinates urgent ambulance donor dispatch and hospital emergency response logistics across Narowal.',
-    email: 'dawud.emergency@narowal.uet.edu.pk',
-    phone: '+92 308 1122334',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'mahnoor-asif',
-    name: 'Mahnoor Asif',
-    role: 'Co-Director Visual Arts',
-    department: 'Department of Electrical Engineering',
-    session: 'Session 2023-2027',
-    bloodGroup: 'A+',
-    photo: '',
-    activityPhoto1: heartInHandsImg,
-    activityPhoto2: bdsVolunteersImg,
-    haloColor: 'bg-rose-200/80',
-    doodleType: 'heart',
-    bio: 'Produces multimedia stories, donor spotlight videos, and interactive campaign graphics for student awareness.',
-    email: 'mahnoor.media@narowal.uet.edu.pk',
-    phone: '+92 309 5566778',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'farhan-ali',
-    name: 'Farhan Ali',
-    role: 'Co-Director Field Ops',
-    department: 'Department of Mechanical Engineering',
-    session: 'Session 2022-2026',
-    bloodGroup: 'O-',
-    photo: '',
-    activityPhoto1: uetBloodCampImg,
-    activityPhoto2: uetCampusTowerImg,
-    haloColor: 'bg-sky-200/80',
-    doodleType: 'sparkle',
-    bio: 'Oversees mobile camp assembly, equipment sterilization, and volunteer refreshments during campus drives.',
-    email: 'farhan.field@narowal.uet.edu.pk',
-    phone: '+92 304 9988776',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'bilal-ahmed',
-    name: 'Ali Raza',
-    role: 'General Secretary',
-    department: 'Department of Civil Engineering',
-    session: 'Session 2022-2026',
-    bloodGroup: 'A+',
-    photo: '',
-    activityPhoto1: uetBloodCampImg,
-    activityPhoto2: uetCampusTowerImg,
-    haloColor: 'bg-red-200/80',
-    doodleType: 'rays',
-    bio: 'Coordinates executive council meetings, official documentation, society correspondence, and inter-wing governance at BDS UET Narowal.',
-    email: 'bilal.gensec@narowal.uet.edu.pk',
-    phone: '+92 301 5544332',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-  {
-    id: 'ayesha-tariq',
-    name: 'Ayesha Tariq',
-    role: 'Joint Secretary',
-    department: 'Department of Computer Science',
-    session: 'Session 2023-2027',
-    bloodGroup: 'O+',
-    photo: '',
-    activityPhoto1: heartInHandsImg,
-    activityPhoto2: bdsVolunteersImg,
-    haloColor: 'bg-amber-200/80',
-    doodleType: 'heart',
-    bio: 'Assists secretarial operations, manages volunteer onboarding records, and coordinates campus donor awareness schedules.',
-    email: 'ayesha.jsec@narowal.uet.edu.pk',
-    phone: '+92 303 6677889',
-    linkedin: 'https://linkedin.com',
-    instagram: 'https://instagram.com',
-    twitter: 'https://twitter.com',
-  },
-];
-
-export const PATRON_MEMBERS: TeamMember[] = [
-  {
-    id: 'ehsan-elahi',
-    name: 'Ehsan Elahi',
-    role: 'Vice President',
-    department: 'BDS UET Narowal',
-    session: 'BDS Executive Leadership',
-    bloodGroup: 'A+',
-    photo: '',
-    activityPhoto1: uetBloodCampImg,
-    activityPhoto2: bloodDonorArmImg,
-    haloColor: 'bg-emerald-200/80',
-    doodleType: 'rays',
-    bio: 'Supports executive leadership, coordinates society operations, and leads inter-departmental blood donation mobilization at BDS UET Narowal.',
-    email: 'ehsan.vp@narowal.uet.edu.pk',
-    phone: '+92 301 4455890',
-    linkedin: 'https://linkedin.com',
-  },
-  {
-    id: 'rana-arham',
-    name: 'Rana Arham',
-    role: 'President BDS',
-    department: 'BDS UET Narowal',
-    session: 'BDS Executive Leadership',
-    bloodGroup: 'O+',
-    photo: '',
-    activityPhoto1: uetCampusTowerImg,
-    activityPhoto2: bdsVolunteersImg,
-    haloColor: 'bg-red-200/80',
-    doodleType: 'rays',
-    bio: 'Leads overall strategic vision, emergency hospital partnerships, campus donation drives, and volunteer coordination at BDS UET Narowal.',
-    email: 'rana.arham@narowal.uet.edu.pk',
-    phone: '+92 300 9200510',
-    linkedin: 'https://linkedin.com',
-  },
-  {
-    id: 'narien-amina',
-    name: 'Narien Amina',
-    role: 'Female Vice President',
-    department: 'BDS UET Narowal',
-    session: 'BDS Executive Leadership',
-    bloodGroup: 'B+',
-    photo: '',
-    activityPhoto1: uetAwarenessRallyImg,
-    activityPhoto2: emergencyTransitImg,
-    haloColor: 'bg-blue-200/80',
-    doodleType: 'sparkle',
-    bio: 'Oversees female wing coordination, women donor outreach, and inclusive campus blood donation and health screening initiatives.',
-    email: 'narien.fvp@narowal.uet.edu.pk',
-    phone: '+92 300 1234567',
-    linkedin: 'https://linkedin.com',
-  },
-];
+export type TeamMember = CoreTeamMember;
 
 const getMemberInitials = (name: string) =>
   name
@@ -288,8 +35,26 @@ const XIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) 
 );
 
 export const TeamPage: React.FC = () => {
-  const { navigate } = useApp();
+  const { navigate, coreTeamMembers, currentRole } = useApp();
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
+
+  const leadershipMembers = coreTeamMembers.filter((m) => m.section === 'leadership');
+  const coreMembers = coreTeamMembers.filter((m) => m.section === 'core');
+  const secretariatMembers = coreTeamMembers.filter((m) => m.section === 'secretariat');
+  const operationsMembers = coreTeamMembers.filter((m) => m.section === 'operations');
+  const outreachMembers = coreTeamMembers.filter((m) => m.section === 'outreach');
+
+  // Preserve classic podium ordering (left, center spotlight, right) when 3+ leadership members exist
+  const podiumLeft = leadershipMembers.length >= 3 ? leadershipMembers[0] : null;
+  const podiumCenter =
+    leadershipMembers.length >= 3 ? leadershipMembers[1] : leadershipMembers[0] || null;
+  const podiumRight =
+    leadershipMembers.length >= 3
+      ? leadershipMembers[2]
+      : leadershipMembers.length === 2
+      ? leadershipMembers[1]
+      : null;
+  const extraLeadership = leadershipMembers.slice(3);
 
   return (
     <div className="bg-[#FAF8F5] min-h-screen text-slate-900 selection:bg-red-100 selection:text-red-900 overflow-hidden" id="bds-meet-our-team-page">
@@ -444,487 +209,895 @@ export const TeamPage: React.FC = () => {
             <p className="text-xs sm:text-sm text-slate-500 mt-1.5 font-medium">
               Different roles. Same goal — to save lives.
             </p>
+            {currentRole === 'admin' && (
+              <button
+                type="button"
+                onClick={() => navigate('admin')}
+                className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-[#B4232C] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                id="team-page-manage-core-btn"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Manage Core Team &amp; Photos in Admin Console</span>
+              </button>
+            )}
           </div>
 
           {/* ======================================================== */}
-          {/* 4A. MOBILE PHONE VIEW                                     */}
-          {/* - Executive Duo Card (President & Vice President)         */}
-          {/* - Field Cards: 3 Persons in Circle Form (Mid Director,     */}
-          {/*   2 Side Co-Directors matching 1000073077_5ad59d90.jpg)   */}
+          {/* 4A. MOBILE PHONE VIEW                                    */}
           {/* ======================================================== */}
           <div className="md:hidden flex flex-col space-y-6 sm:space-y-8 py-3 px-1 sm:px-2" id="team-mobile-trefoil-stream">
             
             {/* 0. Patron & Advisory Board Card (Above Executive Leadership) */}
-            <div
-              id="mobile-team-cluster-patron-advisory"
-              className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden select-none"
-            >
-              {/* Category Header */}
-              <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
-                  <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
-                    Executive Leadership
-                  </span>
-                </div>
-              </div>
-
-              {/* 3 Circular Portraits: Left (Medical Advisor), Mid (Patron-in-Chief), Right (Faculty Advisor) */}
-              <div className="flex items-end justify-center gap-2.5 sm:gap-4 my-2 px-1">
-                {/* Left: Medical Advisor */}
-                <div
-                  onClick={() => setSelectedMember(PATRON_MEMBERS[0])}
-                  className="flex flex-col items-center flex-1 cursor-pointer group text-center"
-                >
-                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                    {PATRON_MEMBERS[0].photo ? (
-                      <img
-                        src={PATRON_MEMBERS[0].photo}
-                        alt={PATRON_MEMBERS[0].name}
-                        className="w-full h-full object-cover rounded-full"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
-                        {getMemberInitials(PATRON_MEMBERS[0].name)}
-                      </div>
-                    )}
+            {leadershipMembers.length > 0 && (
+              <div
+                id="mobile-team-cluster-patron-advisory"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden select-none"
+              >
+                {/* Category Header */}
+                <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
+                    <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                      Executive Leadership
+                    </span>
                   </div>
-                  <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2 mb-1 shadow-2xs" />
-                  <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
-                    {PATRON_MEMBERS[0].role}
-                  </span>
-                  <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
-                    {PATRON_MEMBERS[0].name}
-                  </h4>
                 </div>
 
-                {/* Mid: President BDS (Elevated larger circle) */}
-                <div
-                  onClick={() => setSelectedMember(PATRON_MEMBERS[1])}
-                  className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-3 z-10"
-                >
-                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
-                    {PATRON_MEMBERS[1].photo ? (
-                      <img
-                        src={PATRON_MEMBERS[1].photo}
-                        alt={PATRON_MEMBERS[1].name}
-                        className="w-full h-full object-cover rounded-full"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
-                        {getMemberInitials(PATRON_MEMBERS[1].name)}
+                {/* 3 Circular Portraits: Left, Center Spotlight, Right */}
+                <div className="flex items-end justify-center gap-2.5 sm:gap-4 my-2 px-1">
+                  {podiumLeft && (
+                    <div
+                      onClick={() => setSelectedMember(podiumLeft)}
+                      className="flex flex-col items-center flex-1 cursor-pointer group text-center"
+                    >
+                      <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
+                        {podiumLeft.photo ? (
+                          <img
+                            src={podiumLeft.photo}
+                            alt={podiumLeft.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover rounded-full"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
+                            {getMemberInitials(podiumLeft.name)}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2 mb-1 shadow-2xs" />
-                  <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60">
-                    {PATRON_MEMBERS[1].role}
-                  </span>
-                  <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
-                    {PATRON_MEMBERS[1].name}
-                  </h4>
-                </div>
-
-                {/* Right: Female Vice President */}
-                <div
-                  onClick={() => setSelectedMember(PATRON_MEMBERS[2])}
-                  className="flex flex-col items-center flex-1 cursor-pointer group text-center"
-                >
-                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                    {PATRON_MEMBERS[2].photo ? (
-                      <img
-                        src={PATRON_MEMBERS[2].photo}
-                        alt={PATRON_MEMBERS[2].name}
-                        className="w-full h-full object-cover rounded-full"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="w-full h-full rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
-                        {getMemberInitials(PATRON_MEMBERS[2].name)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 mb-1 shadow-2xs" />
-                  <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
-                    {PATRON_MEMBERS[2].role}
-                  </span>
-                  <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
-                    {PATRON_MEMBERS[2].name}
-                  </h4>
-                </div>
-              </div>
-            </div>
-
-            {/* 1. Executive Leadership Duo Card (President & Vice President) */}
-            <div
-              id="mobile-team-cluster-areeba-khan"
-              className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
-            >
-              {/* Category Header */}
-              <div className="flex items-center justify-between mb-3 px-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#B4232C]" />
-                  <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
-                    Executive Leadership
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60">
-                  Cabinet Heads
-                </span>
-              </div>
-
-              {/* Two Persons: Mian Hamid Zahid (Treasurer) & Ali Sher (Mentor) with details & icons ON image */}
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                {[TEAM_MEMBERS[0], TEAM_MEMBERS[1]].map((member) => (
-                  <div
-                    key={member.id}
-                    onClick={() => setSelectedMember(member)}
-                    className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
-                  >
-                    {member.photo ? (
-                      <img
-                        src={member.photo}
-                        alt={member.name}
-                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
-                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
-                          {getMemberInitials(member.name)}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Top Badges Written Directly ON The Image */}
-                    <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
-                      <span
-                        className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                          member.role === 'Treasurer'
-                            ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
-                            : 'bg-slate-900/90 text-white ring-1 ring-white/30'
-                        }`}
-                      >
-                        {member.role}
+                      <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2 mb-1 shadow-2xs" />
+                      <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
+                        {podiumLeft.role}
                       </span>
-                    </div>
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
-
-                    {/* All Details & Icons Written DIRECTLY ON The Image */}
-                    <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
-                      <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
-                        {member.name}
+                      <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
+                        {podiumLeft.name}
                       </h4>
+                      {podiumLeft.department && (
+                        <p className="text-[9px] sm:text-[10px] font-medium text-slate-500 leading-tight mt-0.5 line-clamp-2">
+                          {podiumLeft.department}
+                        </p>
+                      )}
+                      {podiumLeft.session && (
+                        <p className="text-[8.5px] sm:text-[9px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {podiumLeft.session}
+                        </p>
+                      )}
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                  )}
 
-            {/* 1B. Second Executive Duo Card (General Secretary & Joint Secretary) */}
-            <div
-              id="mobile-team-cluster-secretariat"
-              className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
-            >
-              {/* Category Header */}
-              <div className="flex items-center justify-between mb-3 px-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#B4232C]" />
-                  <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
-                    Executive Cabinet
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60">
-                  Secretariat
-                </span>
-              </div>
-
-              {/* Two Persons: General Secretary & Joint Secretary with details & icons ON image */}
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                {TEAM_MEMBERS.filter((m) => m.id === 'bilal-ahmed' || m.id === 'ayesha-tariq').map((member) => (
-                  <div
-                    key={member.id}
-                    onClick={() => setSelectedMember(member)}
-                    className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
-                  >
-                    {member.photo ? (
-                      <img
-                        src={member.photo}
-                        alt={member.name}
-                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
-                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
-                          {getMemberInitials(member.name)}
-                        </div>
+                  {podiumCenter && (
+                    <div
+                      onClick={() => setSelectedMember(podiumCenter)}
+                      className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-3 z-10"
+                    >
+                      <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
+                        {podiumCenter.photo ? (
+                          <img
+                            src={podiumCenter.photo}
+                            alt={podiumCenter.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover rounded-full"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
+                            {getMemberInitials(podiumCenter.name)}
+                          </div>
+                        )}
                       </div>
-                    )}
-
-                    {/* Top Badges Written Directly ON The Image */}
-                    <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
-                      <span
-                        className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                          member.role === 'General Secretary'
-                            ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
-                            : 'bg-slate-900/90 text-white ring-1 ring-white/30'
-                        }`}
-                      >
-                        {member.role}
+                      <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2 mb-1 shadow-2xs" />
+                      <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60">
+                        {podiumCenter.role}
                       </span>
-                    </div>
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
-
-                    {/* All Details & Icons Written DIRECTLY ON The Image */}
-                    <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
-                      <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
-                        {member.name}
+                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
+                        {podiumCenter.name}
                       </h4>
+                      {podiumCenter.department && (
+                        <p className="text-[9.5px] sm:text-[10.5px] font-medium text-slate-600 leading-tight mt-0.5 line-clamp-2">
+                          {podiumCenter.department}
+                        </p>
+                      )}
+                      {podiumCenter.session && (
+                        <p className="text-[8.5px] sm:text-[9.5px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {podiumCenter.session}
+                        </p>
+                      )}
                     </div>
+                  )}
+
+                  {podiumRight && (
+                    <div
+                      onClick={() => setSelectedMember(podiumRight)}
+                      className="flex flex-col items-center flex-1 cursor-pointer group text-center"
+                    >
+                      <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
+                        {podiumRight.photo ? (
+                          <img
+                            src={podiumRight.photo}
+                            alt={podiumRight.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover rounded-full"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
+                            {getMemberInitials(podiumRight.name)}
+                          </div>
+                        )}
+                      </div>
+                      <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 mb-1 shadow-2xs" />
+                      <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
+                        {podiumRight.role}
+                      </span>
+                      <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
+                        {podiumRight.name}
+                      </h4>
+                      {podiumRight.department && (
+                        <p className="text-[9px] sm:text-[10px] font-medium text-slate-500 leading-tight mt-0.5 line-clamp-2">
+                          {podiumRight.department}
+                        </p>
+                      )}
+                      {podiumRight.session && (
+                        <p className="text-[8.5px] sm:text-[9px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {podiumRight.session}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Additional Leadership Members (if Admin adds more) */}
+                {extraLeadership.length > 0 && (
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap justify-center gap-4">
+                    {extraLeadership.map((member) => (
+                      <div
+                        key={member.id}
+                        onClick={() => setSelectedMember(member)}
+                        className="flex flex-col items-center w-24 cursor-pointer group text-center"
+                      >
+                        <div className="w-16 h-16 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm overflow-hidden">
+                          {member.photo ? (
+                            <img
+                              src={member.photo}
+                              alt={member.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover rounded-full"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-extrabold text-sm">
+                              {getMemberInitials(member.name)}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400 mt-1.5 line-clamp-1">
+                          {member.role}
+                        </span>
+                        <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] leading-tight mt-0.5">
+                          {member.name}
+                        </h4>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
-            </div>
+            )}
+
+            {/* 1. Core Team & Cabinet Leads Card */}
+            {coreMembers.length > 0 && (
+              <div
+                id="mobile-team-cluster-areeba-khan"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+              >
+                {/* Core Team Cards */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                  {coreMembers.map((member, idx) => (
+                    <div
+                      key={member.id}
+                      onClick={() => setSelectedMember(member)}
+                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                    >
+                      {member.photo ? (
+                        <img
+                          src={member.photo}
+                          alt={member.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                            {getMemberInitials(member.name)}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Top Badge */}
+                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+                        <span
+                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
+                            idx % 2 === 0
+                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
+                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
+                          }`}
+                        >
+                          {member.role}
+                        </span>
+                      </div>
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
+
+                      {/* Name Overlay */}
+                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
+                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
+                          {member.name}
+                        </h4>
+                        {member.department && (
+                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
+                            {member.department}
+                          </p>
+                        )}
+                        {member.session && (
+                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
+                            {member.session}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 1B. Executive Cabinet / Secretariat Card */}
+            {secretariatMembers.length > 0 && (
+              <div
+                id="mobile-team-cluster-secretariat"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+              >
+                {/* Secretariat Cards */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                  {secretariatMembers.map((member, idx) => (
+                    <div
+                      key={member.id}
+                      onClick={() => setSelectedMember(member)}
+                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                    >
+                      {member.photo ? (
+                        <img
+                          src={member.photo}
+                          alt={member.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                            {getMemberInitials(member.name)}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Top Badge */}
+                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+                        <span
+                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
+                            idx % 2 === 0
+                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
+                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
+                          }`}
+                        >
+                          {member.role}
+                        </span>
+                      </div>
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+
+                      {/* Name Overlay */}
+                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
+                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
+                          {member.name}
+                        </h4>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 1C. Emergency & Operations Wing Card */}
+            {operationsMembers.length > 0 && (
+              <div
+                id="mobile-team-cluster-operations"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+              >
+                {/* Operations Cards */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                  {operationsMembers.map((member, idx) => (
+                    <div
+                      key={member.id}
+                      onClick={() => setSelectedMember(member)}
+                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                    >
+                      {member.photo ? (
+                        <img
+                          src={member.photo}
+                          alt={member.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                            {getMemberInitials(member.name)}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Top Badge */}
+                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+                        <span
+                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
+                            idx % 2 === 0
+                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
+                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
+                          }`}
+                        >
+                          {member.role}
+                        </span>
+                      </div>
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+
+                      {/* Name Overlay */}
+                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
+                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
+                          {member.name}
+                        </h4>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 1D. Media & Outreach Wing Card */}
+            {outreachMembers.length > 0 && (
+              <div
+                id="mobile-team-cluster-outreach"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+              >
+                {/* Outreach Cards */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                  {outreachMembers.map((member, idx) => (
+                    <div
+                      key={member.id}
+                      onClick={() => setSelectedMember(member)}
+                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                    >
+                      {member.photo ? (
+                        <img
+                          src={member.photo}
+                          alt={member.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                            {getMemberInitials(member.name)}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Top Badge */}
+                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+                        <span
+                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
+                            idx % 2 === 0
+                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
+                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
+                          }`}
+                        >
+                          {member.role}
+                        </span>
+                      </div>
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+
+                      {/* Name Overlay */}
+                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
+                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
+                          {member.name}
+                        </h4>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
           </div>
 
           {/* Desktop Patron & Advisory Board Card */}
-          <div className="hidden md:block max-w-3xl mx-auto mb-10 bg-white/95 backdrop-blur-sm rounded-3xl p-6 sm:p-7 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 px-1">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
-                <span className="font-extrabold text-lg sm:text-xl text-slate-900 tracking-tight">
-                  Patron &amp; Advisory Board
+          {leadershipMembers.length > 0 && (
+            <div className="hidden md:block max-w-3xl mx-auto mb-10 bg-white/95 backdrop-blur-sm rounded-3xl p-6 sm:p-7 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80">
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 px-1">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
+                  <span className="font-extrabold text-lg sm:text-xl text-slate-900 tracking-tight">
+                    Patron &amp; Advisory Board
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200/60">
+                  Faculty Mentors &amp; Leadership
                 </span>
               </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200/60">
-                Faculty Mentors &amp; Leadership
-              </span>
+
+              <div className="flex items-end justify-center gap-6 sm:gap-10 my-2">
+                {podiumLeft && (
+                  <div
+                    onClick={() => setSelectedMember(podiumLeft)}
+                    className="flex flex-col items-center flex-1 cursor-pointer group text-center"
+                  >
+                    <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
+                      {podiumLeft.photo ? (
+                        <img
+                          src={podiumLeft.photo}
+                          alt={podiumLeft.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover rounded-full"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-xl sm:text-2xl tracking-tight">
+                          {getMemberInitials(podiumLeft.name)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2.5 mb-1 shadow-2xs" />
+                    <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
+                      {podiumLeft.role}
+                    </span>
+                    <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
+                      {podiumLeft.name}
+                    </h4>
+                    <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
+                      {podiumLeft.department}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <a href={podiumLeft.linkedin || '#'} target="_blank" rel="noopener noreferrer" className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
+                        <Linkedin className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {podiumCenter && (
+                  <div
+                    onClick={() => setSelectedMember(podiumCenter)}
+                    className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-4 z-10"
+                  >
+                    <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
+                      {podiumCenter.photo ? (
+                        <img
+                          src={podiumCenter.photo}
+                          alt={podiumCenter.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover rounded-full"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-2xl sm:text-3xl tracking-tight">
+                          {getMemberInitials(podiumCenter.name)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2.5 mb-1 shadow-2xs" />
+                    <span className="text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200/60">
+                      {podiumCenter.role}
+                    </span>
+                    <h4 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
+                      {podiumCenter.name}
+                    </h4>
+                    <p className="text-[11px] text-slate-600 font-semibold line-clamp-1 mt-0.5">
+                      {podiumCenter.department}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <a href={podiumCenter.linkedin || '#'} target="_blank" rel="noopener noreferrer" className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
+                        <Linkedin className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {podiumRight && (
+                  <div
+                    onClick={() => setSelectedMember(podiumRight)}
+                    className="flex flex-col items-center flex-1 cursor-pointer group text-center"
+                  >
+                    <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
+                      {podiumRight.photo ? (
+                        <img
+                          src={podiumRight.photo}
+                          alt={podiumRight.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover rounded-full"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-extrabold text-xl sm:text-2xl tracking-tight">
+                          {getMemberInitials(podiumRight.name)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="w-2 h-2 rounded-full bg-blue-500 mt-2.5 mb-1 shadow-2xs" />
+                    <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
+                      {podiumRight.role}
+                    </span>
+                    <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
+                      {podiumRight.name}
+                    </h4>
+                    <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
+                      {podiumRight.department}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
+                      <a href={podiumRight.linkedin || '#'} target="_blank" rel="noopener noreferrer" className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
+                        <Linkedin className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {extraLeadership.length > 0 && (
+                <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-start justify-center gap-8">
+                  {extraLeadership.map((member) => (
+                    <div
+                      key={member.id}
+                      onClick={() => setSelectedMember(member)}
+                      className="flex flex-col items-center w-36 cursor-pointer group text-center"
+                    >
+                      <div className="relative w-20 h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-[#B4232C] transition-all duration-300 overflow-hidden">
+                        {member.photo ? (
+                          <img
+                            src={member.photo}
+                            alt={member.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover rounded-full"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-extrabold text-xl">
+                            {getMemberInitials(member.name)}
+                          </div>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400 mt-2.5">
+                        {member.role}
+                      </span>
+                      <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
+                        {member.name}
+                      </h4>
+                      <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
+                        {member.department}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-
-            <div className="flex items-end justify-center gap-6 sm:gap-10 my-2">
-              {/* Left: Vice President */}
-              <div
-                onClick={() => setSelectedMember(PATRON_MEMBERS[0])}
-                className="flex flex-col items-center flex-1 cursor-pointer group text-center"
-              >
-                <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                  {PATRON_MEMBERS[0].photo ? (
-                    <img
-                      src={PATRON_MEMBERS[0].photo}
-                      alt={PATRON_MEMBERS[0].name}
-                      className="w-full h-full object-cover rounded-full"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-xl sm:text-2xl tracking-tight">
-                      {getMemberInitials(PATRON_MEMBERS[0].name)}
-                    </div>
-                  )}
-                </div>
-                <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2.5 mb-1 shadow-2xs" />
-                <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
-                  {PATRON_MEMBERS[0].role}
-                </span>
-                <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
-                  {PATRON_MEMBERS[0].name}
-                </h4>
-                <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                  {PATRON_MEMBERS[0].department}
-                </p>
-                <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
-                  <a href={PATRON_MEMBERS[0].linkedin || '#'} className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                    <Linkedin className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-
-              {/* Mid: President BDS */}
-              <div
-                onClick={() => setSelectedMember(PATRON_MEMBERS[1])}
-                className="flex flex-col items-center flex-1 cursor-pointer group text-center -mt-4 z-10"
-              >
-                <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
-                  {PATRON_MEMBERS[1].photo ? (
-                    <img
-                      src={PATRON_MEMBERS[1].photo}
-                      alt={PATRON_MEMBERS[1].name}
-                      className="w-full h-full object-cover rounded-full"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-2xl sm:text-3xl tracking-tight">
-                      {getMemberInitials(PATRON_MEMBERS[1].name)}
-                    </div>
-                  )}
-                </div>
-                <div className="w-2.5 h-2.5 rounded-full bg-[#B4232C] mt-2.5 mb-1 shadow-2xs" />
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200/60">
-                  {PATRON_MEMBERS[1].role}
-                </span>
-                <h4 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1">
-                  {PATRON_MEMBERS[1].name}
-                </h4>
-                <p className="text-[11px] text-slate-600 font-semibold line-clamp-1 mt-0.5">
-                  {PATRON_MEMBERS[1].department}
-                </p>
-                <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
-                  <a href={PATRON_MEMBERS[1].linkedin || '#'} className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-500 shadow-2xs flex items-center justify-center transition-all">
-                    <Linkedin className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-
-              {/* Right: Female Vice President */}
-              <div
-                onClick={() => setSelectedMember(PATRON_MEMBERS[2])}
-                className="flex flex-col items-center flex-1 cursor-pointer group text-center"
-              >
-                <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
-                  {PATRON_MEMBERS[2].photo ? (
-                    <img
-                      src={PATRON_MEMBERS[2].photo}
-                      alt={PATRON_MEMBERS[2].name}
-                      className="w-full h-full object-cover rounded-full"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-extrabold text-xl sm:text-2xl tracking-tight">
-                      {getMemberInitials(PATRON_MEMBERS[2].name)}
-                    </div>
-                  )}
-                </div>
-                <div className="w-2 h-2 rounded-full bg-blue-500 mt-2.5 mb-1 shadow-2xs" />
-                <span className="text-[10px] font-bold uppercase tracking-tight text-slate-400">
-                  {PATRON_MEMBERS[2].role}
-                </span>
-                <h4 className="font-bold text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
-                  {PATRON_MEMBERS[2].name}
-                </h4>
-                <p className="text-[10px] text-slate-500 font-medium line-clamp-1 mt-0.5">
-                  {PATRON_MEMBERS[2].department}
-                </p>
-                <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
-                  <a href={PATRON_MEMBERS[2].linkedin || '#'} className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#0077B5] hover:text-white text-slate-400 flex items-center justify-center transition-all">
-                    <Linkedin className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
+          )}
 
           {/* ======================================================== */}
-          {/* 4B. DESKTOP VIEW: The 8 Team Members Grid (4x2)          */}
-          {/* (Matching Reference 1000073062_b8184775.png)             */}
+          {/* 4B. DESKTOP VIEW: Dynamic Core Team Grid                 */}
           {/* ======================================================== */}
-          <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7 items-stretch">
-            {TEAM_MEMBERS.slice(0, 4).map((member) => (
-              <div
-                key={member.id}
-                onClick={() => setSelectedMember(member)}
-                className="group relative bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.05),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 hover:border-red-200 hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between items-center text-center cursor-pointer overflow-hidden"
-                id={`team-card-${member.id}`}
-              >
-                
-                {/* Top Subtle Hover Accent Bar */}
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#B4232C] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+          {coreMembers.length > 0 && (
+            <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7 items-stretch">
+              {coreMembers.map((member) => (
+                <div
+                  key={member.id}
+                  onClick={() => setSelectedMember(member)}
+                  className="group relative bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.05),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 hover:border-red-200 hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between items-center text-center cursor-pointer overflow-hidden"
+                  id={`team-card-${member.id}`}
+                >
+                  {/* Top Subtle Hover Accent Bar */}
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#B4232C] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
-                {/* Member Portrait / Initials Emblem in Warm Peach Backdrop */}
-                <div className="relative w-full aspect-[4/4] rounded-2xl overflow-hidden mb-4 bg-gradient-to-b from-[#FDEEE9] to-[#FDF4F0] flex items-center justify-center select-none">
-                  
-                  {/* Red Doodle Sparks/Heart accent in top right of card */}
-                  <div className="absolute top-2.5 right-2.5 z-20 pointer-events-none opacity-85 group-hover:scale-110 group-hover:opacity-100 transition-transform">
-                    {member.doodleType === 'heart' ? (
-                      <svg className="w-5 h-5 text-[#B4232C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                      </svg>
+                  {/* Member Portrait / Initials Emblem */}
+                  <div className="relative w-full aspect-[4/4] rounded-2xl overflow-hidden mb-4 bg-gradient-to-b from-[#FDEEE9] to-[#FDF4F0] flex items-center justify-center select-none">
+                    {/* Red Doodle Sparks/Heart accent */}
+                    <div className="absolute top-2.5 right-2.5 z-20 pointer-events-none opacity-85 group-hover:scale-110 group-hover:opacity-100 transition-transform">
+                      {member.doodleType === 'heart' ? (
+                        <svg className="w-5 h-5 text-[#B4232C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                        </svg>
+                      ) : (
+                        <svg className="w-5 h-5 text-[#B4232C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                          <line x1="12" y1="3" x2="12" y2="7" />
+                          <line x1="6" y1="6" x2="9" y2="9" />
+                          <line x1="3" y1="12" x2="7" y2="12" />
+                        </svg>
+                      )}
+                    </div>
+
+                    {member.photo ? (
+                      <>
+                        <img
+                          src={member.photo}
+                          alt={member.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" />
+                      </>
                     ) : (
-                      <svg className="w-5 h-5 text-[#B4232C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                        <line x1="12" y1="3" x2="12" y2="7" />
-                        <line x1="6" y1="6" x2="9" y2="9" />
-                        <line x1="3" y1="12" x2="7" y2="12" />
-                      </svg>
+                      <div className="flex flex-col items-center justify-center gap-2.5 p-4">
+                        <div className="w-24 h-24 rounded-full bg-white/95 border-2 border-[#B4232C]/20 shadow-md ring-4 ring-red-100/70 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                          <span className="font-black text-2xl sm:text-3xl text-[#B4232C] tracking-tight">
+                            {getMemberInitials(member.name)}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#B4232C]/80 bg-white/85 px-2.5 py-0.5 rounded-full border border-red-200/60">
+                          {member.bloodGroup} Donor
+                        </span>
+                      </div>
                     )}
                   </div>
 
-                  {member.photo ? (
-                    <>
-                      <img
-                        src={member.photo}
-                        alt={member.name}
-                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" />
-                    </>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center gap-2.5 p-4">
-                      <div className="w-24 h-24 rounded-full bg-white/95 border-2 border-[#B4232C]/20 shadow-md ring-4 ring-red-100/70 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
-                        <span className="font-black text-2xl sm:text-3xl text-[#B4232C] tracking-tight">
-                          {getMemberInitials(member.name)}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#B4232C]/80 bg-white/85 px-2.5 py-0.5 rounded-full border border-red-200/60">
-                        {member.bloodGroup} Donor
-                      </span>
-                    </div>
-                  )}
+                  {/* Member Details */}
+                  <div className="w-full">
+                    <h3 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight group-hover:text-[#B4232C] transition-colors leading-snug">
+                      {member.name}
+                    </h3>
+                    <p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
+                      {member.role}
+                    </p>
+                  </div>
+
+                  {/* Social Media Link Buttons */}
+                  <div className="flex items-center justify-center gap-2 mt-4 pt-3 border-t border-slate-100 w-full" onClick={(e) => e.stopPropagation()}>
+                    <a
+                      href={member.linkedin || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Connect with ${member.name} on LinkedIn`}
+                      className="w-7 h-7 rounded-full bg-slate-50 hover:bg-[#0077B5] text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                    >
+                      <Linkedin className="w-3.5 h-3.5" />
+                    </a>
+
+                    <a
+                      href={member.instagram || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Follow ${member.name} on Instagram`}
+                      className="w-7 h-7 rounded-full bg-slate-50 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                    >
+                      <Instagram className="w-3.5 h-3.5" />
+                    </a>
+
+                    <a
+                      href={member.twitter || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Follow ${member.name} on X`}
+                      className="w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-900 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                    >
+                      <XIcon className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
                 </div>
+              ))}
+            </div>
+          )}
 
-                {/* Member Details */}
-                <div className="w-full">
-                  <h3 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight group-hover:text-[#B4232C] transition-colors leading-snug">
-                    {member.name}
-                  </h3>
-                  <p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
-                    {member.role}
-                  </p>
-                </div>
-
-                {/* Social Media Link Buttons (in, ig, x) matching Image 2 */}
-                <div className="flex items-center justify-center gap-2 mt-4 pt-3 border-t border-slate-100 w-full" onClick={(e) => e.stopPropagation()}>
-                  {/* LinkedIn */}
-                  <a
-                    href={member.linkedin || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`Connect with ${member.name} on LinkedIn`}
-                    className="w-7 h-7 rounded-full bg-slate-50 hover:bg-[#0077B5] text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
-                  >
-                    <Linkedin className="w-3.5 h-3.5" />
-                  </a>
-
-                  {/* Instagram */}
-                  <a
-                    href={member.instagram || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`Follow ${member.name} on Instagram`}
-                    className="w-7 h-7 rounded-full bg-slate-50 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
-                  >
-                    <Instagram className="w-3.5 h-3.5" />
-                  </a>
-
-                  {/* X (Twitter) */}
-                  <a
-                    href={member.twitter || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`Follow ${member.name} on X`}
-                    className="w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-900 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
-                  >
-                    <XIcon className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-
+          {/* Desktop Executive Secretariat Row */}
+          {secretariatMembers.length > 0 && (
+            <div className="hidden md:block mt-10">
+              <div className="flex items-center justify-center gap-2 mb-5">
+                <span className="w-2 h-2 rounded-full bg-[#B4232C]" />
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                  Executive Cabinet &amp; Secretariat
+                </span>
               </div>
-            ))}
-          </div>
+              <div className="flex flex-wrap justify-center gap-6 sm:gap-7">
+                {secretariatMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    onClick={() => setSelectedMember(member)}
+                    className="w-64 group relative bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.05),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 hover:border-red-200 hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between items-center text-center cursor-pointer overflow-hidden"
+                    id={`team-card-${member.id}`}
+                  >
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#B4232C] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+
+                    <div className="relative w-full aspect-[4/4] rounded-2xl overflow-hidden mb-4 bg-gradient-to-b from-[#FDEEE9] to-[#FDF4F0] flex items-center justify-center select-none">
+                      {member.photo ? (
+                        <>
+                          <img
+                            src={member.photo}
+                            alt={member.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" />
+                        </>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2.5 p-4">
+                          <div className="w-24 h-24 rounded-full bg-white/95 border-2 border-[#B4232C]/20 shadow-md ring-4 ring-red-100/70 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                            <span className="font-black text-2xl sm:text-3xl text-[#B4232C] tracking-tight">
+                              {getMemberInitials(member.name)}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#B4232C]/80 bg-white/85 px-2.5 py-0.5 rounded-full border border-red-200/60">
+                            {member.bloodGroup} Donor
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="w-full">
+                      <h3 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight group-hover:text-[#B4232C] transition-colors leading-snug">
+                        {member.name}
+                      </h3>
+                      <p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
+                        {member.role}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-2 mt-4 pt-3 border-t border-slate-100 w-full" onClick={(e) => e.stopPropagation()}>
+                      <a
+                        href={member.linkedin || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Connect with ${member.name} on LinkedIn`}
+                        className="w-7 h-7 rounded-full bg-slate-50 hover:bg-[#0077B5] text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                      >
+                        <Linkedin className="w-3.5 h-3.5" />
+                      </a>
+
+                      <a
+                        href={member.instagram || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Follow ${member.name} on Instagram`}
+                        className="w-7 h-7 rounded-full bg-slate-50 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                      >
+                        <Instagram className="w-3.5 h-3.5" />
+                      </a>
+
+                      <a
+                        href={member.twitter || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Follow ${member.name} on X`}
+                        className="w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-900 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                      >
+                        <XIcon className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Desktop Operations & Outreach Wings Row */}
+          {(operationsMembers.length > 0 || outreachMembers.length > 0) && (
+            <div className="hidden md:block mt-10">
+              <div className="flex items-center justify-center gap-2 mb-5">
+                <span className="w-2 h-2 rounded-full bg-[#B4232C]" />
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                  Media, Advisory &amp; BMT Directorate
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-center gap-6 sm:gap-7">
+                {[...operationsMembers, ...outreachMembers].map((member) => (
+                  <div
+                    key={member.id}
+                    onClick={() => setSelectedMember(member)}
+                    className="w-64 group relative bg-white rounded-3xl p-5 sm:p-6 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.05),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 hover:border-red-200 hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between items-center text-center cursor-pointer overflow-hidden"
+                    id={`team-card-${member.id}`}
+                  >
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#B4232C] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+
+                    <div className="relative w-full aspect-[4/4] rounded-2xl overflow-hidden mb-4 bg-gradient-to-b from-[#FDEEE9] to-[#FDF4F0] flex items-center justify-center select-none">
+                      {member.photo ? (
+                        <>
+                          <img
+                            src={member.photo}
+                            alt={member.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" />
+                        </>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2.5 p-4">
+                          <div className="w-24 h-24 rounded-full bg-white/95 border-2 border-[#B4232C]/20 shadow-md ring-4 ring-red-100/70 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                            <span className="font-black text-2xl sm:text-3xl text-[#B4232C] tracking-tight">
+                              {getMemberInitials(member.name)}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#B4232C]/80 bg-white/85 px-2.5 py-0.5 rounded-full border border-red-200/60">
+                            {member.bloodGroup} Donor
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="w-full">
+                      <h3 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight group-hover:text-[#B4232C] transition-colors leading-snug">
+                        {member.name}
+                      </h3>
+                      <p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
+                        {member.role}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-2 mt-4 pt-3 border-t border-slate-100 w-full" onClick={(e) => e.stopPropagation()}>
+                      <a
+                        href={member.linkedin || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Connect with ${member.name} on LinkedIn`}
+                        className="w-7 h-7 rounded-full bg-slate-50 hover:bg-[#0077B5] text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                      >
+                        <Linkedin className="w-3.5 h-3.5" />
+                      </a>
+
+                      <a
+                        href={member.instagram || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Follow ${member.name} on Instagram`}
+                        className="w-7 h-7 rounded-full bg-slate-50 hover:bg-gradient-to-tr hover:from-amber-500 hover:via-rose-500 hover:to-purple-600 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                      >
+                        <Instagram className="w-3.5 h-3.5" />
+                      </a>
+
+                      <a
+                        href={member.twitter || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Follow ${member.name} on X`}
+                        className="w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-900 text-slate-400 hover:text-white border border-slate-200/80 flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-110"
+                      >
+                        <XIcon className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
         </div>
       </section>
@@ -1053,6 +1226,7 @@ export const TeamPage: React.FC = () => {
                 <img
                   src={selectedMember.photo}
                   alt={selectedMember.name}
+                  referrerPolicy="no-referrer"
                   className="w-16 h-16 rounded-2xl object-cover ring-2 ring-red-100 shadow-sm shrink-0"
                 />
               ) : (

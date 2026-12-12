@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { isCampaignPast, getEffectiveCampaignStatus } from '../../utils/campaignUtils';
 import { BloodGroup } from '../../types';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
 import { QRCodePass } from '../common/QRCodePass';
@@ -183,8 +184,49 @@ export const CampaignDetailPage: React.FC = () => {
               )}
             </div>
 
-            {/* Right Col: Interactive Slot Booking Form */}
+            {/* Right Col: Interactive Slot Booking Form (or Concluded Summary if past) */}
             <div className="lg:col-span-5">
+              {isCampaignPast(campaign) ? (
+                <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md sticky top-24 space-y-5">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                      {getEffectiveCampaignStatus(campaign) === 'Cancelled'
+                        ? 'Event Cancelled'
+                        : 'Past Event • Completed'}
+                    </span>
+                    <h3 className="text-xl font-extrabold text-slate-900 mt-2">
+                      Drive Concluded
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      The scheduled date for this blood drive has passed, so online slot registration is now closed.
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Event Date</span>
+                      <strong className="text-slate-900">{campaign.date}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Registered Slots</span>
+                      <strong className="text-slate-900">{campaign.registeredCount}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Target Units</span>
+                      <strong className="text-slate-900">{campaign.targetUnits}</strong>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate('campaigns')}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-black text-white font-bold text-xs py-3 rounded-xl transition-all cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Explore Upcoming Drives</span>
+                  </button>
+                </div>
+              ) : (
               <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md sticky top-24 space-y-6">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
@@ -337,6 +379,7 @@ export const CampaignDetailPage: React.FC = () => {
                   </p>
                 </form>
               </div>
+              )}
             </div>
           </div>
         ) : (

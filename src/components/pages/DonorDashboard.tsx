@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
 import { BloodGroup, DonorAvailability } from '../../types';
+import { isCampaignPast, getEffectiveCampaignStatus } from '../../utils/campaignUtils';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 import {
   Heart,
@@ -1629,15 +1630,24 @@ export const DonorDashboard: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {campaigns.map((camp) => (
+              {campaigns.map((camp) => {
+                const effectiveStatus = getEffectiveCampaignStatus(camp);
+                const past = isCampaignPast(camp);
+                return (
                 <div
                   key={camp.id}
                   className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
                   <div className="p-6 space-y-4">
                     <div className="flex items-start justify-between gap-3">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-red-100 text-[#7F1D1D]">
-                        {camp.status}
+                      <span
+                        className={`text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                          past
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-red-100 text-[#7F1D1D]'
+                        }`}
+                      >
+                        {effectiveStatus}
                       </span>
                       <span className="text-xs font-mono font-bold text-slate-400">{camp.date}</span>
                     </div>
@@ -1669,25 +1679,32 @@ export const DonorDashboard: React.FC = () => {
                     <span className="text-xs text-slate-500">
                       Target: <strong>{camp.targetUnits} Units</strong>
                     </span>
-                    <button
-                      onClick={async () => {
-                        await registerForCampaign({
-                          campaignId: camp.id,
-                          campaignTitle: camp.title,
-                          userName: activeDonor.name,
-                          userEmail: activeDonor.email,
-                          userPhone: activeDonor.phone,
-                          bloodGroup: activeDonor.bloodGroup,
-                          timeSlot: camp.timeSlots?.[0] || '10:00 AM - 12:00 PM',
-                        });
-                      }}
-                      className="py-2 px-4 rounded-xl text-xs font-bold bg-[#C62828] hover:bg-[#7F1D1D] text-white transition-colors shadow-2xs"
-                    >
-                      Book Donation Slot
-                    </button>
+                    {past ? (
+                      <span className="py-2 px-4 rounded-xl text-xs font-bold bg-slate-200 text-slate-600">
+                        Event Concluded
+                      </span>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          await registerForCampaign({
+                            campaignId: camp.id,
+                            campaignTitle: camp.title,
+                            userName: activeDonor.name,
+                            userEmail: activeDonor.email,
+                            userPhone: activeDonor.phone,
+                            bloodGroup: activeDonor.bloodGroup,
+                            timeSlot: camp.timeSlots?.[0] || '10:00 AM - 12:00 PM',
+                          });
+                        }}
+                        className="py-2 px-4 rounded-xl text-xs font-bold bg-[#C62828] hover:bg-[#7F1D1D] text-white transition-colors shadow-2xs"
+                      >
+                        Book Donation Slot
+                      </button>
+                    )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

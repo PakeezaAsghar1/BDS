@@ -28,20 +28,26 @@ const STATUS_STEPS: RequestStatus[] = [
 ];
 
 export const TrackRequestPage: React.FC = () => {
-  const { requests, selectedRequestId, navigate } = useApp();
+  const { requests, selectedRequestId, navigate, showToast } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeRequest, setActiveRequest] = useState<BloodRequest | null>(null);
 
-  // If a request ID was passed in context, load it
+  // If a request ID was passed in context, load it; otherwise keep activeRequest synced with live status updates
   useEffect(() => {
     if (selectedRequestId) {
       const found = requests.find((r) => r.id === selectedRequestId || r.requestCode === selectedRequestId);
       if (found) {
         setActiveRequest(found);
         setSearchQuery(found.requestCode);
+        return;
       }
-    } else if (requests.length > 0 && !activeRequest) {
-      // Default to first active request for immediate evaluation
+    }
+    if (activeRequest) {
+      const refreshed = requests.find((r) => r.id === activeRequest.id);
+      if (refreshed) {
+        setActiveRequest(refreshed);
+      }
+    } else if (requests.length > 0) {
       setActiveRequest(requests[0]);
       setSearchQuery(requests[0].requestCode);
     }
@@ -63,7 +69,11 @@ export const TrackRequestPage: React.FC = () => {
     if (found) {
       setActiveRequest(found);
     } else {
-      alert(`No blood request found with code "${searchQuery}". Please check the ID or contact our helpline.`);
+      showToast(
+        'Request Not Found',
+        `No blood request found with code "${searchQuery}". Please check the ID or contact our helpline.`,
+        'warning'
+      );
     }
   };
 

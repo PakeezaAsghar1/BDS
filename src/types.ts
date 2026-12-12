@@ -344,6 +344,29 @@ export interface AuditLog {
   ipAddress?: string;
 }
 
+export type CoreTeamSection = 'leadership' | 'core' | 'secretariat' | 'operations' | 'outreach';
+
+export interface CoreTeamMember {
+  id: string;
+  name: string;
+  role: string;
+  section: CoreTeamSection;
+  department: string;
+  session: string;
+  bloodGroup: BloodGroup;
+  photo: string;
+  activityPhoto1?: string;
+  activityPhoto2?: string;
+  haloColor?: string;
+  bio: string;
+  email: string;
+  phone: string;
+  doodleType?: 'rays' | 'heart' | 'sparkle';
+  linkedin?: string;
+  instagram?: string;
+  twitter?: string;
+}
+
 export const UET_CAMPUSES = [
   'UET Narowal Campus',
   'UET Narowal (Computer Science Dept)',

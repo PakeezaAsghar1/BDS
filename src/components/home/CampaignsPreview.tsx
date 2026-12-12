@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { isCampaignPast } from '../../utils/campaignUtils';
 import { ScrollReveal } from '../common/ScrollReveal';
 import { Calendar, MapPin, Clock, Users, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const CampaignsPreview: React.FC = () => {
   const { campaigns, navigate } = useApp();
-  const upcoming = campaigns.filter((c) => c.status === 'Upcoming');
+  const upcoming = campaigns
+    .filter((c) => !isCampaignPast(c))
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const total = upcoming.length;
 
   const [activeIndex, setActiveIndex] = useState<number>(0);
@@ -13,10 +16,12 @@ export const CampaignsPreview: React.FC = () => {
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
   const handlePrev = () => {
+    if (total === 0) return;
     setActiveIndex((prev) => (prev - 1 + total) % total);
   };
 
   const handleNext = () => {
+    if (total === 0) return;
     setActiveIndex((prev) => (prev + 1) % total);
   };
 
@@ -54,6 +59,8 @@ export const CampaignsPreview: React.FC = () => {
       lastScrollY = currentScrollY;
 
       accumulatedDelta += delta;
+
+      if (total <= 1) return;
 
       if (accumulatedDelta >= SCROLL_THRESHOLD) {
         // Scrolled down -> advance to next card
@@ -121,6 +128,21 @@ export const CampaignsPreview: React.FC = () => {
         </div>
 
         {/* Campaign Cards Container */}
+        {total === 0 ? (
+          <div className="py-12 px-6 text-center bg-[#FAF9F7] rounded-2xl border border-dashed border-slate-200">
+            <Calendar className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-bold text-slate-700">No upcoming blood donation camps scheduled right now.</p>
+            <button
+              type="button"
+              onClick={() => navigate('campaigns')}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#B4232C] hover:underline cursor-pointer"
+            >
+              <span>View Past Events & Impact</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+        <>
         <div
           className="relative min-h-[510px] xs:min-h-[480px] sm:min-h-[450px] md:min-h-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6 overflow-hidden md:overflow-visible"
           onMouseEnter={() => setIsPaused(true)}
@@ -215,6 +237,7 @@ export const CampaignsPreview: React.FC = () => {
         </div>
 
         {/* Mobile Navigation Controls: Back, Dots, and Next */}
+        {total > 1 && (
         <div className="flex md:hidden items-center justify-between gap-3 mt-6 pt-2">
           <button
             type="button"
@@ -253,6 +276,9 @@ export const CampaignsPreview: React.FC = () => {
             <ChevronRight className="w-4 h-4 stroke-[2.5]" />
           </button>
         </div>
+        )}
+        </>
+        )}
       </div>
     </section>
   );

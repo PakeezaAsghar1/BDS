@@ -17,6 +17,7 @@ import {
   DonorAvailability,
   VerificationStatus,
   DonationRecord,
+  CoreTeamMember,
 } from '../types';
 import {
   INITIAL_USERS,
@@ -39,6 +40,7 @@ import {
 } from '../services/supabaseService';
 import { supabase } from '../lib/supabase';
 import { generateNextSequentialId } from '../utils/idGenerator';
+import { isCampaignPast } from '../utils/campaignUtils';
 import {
   GALLERY_ITEMS,
   GALLERY_ALBUMS,
@@ -46,6 +48,7 @@ import {
   GalleryAlbum,
   GallerySubmission,
 } from '../data/galleryData';
+import { INITIAL_CORE_TEAM_MEMBERS } from '../data/teamMembersData';
 import {
   sendTransactionalEmail,
   requestPasswordResetCode,
@@ -235,6 +238,12 @@ interface AppContextType {
   deleteAlbumPhoto: (albumId: string, photoIndex: number) => void;
   resetGalleryToDefaults: () => void;
 
+  coreTeamMembers: CoreTeamMember[];
+  addCoreTeamMember: (memberData: Omit<CoreTeamMember, 'id'>) => CoreTeamMember | null;
+  updateCoreTeamMember: (memberId: string, updates: Partial<CoreTeamMember>) => void;
+  deleteCoreTeamMember: (memberId: string) => void;
+  resetCoreTeamToDefaults: () => void;
+
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   addNotification: (notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => void;
@@ -271,6 +280,7 @@ const STORAGE_KEYS = {
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
   GALLERY_SUBMISSIONS: 'bds_uet_gallery_submissions_v1',
+  CORE_TEAM: 'bds_uet_core_team_v4',
 };
 
 const mergeGallerySubmissions = (
@@ -860,6 +870,72 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   });
 
+  const [coreTeamMembers, setCoreTeamMembers] = useState<CoreTeamMember[]>(() => {
+    const savedV4 = localStorage.getItem(STORAGE_KEYS.CORE_TEAM);
+    if (savedV4) {
+      try {
+        const parsed = JSON.parse(savedV4);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string');
+        }
+      } catch {
+        return INITIAL_CORE_TEAM_MEMBERS;
+      }
+    }
+
+    const legacyRaw =
+      localStorage.getItem('bds_uet_core_team_v3') ||
+      localStorage.getItem('bds_uet_core_team_v2') ||
+      localStorage.getItem('bds_uet_core_team_v1');
+    if (!legacyRaw) return INITIAL_CORE_TEAM_MEMBERS;
+
+    try {
+      const parsed = JSON.parse(legacyRaw);
+      if (Array.isArray(parsed)) {
+        const slotRemap: Record<string, string> = {
+          'hamza-sheikh': 'rai-ehsan-ali',
+          'dawud-malik': 'faizan-abbas',
+          'mahnoor-asif': 'umer-amjad',
+          'farhan-ali': 'muhammad-hamza',
+        };
+        const initialById = new Map(INITIAL_CORE_TEAM_MEMBERS.map((m) => [m.id, m]));
+
+        const migrated = parsed
+          .filter(
+            (m) =>
+              m &&
+              typeof m.id === 'string' &&
+              typeof m.name === 'string' &&
+              m.id !== 'zainab-fatima' &&
+              m.id !== 'usama-raza'
+          )
+          .map((m: CoreTeamMember) => {
+            if (m.id === 'narien-amina' && m.name === 'Narien Amina') {
+              return { ...m, name: 'Narien Amna' };
+            }
+            if (m.id === 'ayesha-tariq' && m.name === 'Ayesha Tariq') {
+              return { ...m, name: 'Areeb Jawad' };
+            }
+            const targetId = slotRemap[m.id];
+            if (targetId && initialById.has(targetId)) {
+              const target = initialById.get(targetId)!;
+              return { ...target, photo: m.photo || target.photo };
+            }
+            return m;
+          });
+
+        const existingIds = new Set(migrated.map((m) => m.id));
+        const missingNewWing = INITIAL_CORE_TEAM_MEMBERS.filter(
+          (m) => (m.section === 'operations' || m.section === 'outreach') && !existingIds.has(m.id)
+        );
+        return [...migrated, ...missingNewWing];
+      }
+      return INITIAL_CORE_TEAM_MEMBERS;
+    } catch {
+      return INITIAL_CORE_TEAM_MEMBERS;
+    }
+  });
+
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Supabase Connection Status
@@ -969,6 +1045,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       );
     }
   }, [gallerySubmissions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CORE_TEAM, JSON.stringify(coreTeamMembers));
+    } catch {
+      showToastRef.current(
+        'Browser Storage Limit Reached',
+        'Try using smaller portrait images or image URLs so Core Team changes persist.',
+        'warning'
+      );
+    }
+  }, [coreTeamMembers]);
 
   // Toast system
   const dismissToast = useCallback((id: string) => {
@@ -3205,6 +3293,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Add blood request
   const addBloodRequest = async (reqData: Partial<BloodRequest>): Promise<BloodRequest> => {
+    const isOfficerOverride =
+      (currentRole === 'admin' || currentRole === 'coordinator') && Boolean(reqData.status);
+    const initialStatus: RequestStatus = isOfficerOverride
+      ? (reqData.status as RequestStatus)
+      : 'Submitted';
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const requestCode = `BDS-2026-${reqData.urgency === 'Critical' ? 'EM' : 'REQ'}${randomSuffix}`;
     const newReqPayload: Partial<BloodRequest> = {
@@ -3227,17 +3320,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       requiredDate: reqData.requiredDate || new Date().toISOString().split('T')[0],
       requiredTime: reqData.requiredTime || 'As soon as possible',
       caseDescription: reqData.caseDescription,
-      status: reqData.urgency === 'Critical' ? 'Donor Search Active' : 'Submitted',
+      status: initialStatus,
       matchedDonorIds: [],
       statusUpdates: [
         {
           id: `su-${Date.now()}`,
-          status: reqData.urgency === 'Critical' ? 'Donor Search Active' : 'Submitted',
+          status: initialStatus,
           timestamp: new Date().toISOString(),
           note:
-            reqData.urgency === 'Critical'
-              ? 'Critical emergency logged. High-priority donor alert broadcasted to Supabase network.'
-              : 'Blood request registered successfully. Under verification by BDS coordinators.',
+            initialStatus === 'Submitted'
+              ? 'Blood request submitted and logged. Awaiting admin/coordinator verification.'
+              : 'Emergency request dispatched by coordinator.',
           updatedBy: 'System Intake',
         },
       ],
@@ -6181,6 +6274,102 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     showToast('Gallery Restored', 'Default society photos and story albums restored.', 'info');
   };
 
+  // ========================================================
+  // PUBLIC CORE TEAM MANAGEMENT (ADMIN CONSOLE ONLY)
+  // ========================================================
+  const ensureCoreTeamAuthority = (): boolean => {
+    if (currentRole !== 'admin') {
+      showToast(
+        'Admin Authority Required',
+        'Only Executive Administrators can modify the public Core Team roster and portraits.',
+        'warning'
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const addCoreTeamMember = (memberData: Omit<CoreTeamMember, 'id'>): CoreTeamMember | null => {
+    if (!ensureCoreTeamAuthority()) return null;
+    const slugBase = memberData.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const newMember: CoreTeamMember = {
+      ...memberData,
+      id: `${slugBase || 'member'}-${Date.now().toString(36)}`,
+      doodleType: memberData.doodleType || 'rays',
+      haloColor: memberData.haloColor || 'bg-red-200/80',
+    };
+    setCoreTeamMembers((prev) => [...prev, newMember]);
+    recordAudit(
+      'CORE_TEAM_MEMBER_ADDED',
+      `Added "${newMember.name}" (${newMember.role}) to public Core Team (${newMember.section}).`,
+      newMember.id
+    );
+    addNotification({
+      title: `Core Team Member Added: ${newMember.name}`,
+      message: `${currentUser?.name || 'Administrator'} added ${newMember.name} (${newMember.role}) to the public Team page.`,
+      type: 'system',
+      category: 'team_verification',
+      entityType: 'team',
+      targetTab: 'team-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Core Team Member Added', `${newMember.name} is now live on the Team page.`, 'success');
+    return newMember;
+  };
+
+  const updateCoreTeamMember = (memberId: string, updates: Partial<CoreTeamMember>) => {
+    if (!ensureCoreTeamAuthority()) return;
+    const existing = coreTeamMembers.find((m) => m.id === memberId);
+    if (!existing) return;
+    const nextName = updates.name || existing.name;
+    setCoreTeamMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, ...updates } : m))
+    );
+    recordAudit(
+      'CORE_TEAM_MEMBER_UPDATED',
+      `Updated Core Team profile/portrait for "${nextName}".`,
+      memberId
+    );
+    addNotification({
+      title: `Core Team Updated: ${nextName}`,
+      message: `${currentUser?.name || 'Administrator'} updated profile details or portrait for ${nextName}.`,
+      type: 'system',
+      category: 'team_verification',
+      entityType: 'team',
+      targetTab: 'team-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+    showToast('Core Team Updated', `${nextName}'s Team page card and photo have been saved.`, 'success');
+  };
+
+  const deleteCoreTeamMember = (memberId: string) => {
+    if (!ensureCoreTeamAuthority()) return;
+    const existing = coreTeamMembers.find((m) => m.id === memberId);
+    if (!existing) return;
+    setCoreTeamMembers((prev) => prev.filter((m) => m.id !== memberId));
+    recordAudit(
+      'CORE_TEAM_MEMBER_DELETED',
+      `Removed "${existing.name}" (${existing.role}) from the public Core Team.`,
+      memberId
+    );
+    showToast('Member Removed', `${existing.name} was removed from the public Team page.`, 'info');
+  };
+
+  const resetCoreTeamToDefaults = () => {
+    if (!ensureCoreTeamAuthority()) return;
+    setCoreTeamMembers(INITIAL_CORE_TEAM_MEMBERS);
+    recordAudit(
+      'CORE_TEAM_RESET_DEFAULTS',
+      'Restored default BDS UET Narowal Executive Leadership, Core Team, and Secretariat roster.'
+    );
+    showToast('Core Team Restored', 'Default leadership & core team roster restored.', 'info');
+  };
+
   // Get compatible donors for a blood request
   const getCompatibleDonorsForRequest = (req: BloodRequest): Donor[] => {
     const compat = COMPATIBILITY_DATA[req.bloodGroup];
@@ -6201,7 +6390,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       (r) => r.status === 'Submitted' || r.status === 'Under Review' || r.status === 'Donor Search Active'
     ).length;
     const completedDonations = requests.filter((r) => r.status === 'Completed').length;
-    const upcomingCampaigns = campaigns.filter((c) => c.status === 'Upcoming').length;
+    const upcomingCampaigns = campaigns.filter((c) => !isCampaignPast(c)).length;
     const criticalRequestsCount = requests.filter((r) => r.urgency === 'Critical' && r.status !== 'Completed').length;
     const verifiedDonorsCount = donors.filter((d) => d.verificationStatus === 'Verified').length;
 
@@ -6305,6 +6494,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         replaceAlbumPhoto,
         deleteAlbumPhoto,
         resetGalleryToDefaults,
+        coreTeamMembers,
+        addCoreTeamMember,
+        updateCoreTeamMember,
+        deleteCoreTeamMember,
+        resetCoreTeamToDefaults,
         markNotificationRead,
         markAllNotificationsRead,
         addNotification,

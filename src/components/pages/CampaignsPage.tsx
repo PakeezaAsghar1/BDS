@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { isCampaignPast, getEffectiveCampaignStatus } from '../../utils/campaignUtils';
 import { Calendar, MapPin, Clock, ArrowRight, CheckCircle2, Sparkles, Award } from 'lucide-react';
 
 export const CampaignsPage: React.FC = () => {
   const { campaigns, navigate } = useApp();
   const [eventType, setEventType] = useState<'upcoming' | 'past'>('upcoming');
 
-  const filteredCampaigns = campaigns.filter((camp) =>
-    eventType === 'upcoming' ? camp.status !== 'Completed' : camp.status === 'Completed'
-  );
+  const filteredCampaigns = campaigns
+    .filter((camp) => (eventType === 'upcoming' ? !isCampaignPast(camp) : isCampaignPast(camp)))
+    .sort((a, b) =>
+      eventType === 'upcoming'
+        ? (a.date || '').localeCompare(b.date || '')
+        : (b.date || '').localeCompare(a.date || '')
+    );
 
   return (
     <div className="py-12 bg-[#FAF9F7] min-h-screen" id="campaigns-page">
@@ -83,7 +88,8 @@ export const CampaignsPage: React.FC = () => {
         {/* Campaign Cards Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {filteredCampaigns.map((camp) => {
-            const isCompleted = camp.status === 'Completed';
+            const effectiveStatus = getEffectiveCampaignStatus(camp);
+            const isCompleted = effectiveStatus === 'Completed' || effectiveStatus === 'Cancelled';
             const percentFilled = Math.min(100, Math.round((camp.registeredCount / camp.capacity) * 100));
             const percentTarget = camp.targetUnits ? Math.min(100, Math.round(((camp.collectedUnits || 0) / camp.targetUnits) * 100)) : 100;
 
@@ -108,11 +114,15 @@ export const CampaignsPage: React.FC = () => {
 
                     <div
                       className={`absolute top-3 right-3 font-bold text-[11px] px-2.5 py-0.5 rounded-full shadow-xs flex items-center gap-1 ${
-                        isCompleted ? 'bg-emerald-600 text-white' : 'bg-[#B4232C] text-white'
+                        effectiveStatus === 'Cancelled'
+                          ? 'bg-slate-700 text-white'
+                          : isCompleted
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#B4232C] text-white'
                       }`}
                     >
-                      {isCompleted && <CheckCircle2 className="w-3 h-3" />}
-                      <span>{camp.status}</span>
+                      {effectiveStatus === 'Completed' && <CheckCircle2 className="w-3 h-3" />}
+                      <span>{effectiveStatus}</span>
                     </div>
                   </div>
 

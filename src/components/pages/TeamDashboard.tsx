@@ -17,11 +17,14 @@ import {
   Volunteer,
   NotificationItem,
   User as UserType,
+  CoreTeamMember,
+  CoreTeamSection,
 } from '../../types';
 import { SupabaseContactMessage } from '../../services/supabaseService';
 import { COMPATIBILITY_DATA, UET_CAMPUSES, MAJOR_HOSPITALS } from '../../data/mockData';
 import { SUPABASE_PROJECT_ID, SUPABASE_URL } from '../../lib/supabase';
 import { generateNextSequentialId } from '../../utils/idGenerator';
+import { getEffectiveCampaignStatus } from '../../utils/campaignUtils';
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 import {
   Users,
@@ -476,6 +479,11 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     replaceAlbumPhoto,
     deleteAlbumPhoto,
     resetGalleryToDefaults,
+    coreTeamMembers,
+    addCoreTeamMember,
+    updateCoreTeamMember,
+    deleteCoreTeamMember,
+    resetCoreTeamToDefaults,
     contactMessages,
     updateContactMessageStatus,
     notifications,
@@ -841,6 +849,27 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [formMemberEmail, setFormMemberEmail] = useState('');
   const [formMemberStation, setFormMemberStation] = useState('Emergency Dispatch & Campus Coordination Desk');
   const [formMemberShift, setFormMemberShift] = useState<'On Duty' | 'Off Duty' | 'On Leave'>('On Duty');
+
+  // Public Core Team Showcase states (Admin Console Only - drives TeamPage)
+  const [coreSectionFilter, setCoreSectionFilter] = useState<'all' | CoreTeamSection>('all');
+  const [coreSearch, setCoreSearch] = useState('');
+  const [coreMemberModalOpen, setCoreMemberModalOpen] = useState(false);
+  const [editingCoreMember, setEditingCoreMember] = useState<CoreTeamMember | null>(null);
+  const [coreMemberDeleteTarget, setCoreMemberDeleteTarget] = useState<CoreTeamMember | null>(null);
+  const [coreResetConfirmOpen, setCoreResetConfirmOpen] = useState(false);
+  const [coreName, setCoreName] = useState('');
+  const [coreRole, setCoreRole] = useState('');
+  const [coreSection, setCoreSection] = useState<CoreTeamSection>('core');
+  const [coreDept, setCoreDept] = useState('Department of Computer Science');
+  const [coreSession, setCoreSession] = useState('Session 2023-2027');
+  const [coreBloodGroup, setCoreBloodGroup] = useState<BloodGroup>('O+');
+  const [corePhoto, setCorePhoto] = useState('');
+  const [coreBio, setCoreBio] = useState('');
+  const [coreEmail, setCoreEmail] = useState('');
+  const [corePhone, setCorePhone] = useState('+92 300 ');
+  const [coreLinkedin, setCoreLinkedin] = useState('https://linkedin.com');
+  const [coreInstagram, setCoreInstagram] = useState('https://instagram.com');
+  const [coreTwitter, setCoreTwitter] = useState('https://twitter.com');
 
   // Admin Management states (only accessible when isAdmin === true)
   const [adminSearch, setAdminSearch] = useState('');
@@ -1797,6 +1826,142 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const handleDeleteMember = (memberId: string, memberName: string) => {
     setTeamMembers((prev) => prev.filter((m) => m.id !== memberId));
     showToast('Member Removed', `${memberName} removed from active team roster.`, 'info');
+  };
+
+  // Public Core Team Handlers (Admin Console -> TeamPage)
+  const filteredCoreTeamMembers = useMemo(() => {
+    const q = coreSearch.trim().toLowerCase();
+    return (coreTeamMembers || []).filter((m) => {
+      const matchesSection = coreSectionFilter === 'all' || m.section === coreSectionFilter;
+      const matchesQuery =
+        !q ||
+        m.name.toLowerCase().includes(q) ||
+        m.role.toLowerCase().includes(q) ||
+        m.department.toLowerCase().includes(q) ||
+        m.email.toLowerCase().includes(q);
+      return matchesSection && matchesQuery;
+    });
+  }, [coreTeamMembers, coreSectionFilter, coreSearch]);
+
+  const handleOpenAddCoreMember = (defaultSection: CoreTeamSection = 'core') => {
+    setEditingCoreMember(null);
+    setCoreName('');
+    setCoreRole(
+      defaultSection === 'leadership'
+        ? 'Executive Advisor'
+        : defaultSection === 'secretariat'
+        ? 'Assistant Secretary'
+        : defaultSection === 'operations'
+        ? 'Media Secretary'
+        : defaultSection === 'outreach'
+        ? 'Director BMT'
+        : 'Director Operations'
+    );
+    setCoreSection(defaultSection);
+    setCoreDept('Department of Computer Science');
+    setCoreSession('Session 2023-2027');
+    setCoreBloodGroup('O+');
+    setCorePhoto('');
+    setCoreBio('Coordinates student blood donation drives, donor outreach, and campus welfare initiatives at BDS UET Narowal.');
+    setCoreEmail('');
+    setCorePhone('+92 300 ');
+    setCoreLinkedin('https://linkedin.com');
+    setCoreInstagram('https://instagram.com');
+    setCoreTwitter('https://twitter.com');
+    setCoreMemberModalOpen(true);
+  };
+
+  const handleOpenEditCoreMember = (member: CoreTeamMember) => {
+    setEditingCoreMember(member);
+    setCoreName(member.name);
+    setCoreRole(member.role);
+    setCoreSection(member.section);
+    setCoreDept(member.department);
+    setCoreSession(member.session);
+    setCoreBloodGroup(member.bloodGroup);
+    setCorePhoto(member.photo || '');
+    setCoreBio(member.bio || '');
+    setCoreEmail(member.email || '');
+    setCorePhone(member.phone || '');
+    setCoreLinkedin(member.linkedin || '');
+    setCoreInstagram(member.instagram || '');
+    setCoreTwitter(member.twitter || '');
+    setCoreMemberModalOpen(true);
+  };
+
+  const handleCorePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readImageFileAsDataUrl(file, 900);
+      setCorePhoto(dataUrl);
+      showToast('Portrait Loaded', 'Preview updated. Click Save to publish on the Team page.', 'info');
+    } catch (err) {
+      showToast(
+        'Upload Failed',
+        err instanceof Error ? err.message : 'Could not read image file.',
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleQuickCorePhotoUpload = async (
+    member: CoreTeamMember,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readImageFileAsDataUrl(file, 900);
+      updateCoreTeamMember(member.id, { photo: dataUrl });
+    } catch (err) {
+      showToast(
+        'Upload Failed',
+        err instanceof Error ? err.message : 'Could not read image file.',
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveCoreMember = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = coreName.trim();
+    const cleanRole = coreRole.trim();
+    if (!cleanName || !cleanRole) {
+      showToast('Missing Details', 'Please provide both Full Name and Role/Designation.', 'warning');
+      return;
+    }
+
+    const fallbackEmail = `${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@narowal.uet.edu.pk`;
+    const payload = {
+      name: cleanName,
+      role: cleanRole,
+      section: coreSection,
+      department: coreDept.trim() || 'UET Narowal Campus',
+      session: coreSession.trim() || 'BDS Executive Team',
+      bloodGroup: coreBloodGroup,
+      photo: corePhoto.trim(),
+      bio:
+        coreBio.trim() ||
+        'Leads campus blood donor coordination and student outreach initiatives at BDS UET Narowal.',
+      email: coreEmail.trim() || fallbackEmail,
+      phone: corePhone.trim() || '+92 300 0000000',
+      linkedin: coreLinkedin.trim() || undefined,
+      instagram: coreInstagram.trim() || undefined,
+      twitter: coreTwitter.trim() || undefined,
+    };
+
+    if (editingCoreMember) {
+      updateCoreTeamMember(editingCoreMember.id, payload);
+    } else {
+      addCoreTeamMember(payload);
+    }
+    setCoreMemberModalOpen(false);
+    setEditingCoreMember(null);
   };
 
   // Admin Management Handlers (Admin Console Only)
@@ -4654,7 +4819,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     />
                     <div className="absolute top-3 right-3">
                       <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-white text-slate-900 shadow-sm">
-                        {camp.status}
+                        {getEffectiveCampaignStatus(camp)}
                       </span>
                     </div>
                   </div>
@@ -5458,6 +5623,251 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                 </div>
                               </>
                             )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* ADMIN ONLY: PUBLIC CORE TEAM & LEADERSHIP PORTRAIT MANAGEMENT (DRIVES TeamPage) */}
+            {isAdmin && (
+              <section
+                className="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-5 sm:p-6 space-y-5"
+                id="admin-core-team-showcase-section"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Camera className="w-5 h-5 text-[#C62828]" />
+                      <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                        Public Team Page: Core Team &amp; Executive Portraits
+                      </h3>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-[#C62828] border border-red-200">
+                        {coreTeamMembers.length} Live Profiles
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Add new Core Team members, update bios &amp; roles, or upload/change portrait photos displayed on the public Meet Our Team page.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate('team')}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+                      id="admin-view-public-team-btn"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>View Team Page</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCoreResetConfirmOpen(true)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+                      id="admin-reset-core-team-btn"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Restore Defaults</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAddCoreMember('core')}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-[#C62828] hover:bg-[#8F1D22] text-white shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                      id="admin-add-core-team-btn"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Add Core Team Member</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Section Filter Tabs & Search */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'all' as const, label: `All (${coreTeamMembers.length})` },
+                      {
+                        id: 'leadership' as const,
+                        label: `Executive Leadership (${coreTeamMembers.filter((m) => m.section === 'leadership').length})`,
+                      },
+                      {
+                        id: 'core' as const,
+                        label: `Core Team (${coreTeamMembers.filter((m) => m.section === 'core').length})`,
+                      },
+                      {
+                        id: 'secretariat' as const,
+                        label: `Secretariat (${coreTeamMembers.filter((m) => m.section === 'secretariat').length})`,
+                      },
+                      {
+                        id: 'operations' as const,
+                        label: `Media & Advisory (${coreTeamMembers.filter((m) => m.section === 'operations').length})`,
+                      },
+                      {
+                        id: 'outreach' as const,
+                        label: `BMT Directorate (${coreTeamMembers.filter((m) => m.section === 'outreach').length})`,
+                      },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setCoreSectionFilter(opt.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          coreSectionFilter === opt.id
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Search Core Team member..."
+                      value={coreSearch}
+                      onChange={(e) => setCoreSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#C62828] focus:border-[#C62828] outline-hidden bg-slate-50/50"
+                      id="core-team-search-input"
+                    />
+                  </div>
+                </div>
+
+                {/* Core Team Cards */}
+                {filteredCoreTeamMembers.length === 0 ? (
+                  <div className="p-8 text-center rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <Users className="w-9 h-9 text-slate-300 mx-auto" />
+                    <p className="text-sm font-bold text-slate-800">No Core Team profiles match your filter</p>
+                    <p className="text-xs text-slate-500">
+                      Click "Add Core Team Member" to add a new public profile or clear your search filter.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredCoreTeamMembers.map((member) => {
+                      const initials = member.name
+                        .split(' ')
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase() || '')
+                        .join('');
+                      const sectionBadge =
+                        member.section === 'leadership'
+                          ? { label: 'Executive Leadership', cls: 'bg-red-50 text-[#C62828] border-red-200' }
+                          : member.section === 'secretariat'
+                          ? { label: 'Secretariat', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' }
+                          : member.section === 'operations'
+                          ? { label: 'Media & Advisory', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                          : member.section === 'outreach'
+                          ? { label: 'BMT Directorate', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                          : { label: 'Core Team', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+
+                      return (
+                        <div
+                          key={member.id}
+                          id={`admin-core-card-${member.id}`}
+                          className="rounded-2xl p-4 border border-slate-200/90 bg-white hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-16 h-16 rounded-2xl overflow-hidden bg-gradient-to-br from-[#FDEEE9] to-[#FDF4F0] border border-slate-200 flex items-center justify-center shrink-0 relative">
+                                  {member.photo ? (
+                                    <img
+                                      src={member.photo}
+                                      alt={member.name}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover object-top"
+                                    />
+                                  ) : (
+                                    <span className="font-black text-lg text-[#C62828]">
+                                      {initials || 'BD'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <span
+                                    className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full border mb-1 ${sectionBadge.cls}`}
+                                  >
+                                    {sectionBadge.label}
+                                  </span>
+                                  <h4 className="font-extrabold text-sm text-slate-900 truncate">
+                                    {member.name}
+                                  </h4>
+                                  <p className="text-xs font-bold text-[#C62828] truncate">
+                                    {member.role}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <BloodGroupBadge bloodGroup={member.bloodGroup} size="sm" />
+                            </div>
+
+                            <div className="text-[11px] text-slate-600 space-y-1">
+                              <p className="flex items-center gap-1.5 truncate font-medium">
+                                <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="truncate">{member.department}</span>
+                              </p>
+                              <p className="flex items-center gap-1.5 truncate text-slate-500">
+                                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="truncate">{member.session}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Card Footer: Quick Photo Upload / Remove + Edit + Delete */}
+                          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <label
+                                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-[#C62828] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                                title="Upload portrait image for Team page"
+                              >
+                                <Upload className="w-3 h-3" />
+                                <span>{member.photo ? 'Change Photo' : 'Add Photo'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => handleQuickCorePhotoUpload(member, e)}
+                                  className="sr-only"
+                                />
+                              </label>
+                              {member.photo && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateCoreTeamMember(member.id, { photo: '' })}
+                                  className="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                                  title="Clear photo and revert to initials"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditCoreMember(member)}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                title="Edit member profile or paste photo URL"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCoreMemberDeleteTarget(member)}
+                                className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                                title="Remove from public Team page"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
@@ -9211,6 +9621,372 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL 9B: ADD / EDIT PUBLIC CORE TEAM MEMBER & PORTRAIT
+      ======================================================== */}
+      {coreMemberModalOpen && isAdmin && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={() => setCoreMemberModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <Camera className="w-5 h-5 text-[#C62828]" />
+                  <span>
+                    {editingCoreMember ? 'Edit Core Team Member & Photo' : 'Add Core Team Member'}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Updates reflect immediately on the public Meet Our Team page.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCoreMemberModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCoreMember} className="space-y-4 text-xs">
+              {/* Portrait Upload & URL Preview Box */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                  <div className="w-20 h-20 rounded-2xl overflow-hidden bg-gradient-to-br from-[#FDEEE9] to-[#FDF4F0] border-2 border-white shadow-sm flex items-center justify-center shrink-0">
+                    {corePhoto ? (
+                      <img
+                        src={corePhoto}
+                        alt={coreName || 'Member preview'}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-top"
+                      />
+                    ) : (
+                      <span className="font-black text-xl text-[#C62828]">
+                        {(coreName || 'BD')
+                          .split(' ')
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((p) => p[0]?.toUpperCase() || '')
+                          .join('')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-2">
+                    <label className="block font-bold text-slate-800">
+                      Member Portrait Image (Optional)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-[#C62828] text-white font-bold flex items-center gap-1.5 cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{corePhoto ? 'Change Photo File' : 'Upload Photo File'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleCorePhotoUpload}
+                          className="sr-only"
+                        />
+                      </label>
+                      {corePhoto && (
+                        <button
+                          type="button"
+                          onClick={() => setCorePhoto('')}
+                          className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                        >
+                          Remove Photo
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Upload a portrait (PNG, JPG, WEBP) or paste an image URL below. Leave blank to display society initials.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Or Paste Image URL</label>
+                  <input
+                    type="text"
+                    value={corePhoto}
+                    onChange={(e) => setCorePhoto(e.target.value)}
+                    placeholder="https://example.com/portrait.jpg"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={coreName}
+                    onChange={(e) => setCoreName(e.target.value)}
+                    placeholder="e.g. Zainab Fatima"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Role / Designation *</label>
+                  <input
+                    type="text"
+                    required
+                    value={coreRole}
+                    onChange={(e) => setCoreRole(e.target.value)}
+                    placeholder="e.g. Operations Lead"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Team Page Section *</label>
+                  <select
+                    value={coreSection}
+                    onChange={(e) => setCoreSection(e.target.value as CoreTeamSection)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828] font-semibold"
+                  >
+                    <option value="core">Core Team Grid</option>
+                    <option value="leadership">Executive Leadership (Top Podium)</option>
+                    <option value="secretariat">Executive Cabinet / Secretariat</option>
+                    <option value="operations">Media &amp; Advisory Wing</option>
+                    <option value="outreach">BMT Directorate Wing</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Blood Group *</label>
+                  <select
+                    value={coreBloodGroup}
+                    onChange={(e) => setCoreBloodGroup(e.target.value as BloodGroup)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828] font-bold text-[#C62828]"
+                  >
+                    {(['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'] as BloodGroup[]).map((bg) => (
+                      <option key={bg} value={bg}>
+                        {bg}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Department</label>
+                  <input
+                    type="text"
+                    value={coreDept}
+                    onChange={(e) => setCoreDept(e.target.value)}
+                    placeholder="Department of Electrical Engineering"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Session / Batch</label>
+                  <input
+                    type="text"
+                    value={coreSession}
+                    onChange={(e) => setCoreSession(e.target.value)}
+                    placeholder="Session 2023-2027"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Official Email</label>
+                  <input
+                    type="email"
+                    value={coreEmail}
+                    onChange={(e) => setCoreEmail(e.target.value)}
+                    placeholder="member@narowal.uet.edu.pk"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    value={corePhone}
+                    onChange={(e) => setCorePhone(e.target.value)}
+                    placeholder="+92 300 1234567"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Executive Responsibilities / Bio</label>
+                <textarea
+                  rows={2}
+                  value={coreBio}
+                  onChange={(e) => setCoreBio(e.target.value)}
+                  placeholder="Describe this member's leadership responsibilities..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828] resize-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">LinkedIn URL</label>
+                  <input
+                    type="text"
+                    value={coreLinkedin}
+                    onChange={(e) => setCoreLinkedin(e.target.value)}
+                    placeholder="https://linkedin.com/in/..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Instagram URL</label>
+                  <input
+                    type="text"
+                    value={coreInstagram}
+                    onChange={(e) => setCoreInstagram(e.target.value)}
+                    placeholder="https://instagram.com/..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">X / Twitter URL</label>
+                  <input
+                    type="text"
+                    value={coreTwitter}
+                    onChange={(e) => setCoreTwitter(e.target.value)}
+                    placeholder="https://twitter.com/..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-[#C62828]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCoreMemberModalOpen(false)}
+                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl font-bold bg-[#C62828] hover:bg-[#8F1D22] text-white shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  id="save-core-team-member-btn"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{editingCoreMember ? 'Save Changes' : 'Add to Team Page'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL 9C: CONFIRM REMOVE CORE TEAM MEMBER
+      ======================================================== */}
+      {coreMemberDeleteTarget && isAdmin && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCoreMemberDeleteTarget(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-extrabold text-slate-900">Remove Team Member</h4>
+                <p className="text-xs text-slate-500">Updates the public Meet Our Team page.</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Are you sure you want to remove <strong>{coreMemberDeleteTarget.name}</strong> ({coreMemberDeleteTarget.role}) from the public Team page?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCoreMemberDeleteTarget(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteCoreTeamMember(coreMemberDeleteTarget.id);
+                  setCoreMemberDeleteTarget(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL 9D: CONFIRM RESET CORE TEAM TO DEFAULTS
+      ======================================================== */}
+      {coreResetConfirmOpen && isAdmin && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCoreResetConfirmOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-extrabold text-slate-900">Restore Default Core Team</h4>
+                <p className="text-xs text-slate-500">Resets custom Core Team edits and photos.</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              This will restore the default Executive Leadership, Core Team, and Secretariat roster on the public Team page.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCoreResetConfirmOpen(false)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetCoreTeamToDefaults();
+                  setCoreResetConfirmOpen(false);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-[#C62828] rounded-xl cursor-pointer"
+              >
+                Restore Defaults
+              </button>
+            </div>
           </div>
         </div>
       )}
