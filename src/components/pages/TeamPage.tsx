@@ -252,13 +252,19 @@ export const TeamPage: React.FC = () => {
                     >
                       <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full p-0.5 border-2 border-slate-200 bg-white shadow-sm group-hover:scale-105 group-hover:border-slate-400 transition-all duration-300">
                         {podiumLeft.photo ? (
-                          <img
-                            src={podiumLeft.photo}
-                            alt={podiumLeft.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover rounded-full"
-                            loading="lazy"
-                          />
+                          <div className="w-full h-full rounded-full overflow-hidden">
+                            <img
+                              src={podiumLeft.photo}
+                              alt={podiumLeft.name}
+                              referrerPolicy="no-referrer"
+                              className={`w-full h-full object-cover ${
+                                podiumLeft.photo.includes('Ehsan_Elahi_3e070818.jpg')
+                                  ? 'object-top scale-[1.85] origin-[50%_21%]'
+                                  : ''
+                              }`}
+                              loading="lazy"
+                            />
+                          </div>
                         ) : (
                           <div className="w-full h-full rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-base sm:text-lg tracking-tight">
                             {getMemberInitials(podiumLeft.name)}
@@ -266,7 +272,7 @@ export const TeamPage: React.FC = () => {
                         )}
                       </div>
                       <div className="w-2 h-2 rounded-full bg-emerald-500 mt-2 mb-1 shadow-2xs" />
-                      <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
+                      <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-tighter sm:tracking-normal text-[#B4232C] bg-red-50 px-1.5 sm:px-2 py-0.5 rounded-full border border-red-200/60 whitespace-nowrap">
                         {podiumLeft.role}
                       </span>
                       <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
@@ -292,13 +298,19 @@ export const TeamPage: React.FC = () => {
                     >
                       <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
                         {podiumCenter.photo ? (
-                          <img
-                            src={podiumCenter.photo}
-                            alt={podiumCenter.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover rounded-full"
-                            loading="lazy"
-                          />
+                          <div className="w-full h-full rounded-full overflow-hidden">
+                            <img
+                              src={podiumCenter.photo}
+                              alt={podiumCenter.name}
+                              referrerPolicy="no-referrer"
+                              className={`w-full h-full object-cover ${
+                                podiumCenter.photo.includes('Rana_Arham_59c2d5b2.jpg')
+                                  ? 'object-top scale-[2.2] origin-[50%_32%]'
+                                  : ''
+                              }`}
+                              loading="lazy"
+                            />
+                          </div>
                         ) : (
                           <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
                             {getMemberInitials(podiumCenter.name)}
@@ -346,7 +358,7 @@ export const TeamPage: React.FC = () => {
                         )}
                       </div>
                       <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 mb-1 shadow-2xs" />
-                      <span className="text-[9px] font-bold uppercase tracking-tight text-slate-400">
+                      <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-tighter sm:tracking-normal text-[#B4232C] bg-red-50 px-1.5 sm:px-2 py-0.5 rounded-full border border-red-200/60 whitespace-nowrap">
                         {podiumRight.role}
                       </span>
                       <h4 className="font-bold text-xs text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-0.5">
@@ -493,7 +505,7 @@ export const TeamPage: React.FC = () => {
                           loading="lazy"
                         />
                       ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
                           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
                             {getMemberInitials(member.name)}
                           </div>
@@ -513,13 +525,23 @@ export const TeamPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
 
                       {/* Name Overlay */}
                       <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
                         <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
                           {member.name}
                         </h4>
+                        {member.department && (
+                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
+                            {member.department}
+                          </p>
+                        )}
+                        {member.session && (
+                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
+                            {member.session}
+                          </p>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -546,11 +568,15 @@ export const TeamPage: React.FC = () => {
                           src={member.photo}
                           alt={member.name}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          className={`w-full h-full object-cover object-top transition-transform duration-500 ease-out ${
+                            member.photo.includes('Faizan_Abbas_10ef060a.jpg')
+                              ? 'scale-[1.95] origin-[58%_2%] group-hover:scale-[2.03]'
+                              : 'group-hover:scale-105'
+                          }`}
                           loading="lazy"
                         />
                       ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
                           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
                             {getMemberInitials(member.name)}
                           </div>
@@ -570,13 +596,23 @@ export const TeamPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
 
                       {/* Name Overlay */}
                       <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
                         <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
                           {member.name}
                         </h4>
+                        {member.department && (
+                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
+                            {member.department}
+                          </p>
+                        )}
+                        {member.session && (
+                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
+                            {member.session}
+                          </p>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -603,11 +639,15 @@ export const TeamPage: React.FC = () => {
                           src={member.photo}
                           alt={member.name}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
+                          className={`w-full h-full object-cover transition-transform duration-500 ease-out ${
+                            member.photo.includes('Umer_Amjad_a6ea4798.jpg')
+                              ? 'object-center scale-[1.06] group-hover:scale-[1.11]'
+                              : 'object-top group-hover:scale-105'
+                          }`}
                           loading="lazy"
                         />
                       ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-14">
+                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
                           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
                             {getMemberInitials(member.name)}
                           </div>
@@ -627,13 +667,23 @@ export const TeamPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 via-45% to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
 
                       {/* Name Overlay */}
                       <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
                         <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
                           {member.name}
                         </h4>
+                        {member.department && (
+                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
+                            {member.department}
+                          </p>
+                        )}
+                        {member.session && (
+                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
+                            {member.session}
+                          </p>
+                        )}
                       </div>
                     </div>
                   ))}

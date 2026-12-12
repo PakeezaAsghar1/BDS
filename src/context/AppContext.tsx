@@ -280,7 +280,7 @@ const STORAGE_KEYS = {
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
   GALLERY_SUBMISSIONS: 'bds_uet_gallery_submissions_v1',
-  CORE_TEAM: 'bds_uet_core_team_v4',
+  CORE_TEAM: 'bds_uet_core_team_v13',
 };
 
 const mergeGallerySubmissions = (
@@ -871,10 +871,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
 
   const [coreTeamMembers, setCoreTeamMembers] = useState<CoreTeamMember[]>(() => {
-    const savedV4 = localStorage.getItem(STORAGE_KEYS.CORE_TEAM);
-    if (savedV4) {
+    const savedV13 = localStorage.getItem(STORAGE_KEYS.CORE_TEAM);
+    if (savedV13) {
       try {
-        const parsed = JSON.parse(savedV4);
+        const parsed = JSON.parse(savedV13);
         if (Array.isArray(parsed)) {
           return parsed.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string');
         }
@@ -884,6 +884,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     const legacyRaw =
+      localStorage.getItem('bds_uet_core_team_v12') ||
+      localStorage.getItem('bds_uet_core_team_v11') ||
+      localStorage.getItem('bds_uet_core_team_v10') ||
+      localStorage.getItem('bds_uet_core_team_v9') ||
+      localStorage.getItem('bds_uet_core_team_v8') ||
+      localStorage.getItem('bds_uet_core_team_v7') ||
+      localStorage.getItem('bds_uet_core_team_v6') ||
+      localStorage.getItem('bds_uet_core_team_v5') ||
+      localStorage.getItem('bds_uet_core_team_v4') ||
       localStorage.getItem('bds_uet_core_team_v3') ||
       localStorage.getItem('bds_uet_core_team_v2') ||
       localStorage.getItem('bds_uet_core_team_v1');
@@ -910,11 +919,108 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               m.id !== 'usama-raza'
           )
           .map((m: CoreTeamMember) => {
-            if (m.id === 'narien-amina' && m.name === 'Narien Amina') {
-              return { ...m, name: 'Narien Amna' };
+            if (m.id === 'narien-amina') {
+              return {
+                ...m,
+                name: m.name === 'Narien Amina' ? 'Narien Amna' : m.name,
+                department:
+                  !m.department || m.department === 'BDS UET Narowal'
+                    ? 'Bio-Medical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'BDS Executive Leadership' ? 'Session 2024' : m.session,
+              };
+            }
+            if (m.id === 'rana-arham') {
+              return {
+                ...m,
+                photo: m.photo || '/assets/aistudio/Rana_Arham_59c2d5b2.jpg',
+                department:
+                  !m.department || m.department === 'BDS UET Narowal'
+                    ? 'Mechanical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'BDS Executive Leadership' ? 'Session 2024' : m.session,
+              };
+            }
+            if (m.id === 'ehsan-elahi') {
+              return {
+                ...m,
+                photo: m.photo || '/assets/aistudio/Ehsan_Elahi_3e070818.jpg',
+                department:
+                  !m.department || m.department === 'BDS UET Narowal'
+                    ? 'Computer Science'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'BDS Executive Leadership' ? 'Session 2024' : m.session,
+              };
             }
             if (m.id === 'ayesha-tariq' && m.name === 'Ayesha Tariq') {
               return { ...m, name: 'Areeb Jawad' };
+            }
+            if (m.id === 'mian-hamid-zahid') {
+              return {
+                ...m,
+                department:
+                  !m.department || m.department === 'Department of Electrical Engineering'
+                    ? 'Bio-Medical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'Session 2022-2026' ? 'Session 2024' : m.session,
+              };
+            }
+            if (m.id === 'ali-sher') {
+              return {
+                ...m,
+                department:
+                  !m.department || m.department === 'Department of Mechanical Engineering'
+                    ? 'Mechanical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'Session 2022-2026' ? 'Session 2023' : m.session,
+              };
+            }
+            if (m.id === 'bilal-ahmed') {
+              return {
+                ...m,
+                photo: m.photo || '/assets/aistudio/Ali_Raza_3a329409.jpg',
+                department:
+                  !m.department || m.department === 'Department of Civil Engineering'
+                    ? 'Mechanical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'Session 2022-2026' ? 'Session 2024' : m.session,
+              };
+            }
+            if (m.id === 'rai-ehsan-ali' || m.id === 'faizan-abbas') {
+              return {
+                ...m,
+                photo:
+                  m.id === 'rai-ehsan-ali'
+                    ? m.photo || '/assets/aistudio/Rai_Ehsan_Ali_5d11567a.jpg'
+                    : m.photo || '/assets/aistudio/Faizan_Abbas_10ef060a.jpg',
+                department:
+                  !m.department || m.department === 'BDS UET Narowal'
+                    ? 'Mechanical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'BDS Executive Cabinet' ? 'Session 2024' : m.session,
+              };
+            }
+            if (m.id === 'umer-amjad' || m.id === 'muhammad-hamza') {
+              return {
+                ...m,
+                photo:
+                  m.id === 'umer-amjad'
+                    ? m.photo || '/assets/aistudio/Umer_Amjad_a6ea4798.jpg'
+                    : m.photo || '/assets/aistudio/Muhammad_Hamza_22e4e8cb.jpg',
+                department:
+                  !m.department || m.department === 'BDS UET Narowal'
+                    ? 'Mechanical Engineering'
+                    : m.department,
+                session:
+                  !m.session || m.session === 'BDS BMT Directorate' ? 'Session 2025' : m.session,
+              };
             }
             const targetId = slotRemap[m.id];
             if (targetId && initialById.has(targetId)) {
