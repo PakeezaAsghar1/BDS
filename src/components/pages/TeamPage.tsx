@@ -27,6 +27,31 @@ const getMemberInitials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 
+const getPortraitImgClass = (photo: string): string => {
+  if (photo.includes('Rana_Arham_59c2d5b2.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[2.2] origin-[50%_32%]';
+  }
+  if (photo.includes('Ehsan_Elahi_3e070818.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[1.85] origin-[50%_21%]';
+  }
+  if (photo.includes('Ali_Raza_3a329409.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[1.6] origin-[50%_14%] brightness-110 contrast-[1.03]';
+  }
+  if (photo.includes('Rai_Ehsan_Ali_5d11567a.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[1.85] origin-[50%_23%]';
+  }
+  if (photo.includes('Faizan_Abbas_10ef060a.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[2.0] origin-[58%_5%]';
+  }
+  if (photo.includes('Umer_Amjad_a6ea4798.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[1.55] origin-[50%_38%]';
+  }
+  if (photo.includes('Muhammad_Hamza_22e4e8cb.jpg')) {
+    return 'w-full h-full object-cover object-top scale-[1.85] origin-[58%_5%]';
+  }
+  return 'w-full h-full object-cover object-top';
+};
+
 // X (formerly Twitter) Icon SVG
 const XIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -419,63 +444,61 @@ export const TeamPage: React.FC = () => {
             {coreMembers.length > 0 && (
               <div
                 id="mobile-team-cluster-areeba-khan"
-                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
               >
+                {/* Category Header */}
+                <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
+                    <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                      Advisory &amp; Finance
+                    </span>
+                  </div>
+                </div>
+
                 {/* Core Team Cards */}
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                  {coreMembers.map((member, idx) => (
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  {coreMembers.map((member) => (
                     <div
                       key={member.id}
                       onClick={() => setSelectedMember(member)}
-                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                      className="group flex flex-col items-center text-center cursor-pointer rounded-2xl sm:rounded-3xl p-2 sm:p-3 bg-white hover:bg-white border border-transparent transition-all duration-300 select-none"
                     >
-                      {member.photo ? (
-                        <img
-                          src={member.photo}
-                          alt={member.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
-                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                      <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
+                        {member.photo ? (
+                          <div className="w-full h-full rounded-full overflow-hidden">
+                            <img
+                              src={member.photo}
+                              alt={member.name}
+                              referrerPolicy="no-referrer"
+                              className={getPortraitImgClass(member.photo)}
+                              loading="lazy"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
                             {getMemberInitials(member.name)}
                           </div>
-                        </div>
+                        )}
+                      </div>
+
+                      <div className="w-2 h-2 rounded-full bg-[#B4232C] mt-2.5 mb-1.5 shadow-2xs" />
+                      <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60 whitespace-nowrap">
+                        {member.role}
+                      </span>
+                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1.5">
+                        {member.name}
+                      </h4>
+                      {member.department && (
+                        <p className="text-[9.5px] sm:text-[10.5px] font-medium text-slate-600 leading-tight mt-0.5 line-clamp-2">
+                          {member.department}
+                        </p>
                       )}
-
-                      {/* Top Badge */}
-                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
-                        <span
-                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                            idx % 2 === 0
-                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
-                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
-                          }`}
-                        >
-                          {member.role}
-                        </span>
-                      </div>
-
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
-
-                      {/* Name Overlay */}
-                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
-                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
-                          {member.name}
-                        </h4>
-                        {member.department && (
-                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
-                            {member.department}
-                          </p>
-                        )}
-                        {member.session && (
-                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
-                            {member.session}
-                          </p>
-                        )}
-                      </div>
+                      {member.session && (
+                        <p className="text-[8.5px] sm:text-[9.5px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {member.session}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -486,63 +509,61 @@ export const TeamPage: React.FC = () => {
             {secretariatMembers.length > 0 && (
               <div
                 id="mobile-team-cluster-secretariat"
-                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
               >
+                {/* Category Header */}
+                <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
+                    <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                      Secretariat
+                    </span>
+                  </div>
+                </div>
+
                 {/* Secretariat Cards */}
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                  {secretariatMembers.map((member, idx) => (
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  {secretariatMembers.map((member) => (
                     <div
                       key={member.id}
                       onClick={() => setSelectedMember(member)}
-                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                      className="group flex flex-col items-center text-center cursor-pointer rounded-2xl sm:rounded-3xl p-2 sm:p-3 bg-white hover:bg-white border border-transparent transition-all duration-300 select-none"
                     >
-                      {member.photo ? (
-                        <img
-                          src={member.photo}
-                          alt={member.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ease-out"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
-                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                      <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
+                        {member.photo ? (
+                          <div className="w-full h-full rounded-full overflow-hidden">
+                            <img
+                              src={member.photo}
+                              alt={member.name}
+                              referrerPolicy="no-referrer"
+                              className={getPortraitImgClass(member.photo)}
+                              loading="lazy"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
                             {getMemberInitials(member.name)}
                           </div>
-                        </div>
+                        )}
+                      </div>
+
+                      <div className="w-2 h-2 rounded-full bg-[#B4232C] mt-2.5 mb-1.5 shadow-2xs" />
+                      <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60 whitespace-nowrap">
+                        {member.role}
+                      </span>
+                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1.5">
+                        {member.name}
+                      </h4>
+                      {member.department && (
+                        <p className="text-[9.5px] sm:text-[10.5px] font-medium text-slate-600 leading-tight mt-0.5 line-clamp-2">
+                          {member.department}
+                        </p>
                       )}
-
-                      {/* Top Badge */}
-                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
-                        <span
-                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                            idx % 2 === 0
-                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
-                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
-                          }`}
-                        >
-                          {member.role}
-                        </span>
-                      </div>
-
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
-
-                      {/* Name Overlay */}
-                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
-                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
-                          {member.name}
-                        </h4>
-                        {member.department && (
-                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
-                            {member.department}
-                          </p>
-                        )}
-                        {member.session && (
-                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
-                            {member.session}
-                          </p>
-                        )}
-                      </div>
+                      {member.session && (
+                        <p className="text-[8.5px] sm:text-[9.5px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {member.session}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -553,67 +574,61 @@ export const TeamPage: React.FC = () => {
             {operationsMembers.length > 0 && (
               <div
                 id="mobile-team-cluster-operations"
-                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
               >
+                {/* Category Header */}
+                <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
+                    <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                      Media &amp; Advisory
+                    </span>
+                  </div>
+                </div>
+
                 {/* Operations Cards */}
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                  {operationsMembers.map((member, idx) => (
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  {operationsMembers.map((member) => (
                     <div
                       key={member.id}
                       onClick={() => setSelectedMember(member)}
-                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                      className="group flex flex-col items-center text-center cursor-pointer rounded-2xl sm:rounded-3xl p-2 sm:p-3 bg-white hover:bg-white border border-transparent transition-all duration-300 select-none"
                     >
-                      {member.photo ? (
-                        <img
-                          src={member.photo}
-                          alt={member.name}
-                          referrerPolicy="no-referrer"
-                          className={`w-full h-full object-cover object-top transition-transform duration-500 ease-out ${
-                            member.photo.includes('Faizan_Abbas_10ef060a.jpg')
-                              ? 'scale-[1.95] origin-[58%_2%] group-hover:scale-[2.03]'
-                              : 'group-hover:scale-105'
-                          }`}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
-                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                      <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
+                        {member.photo ? (
+                          <div className="w-full h-full rounded-full overflow-hidden">
+                            <img
+                              src={member.photo}
+                              alt={member.name}
+                              referrerPolicy="no-referrer"
+                              className={getPortraitImgClass(member.photo)}
+                              loading="lazy"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
                             {getMemberInitials(member.name)}
                           </div>
-                        </div>
+                        )}
+                      </div>
+
+                      <div className="w-2 h-2 rounded-full bg-[#B4232C] mt-2.5 mb-1.5 shadow-2xs" />
+                      <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60 whitespace-nowrap">
+                        {member.role}
+                      </span>
+                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1.5">
+                        {member.name}
+                      </h4>
+                      {member.department && (
+                        <p className="text-[9.5px] sm:text-[10.5px] font-medium text-slate-600 leading-tight mt-0.5 line-clamp-2">
+                          {member.department}
+                        </p>
                       )}
-
-                      {/* Top Badge */}
-                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
-                        <span
-                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                            idx % 2 === 0
-                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
-                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
-                          }`}
-                        >
-                          {member.role}
-                        </span>
-                      </div>
-
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
-
-                      {/* Name Overlay */}
-                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
-                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
-                          {member.name}
-                        </h4>
-                        {member.department && (
-                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
-                            {member.department}
-                          </p>
-                        )}
-                        {member.session && (
-                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
-                            {member.session}
-                          </p>
-                        )}
-                      </div>
+                      {member.session && (
+                        <p className="text-[8.5px] sm:text-[9.5px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {member.session}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -624,67 +639,61 @@ export const TeamPage: React.FC = () => {
             {outreachMembers.length > 0 && (
               <div
                 id="mobile-team-cluster-outreach"
-                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3 sm:p-4 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
+                className="w-full max-w-lg mx-auto bg-white/95 backdrop-blur-sm rounded-3xl p-3.5 sm:p-5 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06),0_2px_6px_-2px_rgba(0,0,0,0.02)] border border-slate-200/80 relative overflow-hidden"
               >
+                {/* Category Header */}
+                <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#B4232C]" />
+                    <span className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                      Blood Management Team
+                    </span>
+                  </div>
+                </div>
+
                 {/* Outreach Cards */}
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                  {outreachMembers.map((member, idx) => (
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  {outreachMembers.map((member) => (
                     <div
                       key={member.id}
                       onClick={() => setSelectedMember(member)}
-                      className="group relative rounded-2xl sm:rounded-3xl overflow-hidden aspect-[3/4.6] sm:aspect-[3/4.3] shadow-sm border border-slate-200/80 hover:shadow-lg transition-all duration-300 cursor-pointer bg-slate-900 select-none"
+                      className="group flex flex-col items-center text-center cursor-pointer rounded-2xl sm:rounded-3xl p-2 sm:p-3 bg-white hover:bg-white border border-transparent transition-all duration-300 select-none"
                     >
-                      {member.photo ? (
-                        <img
-                          src={member.photo}
-                          alt={member.name}
-                          referrerPolicy="no-referrer"
-                          className={`w-full h-full object-cover transition-transform duration-500 ease-out ${
-                            member.photo.includes('Umer_Amjad_a6ea4798.jpg')
-                              ? 'object-center scale-[1.06] group-hover:scale-[1.11]'
-                              : 'object-top group-hover:scale-105'
-                          }`}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#3A0D14] via-[#681621] to-[#1E293B] flex items-center justify-center pb-16">
-                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/15 border-2 border-white/30 backdrop-blur-xs flex items-center justify-center font-black text-2xl sm:text-3xl text-white tracking-tight shadow-lg group-hover:scale-105 transition-transform duration-300">
+                      <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 border-2 border-[#B4232C] bg-white shadow-lg ring-4 ring-red-100 group-hover:scale-105 group-hover:ring-red-200 transition-all duration-300">
+                        {member.photo ? (
+                          <div className="w-full h-full rounded-full overflow-hidden">
+                            <img
+                              src={member.photo}
+                              alt={member.name}
+                              referrerPolicy="no-referrer"
+                              className={getPortraitImgClass(member.photo)}
+                              loading="lazy"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-red-50 text-[#B4232C] flex items-center justify-center font-black text-xl sm:text-2xl tracking-tight">
                             {getMemberInitials(member.name)}
                           </div>
-                        </div>
+                        )}
+                      </div>
+
+                      <div className="w-2 h-2 rounded-full bg-[#B4232C] mt-2.5 mb-1.5 shadow-2xs" />
+                      <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-wider text-[#B4232C] bg-red-50 px-2 py-0.5 rounded-full border border-red-200/60 whitespace-nowrap">
+                        {member.role}
+                      </span>
+                      <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-[#B4232C] transition-colors leading-tight mt-1.5">
+                        {member.name}
+                      </h4>
+                      {member.department && (
+                        <p className="text-[9.5px] sm:text-[10.5px] font-medium text-slate-600 leading-tight mt-0.5 line-clamp-2">
+                          {member.department}
+                        </p>
                       )}
-
-                      {/* Top Badge */}
-                      <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
-                        <span
-                          className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs ${
-                            idx % 2 === 0
-                              ? 'bg-[#B4232C] text-white ring-1 ring-white/30'
-                              : 'bg-slate-900/90 text-white ring-1 ring-white/30'
-                          }`}
-                        >
-                          {member.role}
-                        </span>
-                      </div>
-
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 via-55% to-transparent pointer-events-none" />
-
-                      {/* Name Overlay */}
-                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 z-10 flex flex-col justify-end text-left text-white">
-                        <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug drop-shadow-sm group-hover:text-red-300 transition-colors">
-                          {member.name}
-                        </h4>
-                        {member.department && (
-                          <p className="text-[10px] sm:text-[11px] font-medium text-white/85 leading-tight mt-0.5 line-clamp-2">
-                            {member.department}
-                          </p>
-                        )}
-                        {member.session && (
-                          <p className="text-[9px] sm:text-[10px] font-semibold text-red-200/95 leading-tight mt-0.5 line-clamp-1">
-                            {member.session}
-                          </p>
-                        )}
-                      </div>
+                      {member.session && (
+                        <p className="text-[8.5px] sm:text-[9.5px] font-semibold text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                          {member.session}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>

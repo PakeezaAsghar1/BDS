@@ -1899,8 +1899,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             clearInterval(heartbeatTimer);
             heartbeatTimer = null;
           }
-          if (!isMounted) return;
-          const delayMs = Math.min(15000, 1000 * Math.pow(2, reconnectAttempt));
+          if (!isMounted || reconnectAttempt >= 3) return;
+          const delayMs = Math.min(30000, 3000 * Math.pow(2, reconnectAttempt));
           reconnectAttempt += 1;
           reconnectTimer = setTimeout(connectWebSocket, delayMs);
         };
@@ -1909,8 +1909,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           // Close will trigger reconnect backoff
         };
       } catch {
-        if (!isMounted) return;
-        const delayMs = Math.min(15000, 1000 * Math.pow(2, reconnectAttempt));
+        if (!isMounted || reconnectAttempt >= 3) return;
+        const delayMs = Math.min(30000, 3000 * Math.pow(2, reconnectAttempt));
         reconnectAttempt += 1;
         reconnectTimer = setTimeout(connectWebSocket, delayMs);
       }
