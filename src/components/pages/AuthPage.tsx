@@ -42,7 +42,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   initialRole = 'donor',
   onScreenChange,
 }) => {
-  const { switchUserRole, navigate, addDonor, showToast, loginWithSupabase, registerWithSupabase } = useApp();
+  const {
+    switchUserRole,
+    navigate,
+    addDonor,
+    showToast,
+    loginWithSupabase,
+    registerWithSupabase,
+    requestPasswordReset,
+    completePasswordReset,
+  } = useApp();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
 
@@ -71,7 +80,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   // Forgot password modal state
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState<'request' | 'verify'>('request');
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotCode, setForgotCode] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [forgotError, setForgotError] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
 
   // Form states for login
@@ -435,16 +449,70 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  const handleForgotSubmit = (e: React.FormEvent) => {
+  const resetForgotModal = () => {
+    setForgotModalOpen(false);
+    setForgotStep('request');
+    setForgotEmail('');
+    setForgotCode('');
+    setForgotNewPassword('');
+    setForgotConfirmPassword('');
+    setForgotError('');
+    setForgotSent(false);
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!forgotEmail.trim()) return;
-    setForgotSent(true);
-    setTimeout(() => {
-      showToast('Reset Link Dispatched', `Password instructions sent to ${forgotEmail}.`, 'info');
-      setForgotModalOpen(false);
+    setForgotError('');
+
+    if (forgotStep === 'request') {
+      if (!forgotEmail.trim()) {
+        setForgotError('Please enter your registered email address.');
+        return;
+      }
+      setForgotSent(true);
+      const res = await requestPasswordReset(forgotEmail.trim());
       setForgotSent(false);
-      setForgotEmail('');
-    }, 1200);
+      if (!res.success) {
+        setForgotError(res.error || 'Could not send reset verification code.');
+        return;
+      }
+      setForgotStep('verify');
+      showToast(
+        'Verification Code Emailed',
+        `A 6-digit password reset code was emailed to ${forgotEmail.trim()}.`,
+        'success'
+      );
+      return;
+    }
+
+    if (!/^\d{6}$/.test(forgotCode.trim())) {
+      setForgotError('Please enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    if (forgotNewPassword.length < 6) {
+      setForgotError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotError('New password and confirmation do not match.');
+      return;
+    }
+
+    setForgotSent(true);
+    const res = await completePasswordReset(forgotEmail.trim(), forgotCode.trim(), forgotNewPassword);
+    setForgotSent(false);
+
+    if (!res.success) {
+      setForgotError(res.error || 'Failed to reset password.');
+      return;
+    }
+
+    showToast(
+      'Password Updated Successfully',
+      'Your password has been changed and a security confirmation email was sent.',
+      'success'
+    );
+    resetForgotModal();
   };
 
   return (
@@ -1512,7 +1580,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="relative w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 text-left shadow-2xl border border-slate-200">
             <button
-              onClick={() => setForgotModalOpen(false)}
+              onClick={resetForgotModal}
               className="absolute right-4 top-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors"
               aria-label="Close"
             >
@@ -1523,40 +1591,110 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <KeyRound className="w-5 h-5" />
             </div>
 
-            <h3 className="text-xl font-bold text-slate-900">Reset Your Password</h3>
+            <h3 className="text-xl font-bold text-slate-900">
+              {forgotStep === 'request' ? 'Reset Your Password' : 'Enter Reset Code & New Password'}
+            </h3>
             <p className="text-xs text-slate-500 mt-1">
-              Enter your registered student or coordinator email address. We'll send verified password reset instructions.
+              {forgotStep === 'request'
+                ? 'Enter your registered email address. We will email a verified 6-digit reset code.'
+                : `Enter the 6-digit code sent to ${forgotEmail} along with your new password.`}
             </p>
 
-            <form onSubmit={handleForgotSubmit} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Registered Email Address
-                </label>
-                <input
-                  type="email"
-                  placeholder="yourname@student.uet.edu.pk"
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
-                  required
-                />
+            {forgotError && (
+              <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{forgotError}</span>
               </div>
+            )}
+
+            <form onSubmit={handleForgotSubmit} className="mt-5 space-y-4">
+              {forgotStep === 'request' ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Registered Email Address
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="yourname@student.uet.edu.pk"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
+                    required
+                  />
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      6-Digit Verification Code
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="123456"
+                      value={forgotCode}
+                      onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono tracking-widest focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      New Password
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Minimum 6 characters"
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Confirm New Password
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Re-enter new password"
+                      value={forgotConfirmPassword}
+                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#B4232C]/20 focus:border-[#B4232C] outline-none"
+                      required
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setForgotModalOpen(false)}
+                  onClick={() => {
+                    if (forgotStep === 'verify') {
+                      setForgotStep('request');
+                      setForgotError('');
+                    } else {
+                      resetForgotModal();
+                    }
+                  }}
                   className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
                 >
-                  Cancel
+                  {forgotStep === 'verify' ? 'Back' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={forgotSent}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#B4232C] hover:bg-[#8F1D25] text-white text-xs font-bold shadow-md transition-colors"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#B4232C] hover:bg-[#8F1D25] text-white text-xs font-bold shadow-md transition-colors disabled:opacity-60"
                 >
-                  {forgotSent ? 'Sending...' : 'Send Reset Link'}
+                  {forgotSent
+                    ? forgotStep === 'request'
+                      ? 'Sending Code...'
+                      : 'Updating Password...'
+                    : forgotStep === 'request'
+                    ? 'Send Verification Code'
+                    : 'Verify & Reset Password'}
                 </button>
               </div>
             </form>

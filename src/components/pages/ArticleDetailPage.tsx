@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Clock, Calendar, ArrowLeft, Share2, ShieldCheck, Heart, Mail } from 'lucide-react';
+import { ArticleEditorModal } from '../common/ArticleEditorModal';
+import { Clock, Calendar, ArrowLeft, Share2, ShieldCheck, Heart, Mail, Edit3 } from 'lucide-react';
 
 export const ArticleDetailPage: React.FC = () => {
-  const { articles, selectedArticleSlug, navigate, showToast } = useApp();
+  const { articles, selectedArticleSlug, navigate, showToast, currentRole } = useApp();
+  const [editModalOpen, setEditModalOpen] = useState(false);
 
+  const canManageArticles = currentRole === 'admin' || currentRole === 'coordinator';
   const article = articles.find((a) => a.slug === selectedArticleSlug) || articles[0];
 
   if (!article) {
@@ -76,13 +79,25 @@ export const ArticleDetailPage: React.FC = () => {
                 </span>
               </div>
 
-              <button
-                onClick={handleShare}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#B4232C] bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition-colors"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share Guide</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {canManageArticles && (
+                  <button
+                    type="button"
+                    onClick={() => setEditModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#B4232C] hover:bg-[#8F1D25] px-3 py-1.5 rounded-lg transition-colors shadow-2xs"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Article</span>
+                  </button>
+                )}
+                <button
+                  onClick={handleShare}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#B4232C] bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share Guide</span>
+                </button>
+              </div>
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 leading-tight">
@@ -198,6 +213,15 @@ export const ArticleDetailPage: React.FC = () => {
           </div>
         </article>
       </div>
+
+      {canManageArticles && (
+        <ArticleEditorModal
+          isOpen={editModalOpen}
+          mode="edit"
+          article={article}
+          onClose={() => setEditModalOpen(false)}
+        />
+      )}
     </div>
   );
 };

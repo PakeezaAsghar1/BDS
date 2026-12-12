@@ -23,7 +23,7 @@ interface RequestBloodPageProps {
 }
 
 export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyDefault = false }) => {
-  const { addBloodRequest, navigate } = useApp();
+  const { addBloodRequest, currentUser, navigate, showToast } = useApp();
 
   // Form State
   const [patientName, setPatientName] = useState('');
@@ -37,10 +37,13 @@ export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyD
   const [urgency, setUrgency] = useState<UrgencyLevel>(isEmergencyDefault ? 'Critical' : 'Urgent');
   const [requiredDate, setRequiredDate] = useState(new Date().toISOString().split('T')[0]);
   const [requiredTime, setRequiredTime] = useState('As soon as possible');
-  const [requesterName, setRequesterName] = useState('');
-  const [requesterPhone, setRequesterPhone] = useState('');
+  const [requesterName, setRequesterName] = useState(currentUser?.name || '');
+  const [requesterPhone, setRequesterPhone] = useState(currentUser?.phone || '');
+  const [requesterEmail, setRequesterEmail] = useState(currentUser?.email || '');
   const [alternativePhone, setAlternativePhone] = useState('');
   const [relationshipToPatient, setRelationshipToPatient] = useState('Family Member');
+  const [attendantBloodGroup, setAttendantBloodGroup] = useState('');
+  const [pickAndDropFacility, setPickAndDropFacility] = useState('');
   const [caseDescription, setCaseDescription] = useState('');
   const [consent, setConsent] = useState(false);
 
@@ -50,14 +53,18 @@ export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyD
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!consent) {
-      alert('Please confirm that you have an authorized doctor/hospital blood requirement slip.');
+      showToast(
+        'Confirmation Required',
+        'Please confirm that you have an authorized doctor/hospital blood requirement slip.',
+        'warning'
+      );
       return;
     }
 
     const finalHospital = hospitalName === 'Other' ? customHospital : hospitalName;
 
     const req = await addBloodRequest({
-      patientName,
+      patientName: patientName.trim() || 'Not Provided',
       patientAge: patientAge ? Number(patientAge) : undefined,
       bloodGroup,
       unitsRequired: Number(unitsRequired),
@@ -69,8 +76,11 @@ export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyD
       requiredTime,
       requesterName,
       requesterPhone,
+      requesterEmail: requesterEmail.trim() || currentUser?.email || undefined,
       alternativePhone,
       relationshipToPatient,
+      attendantBloodGroup: attendantBloodGroup || undefined,
+      pickAndDropFacility: pickAndDropFacility.trim() || undefined,
       caseDescription,
     });
 
@@ -224,12 +234,11 @@ export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyD
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                      Patient Full Name <span className="text-red-500">*</span>
+                      Patient Full Name <span className="text-slate-400 font-normal normal-case">(Optional)</span>
                     </label>
                     <input
                       type="text"
-                      required
-                      placeholder="e.g. Kashif Mehmood"
+                      placeholder="e.g. Kashif Mehmood (optional)"
                       value={patientName}
                       onChange={(e) => setPatientName(e.target.value)}
                       className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C] focus:outline-none"
@@ -398,6 +407,52 @@ export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyD
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Attendant Blood Group <span className="text-slate-400 font-normal normal-case">(Optional)</span>
+                    </label>
+                    <select
+                      value={attendantBloodGroup}
+                      onChange={(e) => setAttendantBloodGroup(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C] focus:outline-none bg-white"
+                    >
+                      <option value="">Not Known / Prefer Not to Say</option>
+                      {BLOOD_GROUPS.map((bg) => (
+                        <option key={bg} value={bg}>
+                          {bg}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Pick &amp; Drop / Any Other Facility <span className="text-slate-400 font-normal normal-case">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Pick & drop transport for donor, conveyance, refreshments..."
+                      value={pickAndDropFacility}
+                      onChange={(e) => setPickAndDropFacility(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Email for Live Updates (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g. family.contact@gmail.com"
+                    value={requesterEmail}
+                    onChange={(e) => setRequesterEmail(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#B4232C] focus:outline-none"
+                  />
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     Medical Case Summary / Cross-Match Slip Details
@@ -499,6 +554,18 @@ export const RequestBloodPage: React.FC<RequestBloodPageProps> = ({ isEmergencyD
                   <span className="text-slate-400 block">Hospital</span>
                   <strong className="text-slate-900 truncate block">{createdRequest.hospitalName}</strong>
                 </div>
+                {createdRequest.attendantBloodGroup && (
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block">Attendant Blood Group</span>
+                    <strong className="text-slate-900">{createdRequest.attendantBloodGroup}</strong>
+                  </div>
+                )}
+                {createdRequest.pickAndDropFacility && (
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block">Pick &amp; Drop / Facility</span>
+                    <strong className="text-slate-900">{createdRequest.pickAndDropFacility}</strong>
+                  </div>
+                )}
               </div>
 
               {/* Actions */}

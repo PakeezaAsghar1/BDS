@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { Article } from '../../types';
 import { CompatibilityMatrix } from '../common/CompatibilityMatrix';
 import { SubmitArticleModal } from '../common/SubmitArticleModal';
+import { ArticleEditorModal } from '../common/ArticleEditorModal';
 import {
   BookOpen,
   CheckCircle2,
@@ -20,6 +21,8 @@ import {
   UserCheck,
   Award,
   ChevronRight,
+  Edit3,
+  Plus,
 } from 'lucide-react';
 
 export const GuidePage: React.FC = () => {
@@ -28,6 +31,10 @@ export const GuidePage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewTab, setViewTab] = useState<'approved' | 'pending'>('approved');
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState<boolean>(false);
+  const [editorOpen, setEditorOpen] = useState<boolean>(false);
+  const [editorMode, setEditorMode] = useState<'create' | 'edit'>('edit');
+  const [editingArticle, setEditingArticle] = useState<Article | null>(null);
+  const canManageArticles = currentRole === 'admin' || currentRole === 'coordinator';
 
   const categories = [
     'all',
@@ -110,6 +117,20 @@ export const GuidePage: React.FC = () => {
 
           {/* Action to Submit Article / Contributor Program */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            {canManageArticles && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingArticle(null);
+                  setEditorMode('create');
+                  setEditorOpen(true);
+                }}
+                className="inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-2xl shadow-sm transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New / Publish Guide</span>
+              </button>
+            )}
             <button
               onClick={() => setIsSubmitModalOpen(true)}
               className="inline-flex items-center justify-center gap-2 bg-[#B4232C] hover:bg-[#8F1D25] text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-2xl shadow-sm hover:shadow transition-all group cursor-pointer"
@@ -418,14 +439,29 @@ export const GuidePage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-6 pt-0">
+                  <div className="p-6 pt-0 flex items-center gap-2">
                     <button
                       onClick={() => navigate('article-detail', { articleSlug: article.slug })}
-                      className="w-full inline-flex items-center justify-center gap-1.5 bg-slate-50 hover:bg-red-50 text-[#B4232C] font-bold text-xs py-2.5 rounded-xl transition-all border border-slate-200 hover:border-red-200"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-50 hover:bg-red-50 text-[#B4232C] font-bold text-xs py-2.5 rounded-xl transition-all border border-slate-200 hover:border-red-200"
                     >
                       <span>Read Guide</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
+                    {canManageArticles && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingArticle(article);
+                          setEditorMode('edit');
+                          setEditorOpen(true);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all shrink-0"
+                        title="Edit Guide"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -474,6 +510,17 @@ export const GuidePage: React.FC = () => {
       <SubmitArticleModal
         isOpen={isSubmitModalOpen}
         onClose={() => setIsSubmitModalOpen(false)}
+      />
+
+      {/* Officer Article Create / Edit Modal */}
+      <ArticleEditorModal
+        isOpen={editorOpen}
+        mode={editorMode}
+        article={editingArticle}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingArticle(null);
+        }}
       />
     </div>
   );

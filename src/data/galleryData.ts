@@ -1,3 +1,5 @@
+export type GallerySubmissionStatus = 'pending' | 'approved' | 'rejected';
+
 export interface GalleryItem {
   id: string;
   title: string;
@@ -9,6 +11,27 @@ export interface GalleryItem {
   description: string;
   stats?: string;
   aspect?: 'tall' | 'wide' | 'square';
+}
+
+export interface GallerySubmission {
+  id: string;
+  title: string;
+  category: GalleryItem['category'];
+  categoryLabel: string;
+  image: string;
+  location: string;
+  date: string;
+  description: string;
+  stats?: string;
+  submittedBy: string;
+  submitterEmail?: string;
+  submitterRole?: string;
+  status: GallerySubmissionStatus;
+  rejectionReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  submittedAt: string;
+  publishedItemId?: string;
 }
 
 export const GALLERY_ITEMS: GalleryItem[] = [

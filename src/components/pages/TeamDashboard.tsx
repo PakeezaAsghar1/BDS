@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { useApp } from '../../context/AppContext';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
+import { ArticleEditorModal } from '../common/ArticleEditorModal';
 import {
   BloodGroup,
   DonorAvailability,
@@ -93,7 +94,7 @@ import {
   Layers,
   RotateCcw,
 } from 'lucide-react';
-import { GalleryItem, GalleryAlbum } from '../../data/galleryData';
+import { GalleryItem, GalleryAlbum, GallerySubmission } from '../../data/galleryData';
 import { readImageFileAsDataUrl } from '../../utils/imageUpload';
 
 export type TeamTab =
@@ -462,6 +463,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     deleteTeamAccount,
     galleryItems,
     galleryAlbums,
+    gallerySubmissions,
+    approveGallerySubmission,
+    rejectGallerySubmission,
     addGalleryItem,
     updateGalleryItem,
     deleteGalleryItem,
@@ -504,10 +508,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [notifDropdownFilter, setNotifDropdownFilter] = useState<
-    'All' | 'Donors' | 'Requests' | 'Volunteers' | 'Articles' | 'Inquiries'
+    'All' | 'Donors' | 'Requests' | 'Volunteers' | 'Articles' | 'Gallery' | 'Inquiries'
   >('All');
   const [notifTabFilter, setNotifTabFilter] = useState<
-    'All' | 'Donors' | 'Requests' | 'Volunteers' | 'Articles' | 'Inquiries'
+    'All' | 'Donors' | 'Requests' | 'Volunteers' | 'Articles' | 'Gallery' | 'Inquiries'
   >('All');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -801,6 +805,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [articleRejectModalOpen, setArticleRejectModalOpen] = useState(false);
   const [articleToReject, setArticleToReject] = useState<Article | null>(null);
   const [articleRejectionReason, setArticleRejectionReason] = useState('Requires further verification of clinical claims.');
+  const [articleEditorOpen, setArticleEditorOpen] = useState(false);
+  const [articleEditorMode, setArticleEditorMode] = useState<'create' | 'edit'>('edit');
+  const [articleToEdit, setArticleToEdit] = useState<Article | null>(null);
 
   // Filters & State for Contact Inquiries tab
   const [contactSearch, setContactSearch] = useState('');
@@ -866,7 +873,13 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [teamRejectReason, setTeamRejectReason] = useState('');
 
   // Gallery Management states (accessible to Admins & Coordinators)
-  const [gallerySubTab, setGallerySubTab] = useState<'photos' | 'albums'>('photos');
+  const [gallerySubTab, setGallerySubTab] = useState<'pending' | 'photos' | 'albums'>('photos');
+  const [gallerySubmissionStatusFilter, setGallerySubmissionStatusFilter] = useState<
+    'pending' | 'approved' | 'rejected' | 'all'
+  >('pending');
+  const [galleryRejectTarget, setGalleryRejectTarget] = useState<GallerySubmission | null>(null);
+  const [galleryRejectReason, setGalleryRejectReason] = useState('');
+  const [galleryPreviewSubmission, setGalleryPreviewSubmission] = useState<GallerySubmission | null>(null);
   const [gallerySearch, setGallerySearch] = useState('');
   const [galleryCategoryFilter, setGalleryCategoryFilter] = useState<'all' | GalleryItem['category']>('all');
   const [dashPhotoModal, setDashPhotoModal] = useState<
@@ -1186,6 +1199,27 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const pendingDonationRecords = useMemo(() => {
     return (donationRecords || []).filter((d) => d.verificationStatus === 'Pending');
   }, [donationRecords]);
+
+  const pendingGallerySubmissions = useMemo(() => {
+    return (gallerySubmissions || []).filter((s) => s.status === 'pending');
+  }, [gallerySubmissions]);
+
+  const filteredGallerySubmissions = useMemo(() => {
+    const q = gallerySearch.trim().toLowerCase();
+    return (gallerySubmissions || []).filter((sub) => {
+      const matchStatus =
+        gallerySubmissionStatusFilter === 'all' || sub.status === gallerySubmissionStatusFilter;
+      const matchCat =
+        galleryCategoryFilter === 'all' || sub.category === galleryCategoryFilter;
+      const matchQ =
+        !q ||
+        sub.title.toLowerCase().includes(q) ||
+        sub.location.toLowerCase().includes(q) ||
+        sub.submittedBy.toLowerCase().includes(q) ||
+        sub.description.toLowerCase().includes(q);
+      return matchStatus && matchCat && matchQ;
+    });
+  }, [gallerySubmissions, gallerySubmissionStatusFilter, galleryCategoryFilter, gallerySearch]);
 
   // Donors Directory
   const filteredDonors = useMemo(() => {
@@ -1552,6 +1586,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       if (notifDropdownFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
       if (notifDropdownFilter === 'Volunteers') return meta.tab === 'volunteers';
       if (notifDropdownFilter === 'Articles') return meta.tab === 'guide-approvals';
+      if (notifDropdownFilter === 'Gallery') return meta.tab === 'gallery-management';
       if (notifDropdownFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
       return true;
     });
@@ -1565,6 +1600,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       if (notifTabFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
       if (notifTabFilter === 'Volunteers') return meta.tab === 'volunteers';
       if (notifTabFilter === 'Articles') return meta.tab === 'guide-approvals';
+      if (notifTabFilter === 'Gallery') return meta.tab === 'gallery-management';
       if (notifTabFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
       return true;
     });
@@ -2123,7 +2159,14 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       id: 'gallery-management' as TeamTab,
       label: 'Gallery Management',
       icon: ImageIcon,
-      badge: galleryItems.length > 0 ? galleryItems.length : undefined,
+      badge:
+        pendingGallerySubmissions.length > 0
+          ? pendingGallerySubmissions.length
+          : galleryItems.length > 0
+          ? galleryItems.length
+          : undefined,
+      badgeColor:
+        pendingGallerySubmissions.length > 0 ? 'bg-amber-500 text-white' : undefined,
     },
     {
       id: 'donation-verifications' as TeamTab,
@@ -2686,6 +2729,21 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                         </button>
                       )}
 
+                      {pendingGallerySubmissions.length > 0 && (
+                        <button
+                          onClick={() => {
+                            setActiveTab('gallery-management');
+                            setGallerySubTab('pending');
+                            setNotifDropdownOpen(false);
+                          }}
+                          className="px-2 py-0.5 rounded-lg font-bold bg-pink-50 text-pink-800 border border-pink-200/70 hover:bg-pink-100 transition-colors flex items-center gap-1 cursor-pointer"
+                          title="Verify pending gallery moments"
+                        >
+                          <ImageIcon className="w-3 h-3 text-pink-600" />
+                          <span>{pendingGallerySubmissions.length} Gallery Pending</span>
+                        </button>
+                      )}
+
                       {newContactMessagesCount > 0 && (
                         <button
                           onClick={() => {
@@ -2703,7 +2761,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
                     {/* Category Filter Tabs */}
                     <div className="px-3 pt-2 pb-1.5 flex items-center gap-1 overflow-x-auto text-[11px] font-bold shrink-0">
-                      {(['All', 'Donors', 'Requests', 'Volunteers', 'Articles', 'Inquiries'] as const).map((cat) => {
+                      {(['All', 'Donors', 'Requests', 'Volunteers', 'Articles', 'Gallery', 'Inquiries'] as const).map((cat) => {
                         const isSelected = notifDropdownFilter === cat;
                         return (
                           <button
@@ -2728,7 +2786,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           <Check className="w-6 h-6 text-emerald-500 mx-auto mb-1.5" />
                           <p className="font-bold text-slate-700">No notifications in this category</p>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Real-time alerts for donor applications, blood requests, volunteers, articles, and inquiries appear instantly.
+                            Real-time alerts for donor applications, blood requests, volunteers, articles, gallery moments, and inquiries appear instantly.
                           </p>
                         </div>
                       ) : (
@@ -2742,6 +2800,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                 markNotificationRead(n.id);
                                 setNotifDropdownOpen(false);
                                 setActiveTab(meta.tab);
+                                if (meta.tab === 'gallery-management') {
+                                  setGallerySubTab('pending');
+                                }
                               }}
                               className={`p-3 sm:p-3.5 text-xs hover:bg-slate-50/90 transition-colors cursor-pointer group flex items-start gap-2.5 ${
                                 !n.read ? 'bg-red-50/30 font-medium' : 'text-slate-600'
@@ -3887,10 +3948,21 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   </p>
 
                   <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-4 text-slate-600">
+                    <div className="flex flex-wrap items-center gap-4 text-slate-600">
                       <span>
                         <strong className="text-slate-800">Attendant: </strong> {req.requesterName}
                       </span>
+                      {req.attendantBloodGroup && (
+                        <span>
+                          <strong className="text-slate-800">Attendant Group: </strong>
+                          <span className="font-mono font-bold text-[#C62828]">{req.attendantBloodGroup}</span>
+                        </span>
+                      )}
+                      {req.pickAndDropFacility && (
+                        <span>
+                          <strong className="text-slate-800">Facility: </strong> {req.pickAndDropFacility}
+                        </span>
+                      )}
                       <span>
                         <strong className="text-slate-800">Phone: </strong>
                         <a href={`tel:${req.requesterPhone}`} className="text-[#C62828] hover:underline font-mono">
@@ -5986,9 +6058,54 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               </div>
             </div>
 
+            {pendingGallerySubmissions.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-amber-950">
+                      {pendingGallerySubmissions.length} Gallery Moment
+                      {pendingGallerySubmissions.length === 1 ? '' : 's'} Pending Verification
+                    </h3>
+                    <p className="text-xs text-amber-800 mt-0.5">
+                      Review submitted campus photos and approve to publish live or reject with feedback.
+                    </p>
+                  </div>
+                </div>
+                {gallerySubTab !== 'pending' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGallerySubTab('pending');
+                      setGallerySubmissionStatusFilter('pending');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs shrink-0 cursor-pointer"
+                  >
+                    Review Pending Queue
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Summary KPIs & Sub-tab Switch */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGallerySubTab('pending')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                    gallerySubTab === 'pending'
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : pendingGallerySubmissions.length > 0
+                      ? 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Pending Approvals ({pendingGallerySubmissions.length})</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setGallerySubTab('photos')}
@@ -6043,7 +6160,167 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               </div>
             </div>
 
-            {gallerySubTab === 'photos' ? (
+            {gallerySubTab === 'pending' ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      {
+                        id: 'pending',
+                        label: `Pending (${pendingGallerySubmissions.length})`,
+                      },
+                      {
+                        id: 'approved',
+                        label: `Approved (${gallerySubmissions.filter((s) => s.status === 'approved').length})`,
+                      },
+                      {
+                        id: 'rejected',
+                        label: `Rejected (${gallerySubmissions.filter((s) => s.status === 'rejected').length})`,
+                      },
+                      {
+                        id: 'all',
+                        label: `All Submissions (${gallerySubmissions.length})`,
+                      },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setGallerySubmissionStatusFilter(pill.id)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        gallerySubmissionStatusFilter === pill.id
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredGallerySubmissions.length === 0 ? (
+                  <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+                    <ImageIcon className="w-8 h-8 text-slate-300 mx-auto" />
+                    <h3 className="text-sm font-extrabold text-slate-800">
+                      No gallery submissions in this filter
+                    </h3>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      When students or donors submit a photo from the public Gallery page, it appears here immediately with a real-time Admin alert for verification.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {filteredGallerySubmissions.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs flex flex-col justify-between"
+                      >
+                        <div>
+                          <div
+                            className="relative h-52 bg-slate-900 overflow-hidden cursor-pointer group"
+                            onClick={() => setGalleryPreviewSubmission(sub)}
+                          >
+                            <img
+                              src={sub.image}
+                              alt={sub.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-white/95 text-[#C62828] text-[10px] font-black uppercase tracking-wider shadow-xs">
+                              {sub.categoryLabel}
+                            </span>
+                            <span
+                              className={`absolute top-3 right-3 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider shadow-xs ${
+                                sub.status === 'pending'
+                                  ? 'bg-amber-500 text-white'
+                                  : sub.status === 'approved'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-red-600 text-white'
+                              }`}
+                            >
+                              {sub.status}
+                            </span>
+                            <div className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/65 text-white text-[10px] font-bold flex items-center gap-1">
+                              <Eye className="w-3 h-3" />
+                              <span>Preview</span>
+                            </div>
+                          </div>
+
+                          <div className="p-4 space-y-2">
+                            <h3 className="text-sm font-extrabold text-slate-900">
+                              {sub.title}
+                            </h3>
+                            <p className="text-xs text-slate-600 line-clamp-3">
+                              {sub.description}
+                            </p>
+                            <div className="text-[11px] text-slate-500 space-y-1 pt-1">
+                              <div className="flex items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-[#C62828] shrink-0" />
+                                <span>{sub.location}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span>
+                                  Submitted by <strong>{sub.submittedBy}</strong>
+                                  {sub.submitterEmail ? ` (${sub.submitterEmail})` : ''}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span>{new Date(sub.submittedAt).toLocaleString()}</span>
+                              </div>
+                            </div>
+
+                            {sub.status !== 'pending' && (
+                              <div
+                                className={`mt-2 p-2.5 rounded-xl text-[11px] border ${
+                                  sub.status === 'approved'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                    : 'bg-red-50 border-red-200 text-red-900'
+                                }`}
+                              >
+                                <p className="font-bold">
+                                  {sub.status === 'approved' ? 'Approved' : 'Rejected'} by{' '}
+                                  {sub.reviewedBy || 'BDS Admin'}
+                                </p>
+                                {sub.rejectionReason && (
+                                  <p className="mt-0.5 text-[11px]">Reason: {sub.rejectionReason}</p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {sub.status === 'pending' && (
+                          <div className="p-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => approveGallerySubmission(sub.id)}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Approve & Publish</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGalleryRejectTarget(sub);
+                                setGalleryRejectReason(
+                                  'Photo could not be verified as a BDS UET Narowal campus moment.'
+                                );
+                              }}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : gallerySubTab === 'photos' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {galleryItems
                   .filter((item) => {
@@ -6271,9 +6548,23 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-500 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
-                <BookOpen className="w-4 h-4 text-[#C62828]" />
-                <span>{articles.length} total educational guides</span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-500 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                  <BookOpen className="w-4 h-4 text-[#C62828]" />
+                  <span>{articles.length} total educational guides</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArticleToEdit(null);
+                    setArticleEditorMode('create');
+                    setArticleEditorOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C62828] hover:bg-[#8F1D25] text-white text-xs font-bold shadow-xs transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>New / Publish Guide</span>
+                </button>
               </div>
             </div>
 
@@ -6569,7 +6860,20 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                             <span>Preview Full Article</span>
                           </button>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setArticleToEdit(article);
+                                setArticleEditorMode('edit');
+                                setArticleEditorOpen(true);
+                              }}
+                              className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors flex items-center gap-1.5"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-[#C62828]" />
+                              <span>Edit Article</span>
+                            </button>
+
                             {status === 'pending' && (
                               <>
                                 <button
@@ -6988,7 +7292,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
             {/* Category Filter Pills */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-              {(['All', 'Donors', 'Requests', 'Volunteers', 'Articles', 'Inquiries'] as const).map((cat) => {
+              {(['All', 'Donors', 'Requests', 'Volunteers', 'Articles', 'Gallery', 'Inquiries'] as const).map((cat) => {
                 const isSelected = notifTabFilter === cat;
                 return (
                   <button
@@ -7083,6 +7387,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                               e.stopPropagation();
                               markNotificationRead(notif.id);
                               setActiveTab(meta.tab);
+                              if (meta.tab === 'gallery-management') {
+                                setGallerySubTab('pending');
+                              }
                             }}
                             className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#C62828] hover:bg-[#7F1D1D] shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
                           >
@@ -8611,7 +8918,20 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 </strong>
               </span>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArticleToEdit(selectedArticleForView);
+                    setArticleEditorMode('edit');
+                    setSelectedArticleForView(null);
+                    setArticleEditorOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-800 bg-slate-100 hover:bg-slate-200 font-bold text-xs flex items-center gap-1.5"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#C62828]" />
+                  <span>Edit Article</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedArticleForView(null)}
@@ -10428,6 +10748,156 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       )}
 
       {/* ========================================================
+          MODAL: GALLERY SUBMISSION PREVIEW & VERIFICATION
+      ======================================================== */}
+      {galleryPreviewSubmission && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setGalleryPreviewSubmission(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative h-72 sm:h-80 bg-slate-950 shrink-0">
+              <img
+                src={galleryPreviewSubmission.image}
+                alt={galleryPreviewSubmission.title}
+                className="w-full h-full object-contain"
+              />
+              <button
+                type="button"
+                onClick={() => setGalleryPreviewSubmission(null)}
+                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 sm:p-6 space-y-3 overflow-y-auto">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-md bg-red-50 text-[#C62828] text-[10px] font-black uppercase">
+                  {galleryPreviewSubmission.categoryLabel}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {galleryPreviewSubmission.location} &bull; {galleryPreviewSubmission.date}
+                </span>
+              </div>
+              <h3 className="text-lg font-extrabold text-slate-900">
+                {galleryPreviewSubmission.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {galleryPreviewSubmission.description}
+              </p>
+              <p className="text-xs text-slate-500">
+                Submitted by <strong>{galleryPreviewSubmission.submittedBy}</strong>
+                {galleryPreviewSubmission.submitterEmail
+                  ? ` (${galleryPreviewSubmission.submitterEmail})`
+                  : ''}
+              </p>
+              {galleryPreviewSubmission.status === 'pending' && (
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = galleryPreviewSubmission;
+                      setGalleryPreviewSubmission(null);
+                      setGalleryRejectTarget(target);
+                      setGalleryRejectReason(
+                        'Photo could not be verified as a BDS UET Narowal campus moment.'
+                      );
+                    }}
+                    className="px-4 py-2 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold cursor-pointer"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      approveGallerySubmission(galleryPreviewSubmission.id);
+                      setGalleryPreviewSubmission(null);
+                    }}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Approve & Publish Live
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: GALLERY SUBMISSION REJECTION REASON
+      ======================================================== */}
+      {galleryRejectTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setGalleryRejectTarget(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
+                  <XCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900">Reject Gallery Moment</h4>
+                  <p className="text-[11px] text-slate-500 line-clamp-1">
+                    {galleryRejectTarget.title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGalleryRejectTarget(null)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-700">
+                Rejection Feedback / Reason
+              </label>
+              <textarea
+                rows={3}
+                value={galleryRejectReason}
+                onChange={(e) => setGalleryRejectReason(e.target.value)}
+                placeholder="Explain why this photo is not approved for gallery display..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:ring-2 focus:ring-red-500/20 resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setGalleryRejectTarget(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  rejectGallerySubmission(galleryRejectTarget.id, galleryRejectReason);
+                  setGalleryRejectTarget(null);
+                  setGalleryRejectReason('');
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
           MODAL: GALLERY DELETE CONFIRMATION
       ======================================================== */}
       {dashGalleryDeleteTarget && (
@@ -10482,6 +10952,19 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
           </div>
         </div>
       )}
+
+      {/* ========================================================
+          MODAL: CREATE / EDIT ARTICLE (ADMIN & TEAM DESK)
+      ======================================================== */}
+      <ArticleEditorModal
+        isOpen={articleEditorOpen}
+        mode={articleEditorMode}
+        article={articleToEdit}
+        onClose={() => {
+          setArticleEditorOpen(false);
+          setArticleToEdit(null);
+        }}
+      />
     </div>
   );
 };

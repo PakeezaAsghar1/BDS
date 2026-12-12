@@ -220,6 +220,18 @@ export const TrackRequestPage: React.FC = () => {
                   <div className="text-slate-600">
                     Units Needed: <strong className="text-slate-900">{activeRequest.unitsRequired} Bag(s)</strong>
                   </div>
+                  {activeRequest.attendantBloodGroup && (
+                    <div className="text-slate-600">
+                      Attendant Blood Group:{' '}
+                      <strong className="text-slate-900 font-mono">{activeRequest.attendantBloodGroup}</strong>
+                    </div>
+                  )}
+                  {activeRequest.pickAndDropFacility && (
+                    <div className="text-slate-600">
+                      Pick &amp; Drop / Facility:{' '}
+                      <strong className="text-slate-900">{activeRequest.pickAndDropFacility}</strong>
+                    </div>
+                  )}
                   {activeRequest.caseDescription && (
                     <p className="text-slate-500 italic mt-1">{activeRequest.caseDescription}</p>
                   )}

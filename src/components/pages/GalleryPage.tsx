@@ -63,6 +63,7 @@ export const GalleryPage: React.FC = () => {
     currentUser,
     galleryItems,
     galleryAlbums,
+    submitGalleryMoment,
     addGalleryItem,
     updateGalleryItem,
     deleteGalleryItem,
@@ -95,7 +96,10 @@ export const GalleryPage: React.FC = () => {
   const [contributeLocation, setContributeLocation] = useState<string>('Main Auditorium, UET Narowal');
   const [contributeStory, setContributeStory] = useState<string>('');
   const [contributeImageUrl, setContributeImageUrl] = useState<string>('');
+  const [contributeSubmitterName, setContributeSubmitterName] = useState<string>('');
+  const [contributeSubmitterEmail, setContributeSubmitterEmail] = useState<string>('');
   const [isReadingContributeImg, setIsReadingContributeImg] = useState<boolean>(false);
+  const [isSubmittingMoment, setIsSubmittingMoment] = useState<boolean>(false);
 
   // Photo Add / Edit / Replace modal state
   const [photoModal, setPhotoModal] = useState<PhotoModalState>(null);
@@ -473,34 +477,67 @@ export const GalleryPage: React.FC = () => {
     setDeleteTarget(null);
   };
 
-  const handleContributeSubmit = (e: React.FormEvent) => {
+  const handleContributeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contributeTitle.trim()) return;
-
-    if (canManageGallery && contributeImageUrl.trim()) {
-      addGalleryItem({
-        title: contributeTitle.trim(),
-        category: contributeCategory,
-        categoryLabel: CATEGORY_LABELS[contributeCategory],
-        image: contributeImageUrl.trim(),
-        location: contributeLocation.trim() || 'UET Narowal Campus',
-        date: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-        description: contributeStory.trim() || contributeTitle.trim(),
-        stats: 'Live Moment',
-        aspect: 'wide',
-      });
-    } else {
+    if (!contributeTitle.trim()) {
+      showToast('Title Required', 'Please enter a title for your campus moment.', 'warning');
+      return;
+    }
+    if (!contributeImageUrl.trim()) {
       showToast(
-        'Moment Submitted for Verification',
-        'Thank you! Your photo and story have been sent to the BDS editorial committee for review.',
-        'success'
+        'Photo Required',
+        'Please upload a photo before submitting this moment for verification.',
+        'warning'
       );
+      return;
     }
 
-    setContributeModalOpen(false);
-    setContributeTitle('');
-    setContributeStory('');
-    setContributeImageUrl('');
+    setIsSubmittingMoment(true);
+    try {
+      if (currentRole === 'admin') {
+        addGalleryItem({
+          title: contributeTitle.trim(),
+          category: contributeCategory,
+          categoryLabel: CATEGORY_LABELS[contributeCategory],
+          image: contributeImageUrl.trim(),
+          location: contributeLocation.trim() || 'UET Narowal Campus',
+          date: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+          description: contributeStory.trim() || contributeTitle.trim(),
+          stats: 'Live Moment',
+          aspect: 'wide',
+        });
+      } else {
+        const finalEmail = (contributeSubmitterEmail.trim() || currentUser?.email || '').trim();
+        if (!finalEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(finalEmail)) {
+          showToast(
+            'Valid Email Required',
+            'Please provide a valid email address so we can notify you when your moment is approved or rejected.',
+            'warning'
+          );
+          setIsSubmittingMoment(false);
+          return;
+        }
+        await submitGalleryMoment({
+          title: contributeTitle.trim(),
+          category: contributeCategory,
+          categoryLabel: CATEGORY_LABELS[contributeCategory],
+          image: contributeImageUrl.trim(),
+          location: contributeLocation.trim() || 'UET Narowal Campus',
+          description: contributeStory.trim() || contributeTitle.trim(),
+          submittedBy: contributeSubmitterName.trim() || currentUser?.name || 'Campus Visitor',
+          submitterEmail: finalEmail,
+        });
+      }
+
+      setContributeModalOpen(false);
+      setContributeTitle('');
+      setContributeStory('');
+      setContributeImageUrl('');
+      setContributeSubmitterName('');
+      setContributeSubmitterEmail('');
+    } finally {
+      setIsSubmittingMoment(false);
+    }
   };
 
   return (
@@ -554,7 +591,11 @@ export const GalleryPage: React.FC = () => {
               )}
 
               <button
-                onClick={() => setContributeModalOpen(true)}
+                onClick={() => {
+                  setContributeSubmitterName(currentUser?.name || '');
+                  setContributeSubmitterEmail(currentUser?.email || '');
+                  setContributeModalOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full bg-[#B4232C] hover:bg-[#8F1D25] text-white text-xs sm:text-sm font-bold shadow-xs shadow-red-900/20 transition-all cursor-pointer whitespace-nowrap shrink-0"
                 id="gallery-add-moment-top-btn"
               >
@@ -1659,6 +1700,37 @@ export const GalleryPage: React.FC = () => {
                 />
               </div>
 
+              {currentRole !== 'admin' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Your Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder={currentUser?.name || 'e.g. Ayesha Khan'}
+                      value={contributeSubmitterName}
+                      onChange={(e) => setContributeSubmitterName(e.target.value)}
+                      className="w-full px-3.5 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Email (For Acceptance/Rejection Notice) *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder={currentUser?.email || 'you@example.com'}
+                      value={contributeSubmitterEmail}
+                      onChange={(e) => setContributeSubmitterEmail(e.target.value)}
+                      className="w-full px-3.5 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
               <label className="block border border-dashed border-slate-300 hover:border-[#B4232C] rounded-2xl p-4 text-center bg-slate-50 cursor-pointer transition-colors">
                 {contributeImageUrl ? (
                   <div className="space-y-2">
@@ -1675,7 +1747,7 @@ export const GalleryPage: React.FC = () => {
                   <>
                     <Camera className="w-6 h-6 text-slate-400 mx-auto mb-1.5" />
                     <span className="text-xs font-bold text-slate-700 block">
-                      {isReadingContributeImg ? 'Loading image...' : 'Upload Event Photo'}
+                      {isReadingContributeImg ? 'Loading image...' : 'Upload Event Photo *'}
                     </span>
                     <span className="text-[10px] text-slate-500">PNG, JPG, WEBP up to 10MB</span>
                   </>
@@ -1700,9 +1772,14 @@ export const GalleryPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#B4232C] hover:bg-[#8F1D25] rounded-xl shadow-xs shadow-red-900/20 cursor-pointer"
+                  disabled={isReadingContributeImg || isSubmittingMoment}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#B4232C] hover:bg-[#8F1D25] disabled:opacity-60 rounded-xl shadow-xs shadow-red-900/20 cursor-pointer"
                 >
-                  {canManageGallery && contributeImageUrl ? 'Publish to Gallery' : 'Submit Moment'}
+                  {isSubmittingMoment
+                    ? 'Submitting...'
+                    : currentRole === 'admin'
+                    ? 'Publish to Gallery'
+                    : 'Submit for Verification'}
                 </button>
               </div>
             </form>

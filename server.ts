@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -13,7 +14,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10) || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 interface ServerNotificationPayload {
   id: string;
@@ -133,6 +134,151 @@ app.patch('/api/notifications/read', (req, res) => {
 });
 
 // =============================================================================
+// REAL-TIME GALLERY MOMENT SUBMISSIONS & ADMIN VERIFICATION SYNC
+// =============================================================================
+interface ServerGallerySubmission {
+  id: string;
+  title: string;
+  category: 'camps' | 'volunteers' | 'rallies' | 'emergency' | 'campus';
+  categoryLabel: string;
+  image: string;
+  location: string;
+  date: string;
+  description: string;
+  stats?: string;
+  submittedBy: string;
+  submitterEmail?: string;
+  submitterRole?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  submittedAt: string;
+  publishedItemId?: string;
+}
+
+const MAX_GALLERY_SUBMISSIONS = 60;
+const serverGallerySubmissions: ServerGallerySubmission[] = [];
+const serverApprovedGalleryItems: any[] = [];
+
+function recordServerGallerySubmission(raw: Partial<ServerGallerySubmission>): {
+  submission: ServerGallerySubmission;
+  isNew: boolean;
+} {
+  const id =
+    typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim()
+      : `gsub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const existing = serverGallerySubmissions.find((s) => s.id === id);
+  if (existing) {
+    return { submission: existing, isNew: false };
+  }
+
+  const allowedCats = ['camps', 'volunteers', 'rallies', 'emergency', 'campus'] as const;
+  const safeCategory = allowedCats.includes(raw.category as any)
+    ? (raw.category as ServerGallerySubmission['category'])
+    : 'camps';
+
+  const normalized: ServerGallerySubmission = {
+    id,
+    title: String(raw.title || 'Campus Moment').trim(),
+    category: safeCategory,
+    categoryLabel: String(raw.categoryLabel || 'Blood Camp').trim(),
+    image: String(raw.image || ''),
+    location: String(raw.location || 'UET Narowal Campus').trim(),
+    date: String(
+      raw.date ||
+        new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    ).trim(),
+    description: String(raw.description || raw.title || '').trim(),
+    stats: typeof raw.stats === 'string' ? raw.stats : undefined,
+    submittedBy: String(raw.submittedBy || 'Campus Contributor').trim(),
+    submitterEmail: typeof raw.submitterEmail === 'string' ? raw.submitterEmail.trim() : undefined,
+    submitterRole: typeof raw.submitterRole === 'string' ? raw.submitterRole : undefined,
+    status: raw.status === 'approved' || raw.status === 'rejected' ? raw.status : 'pending',
+    rejectionReason: typeof raw.rejectionReason === 'string' ? raw.rejectionReason : undefined,
+    reviewedBy: typeof raw.reviewedBy === 'string' ? raw.reviewedBy : undefined,
+    reviewedAt: typeof raw.reviewedAt === 'string' ? raw.reviewedAt : undefined,
+    submittedAt: raw.submittedAt || new Date().toISOString(),
+    publishedItemId: typeof raw.publishedItemId === 'string' ? raw.publishedItemId : undefined,
+  };
+
+  serverGallerySubmissions.unshift(normalized);
+  if (serverGallerySubmissions.length > MAX_GALLERY_SUBMISSIONS) {
+    serverGallerySubmissions.pop();
+  }
+  return { submission: normalized, isNew: true };
+}
+
+app.get('/api/gallery-submissions', (_req, res) => {
+  res.json({
+    submissions: serverGallerySubmissions,
+    approvedItems: serverApprovedGalleryItems,
+  });
+});
+
+app.post('/api/gallery-submissions', (req, res) => {
+  const body = req.body;
+  if (!body || typeof body.title !== 'string' || !body.title.trim()) {
+    return res.status(400).json({ error: 'Moment title is required' });
+  }
+  if (typeof body.image !== 'string' || !body.image.trim()) {
+    return res.status(400).json({ error: 'Photo is required for gallery verification' });
+  }
+  const { submission, isNew } = recordServerGallerySubmission(body);
+  if (isNew) {
+    broadcastWsEvent('gallery:submission_created', { submission });
+  }
+  return res.status(isNew ? 201 : 200).json({ submission, isNew });
+});
+
+app.patch('/api/gallery-submissions/:id', (req, res) => {
+  const { id } = req.params;
+  const { status, rejectionReason, reviewedBy, reviewedAt, publishedItemId, publishedItem, submissionSnapshot } =
+    req.body || {};
+
+  if (status !== 'approved' && status !== 'rejected') {
+    return res.status(400).json({ error: 'Status must be approved or rejected' });
+  }
+
+  let target = serverGallerySubmissions.find((s) => s.id === id);
+  if (!target && submissionSnapshot && typeof submissionSnapshot === 'object') {
+    target = recordServerGallerySubmission({ ...submissionSnapshot, id }).submission;
+  }
+
+  if (!target) {
+    return res.status(404).json({ error: 'Gallery submission not found' });
+  }
+
+  target.status = status;
+  target.reviewedBy = typeof reviewedBy === 'string' ? reviewedBy : target.reviewedBy;
+  target.reviewedAt = typeof reviewedAt === 'string' ? reviewedAt : new Date().toISOString();
+  if (status === 'rejected' && typeof rejectionReason === 'string') {
+    target.rejectionReason = rejectionReason;
+  }
+  if (status === 'approved' && typeof publishedItemId === 'string') {
+    target.publishedItemId = publishedItemId;
+  }
+
+  if (status === 'approved' && publishedItem && publishedItem.id) {
+    if (!serverApprovedGalleryItems.some((item) => item.id === publishedItem.id)) {
+      serverApprovedGalleryItems.unshift(publishedItem);
+      if (serverApprovedGalleryItems.length > MAX_GALLERY_SUBMISSIONS) {
+        serverApprovedGalleryItems.pop();
+      }
+    }
+  }
+
+  broadcastWsEvent('gallery:submission_updated', {
+    submission: target,
+    publishedItem: status === 'approved' ? publishedItem || null : null,
+  });
+
+  return res.json({ submission: target, publishedItem: publishedItem || null });
+});
+
+// =============================================================================
 // TRANSACTIONAL EMAIL DELIVERY (SMTP / Resend)
 // =============================================================================
 function escapeHtml(input: string): string {
@@ -148,9 +294,13 @@ const DEFAULT_SENDER_EMAIL = 'bdssuet@gmail.com';
 
 function getEmailProviderConfig(): {
   configured: boolean;
-  provider: 'gmail' | 'smtp' | 'resend' | null;
+  provider: 'gmail' | 'brevo' | 'smtp' | 'resend' | null;
   senderEmail: string;
 } {
+  const explicitFromEmail = process.env.EMAIL_FROM?.match(/<([^>]+)>/)?.[1]?.trim() ||
+    (process.env.EMAIL_FROM?.includes('@') && !process.env.EMAIL_FROM?.includes('<')
+      ? process.env.EMAIL_FROM.trim()
+      : '');
   const gmailUser =
     process.env.GMAIL_USER?.trim() ||
     process.env.SMTP_USER?.trim() ||
@@ -159,20 +309,38 @@ function getEmailProviderConfig(): {
     process.env.GMAIL_APP_PASSWORD?.trim() ||
     (!process.env.SMTP_HOST?.trim() ? process.env.SMTP_PASS?.trim() : '');
 
-  if (gmailPass) {
-    return { configured: true, provider: 'gmail', senderEmail: gmailUser };
+  if (process.env.BREVO_API_KEY?.trim()) {
+    return {
+      configured: true,
+      provider: 'brevo',
+      senderEmail: explicitFromEmail || DEFAULT_SENDER_EMAIL,
+    };
   }
   if (
     process.env.SMTP_HOST?.trim() &&
     process.env.SMTP_USER?.trim() &&
     process.env.SMTP_PASS?.trim()
   ) {
-    return { configured: true, provider: 'smtp', senderEmail: process.env.SMTP_USER.trim() };
+    const smtpUser = process.env.SMTP_USER.trim();
+    const isBrevoRelay =
+      smtpUser.toLowerCase().endsWith('@smtp-brevo.com') ||
+      process.env.SMTP_HOST.trim().toLowerCase().includes('brevo.com');
+    const smtpSender =
+      explicitFromEmail ||
+      (isBrevoRelay ? DEFAULT_SENDER_EMAIL : smtpUser);
+    return { configured: true, provider: 'smtp', senderEmail: smtpSender };
+  }
+  if (gmailPass) {
+    return { configured: true, provider: 'gmail', senderEmail: gmailUser };
   }
   if (process.env.RESEND_API_KEY?.trim()) {
-    return { configured: true, provider: 'resend', senderEmail: DEFAULT_SENDER_EMAIL };
+    return {
+      configured: true,
+      provider: 'resend',
+      senderEmail: explicitFromEmail || DEFAULT_SENDER_EMAIL,
+    };
   }
-  return { configured: false, provider: null, senderEmail: gmailUser };
+  return { configured: false, provider: null, senderEmail: explicitFromEmail || DEFAULT_SENDER_EMAIL };
 }
 
 app.get('/api/email-status', (_req, res) => {
@@ -211,7 +379,7 @@ app.post('/api/send-email', async (req, res) => {
       return res.status(200).json({
         sent: false,
         configured: false,
-        reason: `Add GMAIL_APP_PASSWORD in Secrets to send emails from ${senderEmail}.`,
+        reason: `Add BREVO_API_KEY (or GMAIL_APP_PASSWORD) in Secrets to send emails from ${senderEmail}.`,
       });
     }
 
@@ -271,6 +439,39 @@ app.post('/api/send-email', async (req, res) => {
 
     const fromAddress =
       process.env.EMAIL_FROM?.trim() || `BDS UET Narowal <${senderEmail}>`;
+
+    if (provider === 'brevo') {
+      const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'api-key': process.env.BREVO_API_KEY!.trim(),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'BDS UET Narowal', email: senderEmail },
+          to: [{ email: toEmail, name: String(recipientName || 'Member') }],
+          subject: emailSubject,
+          htmlContent: htmlBody,
+          textContent: textLines,
+        }),
+      });
+      const brevoData: any = await brevoRes.json().catch(() => ({}));
+      if (!brevoRes.ok) {
+        return res.status(502).json({
+          sent: false,
+          configured: true,
+          provider: 'brevo',
+          error: brevoData?.message || 'Brevo API rejected the email request.',
+        });
+      }
+      return res.json({
+        sent: true,
+        configured: true,
+        provider: 'brevo',
+        messageId: brevoData?.messageId,
+      });
+    }
 
     if (provider === 'resend') {
       const resendRes = await fetch('https://api.resend.com/emails', {
@@ -350,6 +551,285 @@ app.post('/api/send-email', async (req, res) => {
       error: err?.message || 'Failed to send email.',
     });
   }
+});
+
+// =============================================================================
+// PASSWORD RESET OTP REQUEST & VERIFICATION (SERVER-ENFORCED)
+// =============================================================================
+interface PasswordResetOtpRecord {
+  codeHash: string;
+  expiresAt: number;
+  attempts: number;
+  lastSentAt: number;
+}
+
+const passwordResetOtps = new Map<string, PasswordResetOtpRecord>();
+const OTP_EXPIRY_MS = 15 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+function hashOtpCode(email: string, code: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${email.toLowerCase().trim()}::${code.trim()}`)
+    .digest('hex');
+}
+
+async function sendServerTransactionalEmail(params: {
+  to: string;
+  recipientName: string;
+  roleLabel: string;
+  subject: string;
+  statusTitle: string;
+  issuedId?: string;
+  idLabel?: string;
+  message: string;
+  notes?: string;
+}): Promise<{ sent: boolean; configured: boolean; provider?: string; error?: string }> {
+  const { configured, provider, senderEmail } = getEmailProviderConfig();
+  if (!configured || !provider) {
+    return {
+      sent: false,
+      configured: false,
+      error: `Email service is not configured yet. Add BREVO_API_KEY in Secrets to send from ${senderEmail}.`,
+    };
+  }
+
+  const safeName = escapeHtml(params.recipientName || 'Member');
+  const safeRole = escapeHtml(params.roleLabel || 'BDS Member');
+  const safeStatusTitle = escapeHtml(params.statusTitle || params.subject);
+  const safeMessage = escapeHtml(params.message);
+  const safeIssuedId = params.issuedId ? escapeHtml(params.issuedId) : '';
+  const safeIdLabel = escapeHtml(params.idLabel || 'Verification Code');
+  const safeNotes = params.notes ? escapeHtml(params.notes) : '';
+
+  const textLines = [
+    `Blood Donors Society (BDS) — UET Narowal`,
+    ``,
+    `Dear ${params.recipientName || 'Member'},`,
+    ``,
+    params.message,
+    params.issuedId ? `\n${params.idLabel || 'Verification Code'}: ${params.issuedId}` : '',
+    params.notes ? `Details: ${params.notes}` : '',
+    ``,
+    `— Blood Donors Society, UET Narowal (${senderEmail})`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const htmlBody = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
+      <div style="max-width:560px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; overflow:hidden;">
+        <div style="background:#9e161c; padding:20px 24px; color:#ffffff;">
+          <div style="font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; opacity:0.9;">Blood Donors Society • UET Narowal</div>
+          <h1 style="margin:6px 0 0; font-size:18px; font-weight:800;">${safeStatusTitle}</h1>
+        </div>
+        <div style="padding:24px; font-size:14px; line-height:1.6; color:#334155;">
+          <p style="margin-top:0;">Dear <strong style="color:#0f172a;">${safeName}</strong> (${safeRole}),</p>
+          <p>${safeMessage}</p>
+          ${
+            safeIssuedId
+              ? `<div style="margin:18px 0; padding:14px 16px; background:#fef2f2; border:1px solid #fecaca; border-radius:12px;">
+                  <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#991b1b; letter-spacing:0.5px;">${safeIdLabel}</div>
+                  <div style="margin-top:4px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:22px; letter-spacing:4px; font-weight:800; color:#b4232c;">${safeIssuedId}</div>
+                </div>`
+              : ''
+          }
+          ${safeNotes ? `<p style="font-size:12px; color:#475569; margin-top:4px;"><strong>Security Note:</strong> ${safeNotes}</p>` : ''}
+          <hr style="border:none; border-top:1px solid #e2e8f0; margin:20px 0;" />
+          <p style="font-size:12px; color:#64748b; margin-bottom:0;">This is an automated security email from Blood Donors Society (BDS), UET Narowal (${escapeHtml(senderEmail)}).</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const fromAddress = process.env.EMAIL_FROM?.trim() || `BDS UET Narowal <${senderEmail}>`;
+
+  if (provider === 'brevo') {
+    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'api-key': process.env.BREVO_API_KEY!.trim(),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'BDS UET Narowal', email: senderEmail },
+        to: [{ email: params.to, name: params.recipientName || 'Member' }],
+        subject: params.subject,
+        htmlContent: htmlBody,
+        textContent: textLines,
+      }),
+    });
+    const brevoData: any = await brevoRes.json().catch(() => ({}));
+    if (!brevoRes.ok) {
+      return {
+        sent: false,
+        configured: true,
+        provider: 'brevo',
+        error: brevoData?.message || 'Brevo API rejected the email request.',
+      };
+    }
+    return { sent: true, configured: true, provider: 'brevo' };
+  }
+
+  if (provider === 'resend') {
+    const resendRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: [params.to],
+        subject: params.subject,
+        html: htmlBody,
+        text: textLines,
+      }),
+    });
+    const resendData: any = await resendRes.json().catch(() => ({}));
+    if (!resendRes.ok) {
+      return {
+        sent: false,
+        configured: true,
+        provider: 'resend',
+        error: resendData?.message || 'Resend API rejected the email request.',
+      };
+    }
+    return { sent: true, configured: true, provider: 'resend' };
+  }
+
+  const transporter =
+    provider === 'gmail'
+      ? nodemailer.createTransport({
+          service: 'gmail',
+          auth: {
+            user: senderEmail,
+            pass: (process.env.GMAIL_APP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim())!,
+          },
+        })
+      : nodemailer.createTransport({
+          host: process.env.SMTP_HOST!.trim(),
+          port: parseInt(process.env.SMTP_PORT || '587', 10) || 587,
+          secure:
+            process.env.SMTP_SECURE === 'true' ||
+            (parseInt(process.env.SMTP_PORT || '587', 10) || 587) === 465,
+          auth: {
+            user: process.env.SMTP_USER!.trim(),
+            pass: process.env.SMTP_PASS!.trim(),
+          },
+        });
+
+  await transporter.sendMail({
+    from: fromAddress,
+    to: params.to,
+    subject: params.subject,
+    text: textLines,
+    html: htmlBody,
+  });
+
+  return { sent: true, configured: true, provider };
+}
+
+app.post('/api/auth/password-reset/request', async (req, res) => {
+  try {
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const recipientName =
+      typeof req.body?.recipientName === 'string' && req.body.recipientName.trim()
+        ? req.body.recipientName.trim()
+        : 'BDS Member';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!rawEmail || !emailPattern.test(rawEmail)) {
+      return res.status(400).json({ sent: false, error: 'Please enter a valid email address.' });
+    }
+
+    const existing = passwordResetOtps.get(rawEmail);
+    const now = Date.now();
+    if (existing && now - existing.lastSentAt < OTP_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existing.lastSentAt)) / 1000);
+      return res.status(429).json({
+        sent: false,
+        error: `Please wait ${waitSec}s before requesting another reset code.`,
+      });
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    passwordResetOtps.set(rawEmail, {
+      codeHash: hashOtpCode(rawEmail, code),
+      expiresAt: now + OTP_EXPIRY_MS,
+      attempts: 0,
+      lastSentAt: now,
+    });
+
+    const emailRes = await sendServerTransactionalEmail({
+      to: rawEmail,
+      recipientName,
+      roleLabel: 'Account Security',
+      subject: 'BDS UET Narowal — Password Reset Verification Code',
+      statusTitle: 'Password Reset Verification Code',
+      issuedId: code,
+      idLabel: '6-Digit Reset Code (Valid 15 Minutes)',
+      message:
+        'We received a request to reset the password for your Blood Donors Society (BDS), UET Narowal portal account. Enter the 6-digit verification code below on the reset screen to choose a new password.',
+      notes: 'If you did not request this password reset, you can safely ignore this email and your password will remain unchanged.',
+    });
+
+    if (!emailRes.sent) {
+      passwordResetOtps.delete(rawEmail);
+      return res.status(emailRes.configured ? 502 : 503).json({
+        sent: false,
+        error: emailRes.error || 'Unable to send password reset code.',
+      });
+    }
+
+    return res.json({ sent: true, provider: emailRes.provider });
+  } catch (err: any) {
+    console.error('Password reset request error:', err);
+    return res.status(500).json({ sent: false, error: 'Failed to process password reset request.' });
+  }
+});
+
+app.post('/api/auth/password-reset/verify', (req, res) => {
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+
+  if (!rawEmail || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ verified: false, error: 'Enter a valid email and 6-digit reset code.' });
+  }
+
+  const record = passwordResetOtps.get(rawEmail);
+  if (!record) {
+    return res.status(400).json({ verified: false, error: 'No active reset code found. Request a new code.' });
+  }
+
+  if (Date.now() > record.expiresAt) {
+    passwordResetOtps.delete(rawEmail);
+    return res.status(400).json({ verified: false, error: 'Reset code has expired. Please request a new code.' });
+  }
+
+  record.attempts += 1;
+  if (record.attempts > OTP_MAX_ATTEMPTS) {
+    passwordResetOtps.delete(rawEmail);
+    return res.status(429).json({
+      verified: false,
+      error: 'Too many invalid code attempts. Please request a new reset code.',
+    });
+  }
+
+  const expectedBuf = Buffer.from(record.codeHash, 'hex');
+  const providedBuf = Buffer.from(hashOtpCode(rawEmail, code), 'hex');
+
+  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+    return res.status(400).json({
+      verified: false,
+      error: `Invalid verification code (${OTP_MAX_ATTEMPTS - record.attempts} attempt(s) remaining).`,
+    });
+  }
+
+  passwordResetOtps.delete(rawEmail);
+  return res.json({ verified: true });
 });
 
 // Initialize Gemini client with user-agent
@@ -488,6 +968,15 @@ wss.on('connection', (socket) => {
       JSON.stringify({
         event: 'notifications:init',
         payload: serverNotifications,
+      })
+    );
+    socket.send(
+      JSON.stringify({
+        event: 'gallery:submissions_init',
+        payload: {
+          submissions: serverGallerySubmissions,
+          approvedItems: serverApprovedGalleryItems,
+        },
       })
     );
   } catch {

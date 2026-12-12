@@ -58,3 +58,56 @@ export async function sendTransactionalEmail(
     };
   }
 }
+
+export async function requestPasswordResetCode(
+  email: string,
+  recipientName?: string
+): Promise<{ sent: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/password-reset/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), recipientName }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.sent) {
+      return {
+        sent: false,
+        error: data?.error || `Unable to dispatch reset code (HTTP ${res.status}).`,
+      };
+    }
+    return { sent: true };
+  } catch (err: any) {
+    return {
+      sent: false,
+      error: err?.message || 'Network error while requesting password reset.',
+    };
+  }
+}
+
+export async function verifyPasswordResetCode(
+  email: string,
+  code: string
+): Promise<{ verified: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/password-reset/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), code: code.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.verified) {
+      return {
+        verified: false,
+        error: data?.error || `Verification failed (HTTP ${res.status}).`,
+      };
+    }
+    return { verified: true };
+  } catch (err: any) {
+    return {
+      verified: false,
+      error: err?.message || 'Network error while verifying reset code.',
+    };
+  }
+}
+

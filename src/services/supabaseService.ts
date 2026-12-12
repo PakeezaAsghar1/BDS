@@ -125,6 +125,27 @@ export function mapDonorToDb(d: Partial<Donor>): any {
 }
 
 export function mapRequestFromDb(row: any): BloodRequest {
+  const rawDesc: string = row.case_description || '';
+  let cleanDesc = rawDesc;
+  let attendantBloodGroup: string | undefined = row.attendant_blood_group || undefined;
+  let pickAndDropFacility: string | undefined = row.pick_and_drop_facility || undefined;
+
+  const metaMatch = rawDesc.match(/\n?\[BDS_EXTRA:([^\]]+)\]$/);
+  if (metaMatch) {
+    cleanDesc = rawDesc.slice(0, metaMatch.index).trim();
+    try {
+      const parsed = JSON.parse(metaMatch[1]);
+      if (parsed.attendantBloodGroup && !attendantBloodGroup) {
+        attendantBloodGroup = parsed.attendantBloodGroup;
+      }
+      if (parsed.pickAndDropFacility && !pickAndDropFacility) {
+        pickAndDropFacility = parsed.pickAndDropFacility;
+      }
+    } catch {
+      // Ignore malformed tag
+    }
+  }
+
   return {
     id: row.id,
     requestCode: row.request_code,
@@ -133,7 +154,9 @@ export function mapRequestFromDb(row: any): BloodRequest {
     requesterPhone: row.requester_phone,
     alternativePhone: row.alternative_phone || undefined,
     relationshipToPatient: row.relationship_to_patient || 'Family Member',
-    patientName: row.patient_name,
+    attendantBloodGroup,
+    pickAndDropFacility,
+    patientName: row.patient_name || 'Not Provided',
     patientAge: row.patient_age ? Number(row.patient_age) : undefined,
     bloodGroup: row.blood_group as BloodGroup,
     unitsRequired: Number(row.units_required) || 1,
@@ -143,7 +166,7 @@ export function mapRequestFromDb(row: any): BloodRequest {
     urgency: row.urgency || 'Urgent',
     requiredDate: row.required_date,
     requiredTime: row.required_time || 'As soon as possible',
-    caseDescription: row.case_description || undefined,
+    caseDescription: cleanDesc || undefined,
     status: (row.status as RequestStatus) || 'Submitted',
     assignedCoordinatorId: row.assigned_coordinator_id || undefined,
     assignedCoordinatorName: row.assigned_coordinator_name || undefined,
@@ -156,6 +179,14 @@ export function mapRequestFromDb(row: any): BloodRequest {
 }
 
 export function mapRequestToDb(r: Partial<BloodRequest>): any {
+  let encodedCaseDesc = r.caseDescription || '';
+  const extra: Record<string, string> = {};
+  if (r.attendantBloodGroup?.trim()) extra.attendantBloodGroup = r.attendantBloodGroup.trim();
+  if (r.pickAndDropFacility?.trim()) extra.pickAndDropFacility = r.pickAndDropFacility.trim();
+  if (Object.keys(extra).length > 0) {
+    encodedCaseDesc = `${encodedCaseDesc}${encodedCaseDesc ? '\n' : ''}[BDS_EXTRA:${JSON.stringify(extra)}]`;
+  }
+
   return {
     id: r.id,
     request_code: r.requestCode,
@@ -174,7 +205,7 @@ export function mapRequestToDb(r: Partial<BloodRequest>): any {
     urgency: r.urgency,
     required_date: r.requiredDate,
     required_time: r.requiredTime,
-    case_description: r.caseDescription,
+    case_description: encodedCaseDesc || undefined,
     status: r.status,
     assigned_coordinator_id: r.assignedCoordinatorId,
     assigned_coordinator_name: r.assignedCoordinatorName,
@@ -718,6 +749,32 @@ export const SupabaseDataService = {
     }
   },
 
+  async updateAccountPasswordHash(
+    email: string,
+    passwordHash: string
+  ): Promise<{ updated: boolean }> {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) return { updated: false };
+    let updatedAny = false;
+    const nowIso = new Date().toISOString();
+
+    for (const table of ['admin_users', 'team_users', 'donor_users', 'users'] as const) {
+      try {
+        const { data, error } = await supabase
+          .from(table)
+          .update({ password_hash: passwordHash, updated_at: nowIso })
+          .ilike('email', cleanEmail)
+          .select('id');
+        if (!error && Array.isArray(data) && data.length > 0) {
+          updatedAny = true;
+        }
+      } catch {
+        // ignore missing tables or transient issues
+      }
+    }
+    return { updated: updatedAny };
+  },
+
   async getAdminUsers(): Promise<User[] | null> {
     try {
       const { data, error } = await supabase
@@ -1062,7 +1119,9 @@ export const SupabaseDataService = {
       requesterPhone: req.requesterPhone || '+92 300 0000000',
       alternativePhone: req.alternativePhone,
       relationshipToPatient: req.relationshipToPatient || 'Family Member',
-      patientName: req.patientName || 'Emergency Patient',
+      attendantBloodGroup: req.attendantBloodGroup,
+      pickAndDropFacility: req.pickAndDropFacility,
+      patientName: req.patientName?.trim() || 'Not Provided',
       patientAge: req.patientAge,
       bloodGroup: req.bloodGroup || 'O+',
       unitsRequired: req.unitsRequired || 1,
@@ -1272,6 +1331,16 @@ export const SupabaseDataService = {
     } catch (err) {
       console.warn('Supabase updateArticleStatus notice:', err);
     }
+  },
+
+  async updateArticle(article: Article): Promise<Article> {
+    try {
+      const row = mapArticleToDb(article);
+      await supabase.from('articles').upsert(row);
+    } catch (err) {
+      console.warn('Supabase updateArticle notice:', err);
+    }
+    return article;
   },
 
   async deleteArticle(id: string): Promise<void> {

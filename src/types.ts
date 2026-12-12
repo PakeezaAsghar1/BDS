@@ -114,8 +114,11 @@ export interface BloodRequest {
   requesterId?: string;
   requesterName: string;
   requesterPhone: string;
+  requesterEmail?: string;
   alternativePhone?: string;
   relationshipToPatient: string;
+  attendantBloodGroup?: string;
+  pickAndDropFacility?: string;
   patientName: string;
   patientAge?: number;
   bloodGroup: BloodGroup;
