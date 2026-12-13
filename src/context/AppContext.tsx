@@ -185,7 +185,10 @@ interface AppContextType {
   approveVolunteer: (volId: string, reviewerNotes?: string) => void;
   rejectVolunteer: (volId: string, reason: string) => void;
 
-  submitArticle: (articleData: Partial<Article>) => Promise<Article>;
+  submitArticle: (
+    articleData: Partial<Article>,
+    options?: { priorityPosition?: number }
+  ) => Promise<Article>;
   updateArticle: (
     articleId: string,
     updates: Partial<Article>,
@@ -237,10 +240,17 @@ interface AppContextType {
   }) => Promise<GallerySubmission>;
   approveGallerySubmission: (submissionId: string, reviewerNotes?: string) => void;
   rejectGallerySubmission: (submissionId: string, reason: string) => void;
-  addGalleryItem: (itemData: Omit<GalleryItem, 'id'>) => GalleryItem | null;
+  addGalleryItem: (
+    itemData: Omit<GalleryItem, 'id'>,
+    options?: { priorityPosition?: number }
+  ) => GalleryItem | null;
   updateGalleryItem: (itemId: string, updates: Partial<GalleryItem>) => void;
   deleteGalleryItem: (itemId: string) => void;
-  addGalleryAlbum: (albumData: Omit<GalleryAlbum, 'id'>) => GalleryAlbum | null;
+  moveGalleryItem: (itemId: string, target: 'up' | 'down' | number) => void;
+  addGalleryAlbum: (
+    albumData: Omit<GalleryAlbum, 'id'>,
+    options?: { priorityPosition?: number }
+  ) => GalleryAlbum | null;
   updateGalleryAlbum: (albumId: string, updates: Partial<GalleryAlbum>) => void;
   deleteGalleryAlbum: (albumId: string) => void;
   moveGalleryAlbum: (albumId: string, target: 'up' | 'down' | number) => void;
@@ -253,6 +263,7 @@ interface AppContextType {
     photoIndex: number,
     updates: Partial<{ url: string; title: string; caption: string }>
   ) => void;
+  moveAlbumPhoto: (albumId: string, photoIndex: number, targetIndex: number) => void;
   deleteAlbumPhoto: (albumId: string, photoIndex: number) => void;
   resetGalleryToDefaults: () => void;
 
@@ -2174,7 +2185,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             }
             return a;
           });
-          setArticles(sortArticlesBySavedOrder(syncedArticles));
+          setArticles((prev) => {
+            const remoteIds = new Set(syncedArticles.map((a) => a.id));
+            const localOnly = prev.filter(
+              (a) =>
+                !remoteIds.has(a.id) &&
+                !removedArticleIds.has(a.id) &&
+                !removedArticleSlugs.has(a.slug) &&
+                !canonicalArticleMap.has(a.slug)
+            );
+            return sortArticlesBySavedOrder([...syncedArticles, ...localOnly]);
+          });
         }
         if (remoteMessages && remoteMessages.length > 0) {
           setContactMessages(remoteMessages);
@@ -3249,14 +3270,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           },
           userWithDonorId.id
         );
-
-        if (userWithDonorId.role === 'donor') {
-          const cleanEmail = userWithDonorId.email.trim().toLowerCase();
-          const lastSent = emailVerificationSentRef.current.get(cleanEmail) || 0;
-          if (Date.now() - lastSent >= 30000) {
-            void requestDonorEmailVerification(cleanEmail, userWithDonorId.name);
-          }
-        }
       }
 
       return { success: true, user: userWithDonorId };
@@ -4914,14 +4927,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         },
         savedDonor.id
       );
-
-      if (!isAlreadyVerified && !savedDonor.emailVerified) {
-        const cleanEmail = savedDonor.email.trim().toLowerCase();
-        const lastSent = emailVerificationSentRef.current.get(cleanEmail) || 0;
-        if (Date.now() - lastSent >= 30000) {
-          void requestDonorEmailVerification(cleanEmail, savedDonor.name);
-        }
-      }
     }
 
     if (savedDonor.verificationStatus !== 'Verified') {
@@ -5538,6 +5543,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
         });
       }
+
+      void dispatchAdminAlertEmails(
+        (admName, admRole) => ({
+          subject: `BDS Admin Alert — Donor Application Approved (${donorName} • ${assignedDonorId})`,
+          recipientName: admName,
+          roleLabel: admRole,
+          statusTitle: 'Donor Verification Approved',
+          issuedId: assignedDonorId,
+          idLabel: 'Issued Donor ID',
+          message: `${donorName} (${target?.bloodGroup || 'Donor'}, ${rawDonorEmail || 'no email'}) has been approved and verified by ${reviewer}.`,
+          notes: reasonOrNotes || 'Clinical eligibility confirmed.',
+        }),
+        donorId,
+        { excludeEmails: currentUser?.email ? [currentUser.email] : undefined }
+      );
     } else {
       recordAudit(
         'DONOR_VERIFICATION_UPDATED',
@@ -5612,6 +5632,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
         });
       }
+
+      void dispatchAdminAlertEmails(
+        (admName, admRole) => ({
+          subject: `BDS Admin Alert — Donor Application ${status} (${donorName})`,
+          recipientName: admName,
+          roleLabel: admRole,
+          statusTitle: `Donor Verification ${status}`,
+          message: `${donorName} (${target?.bloodGroup || 'Applicant'}, ${rawDonorEmail || 'no email'}) verification status was updated to "${status}" by ${reviewer}.`,
+          notes: reasonOrNotes || 'Updated via Admin / Team Verification Desk.',
+        }),
+        donorId,
+        { excludeEmails: currentUser?.email ? [currentUser.email] : undefined }
+      );
     }
   };
 
@@ -6503,7 +6536,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // Article submission & review management
-  const submitArticle = async (articleData: Partial<Article>): Promise<Article> => {
+  const submitArticle = async (
+    articleData: Partial<Article>,
+    options?: { priorityPosition?: number }
+  ): Promise<Article> => {
     const isOfficer = currentRole === 'admin' || currentRole === 'coordinator';
     const requestedStatus =
       isOfficer && articleData.approvalStatus ? articleData.approvalStatus : 'pending';
@@ -6553,8 +6589,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
 
     const savedArt = await SupabaseDataService.saveArticle(newArticlePayload);
+    const requestedPos =
+      currentRole === 'admin' &&
+      typeof options?.priorityPosition === 'number' &&
+      options.priorityPosition >= 1
+        ? options.priorityPosition - 1
+        : 0;
     setArticles((prev) => {
-      const next = [savedArt, ...prev];
+      const insertAt = Math.max(0, Math.min(prev.length, requestedPos));
+      const next = [...prev];
+      next.splice(insertAt, 0, savedArt);
       saveArticleOrderList(next);
       return next;
     });
@@ -7230,13 +7274,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
-  const addGalleryItem = (itemData: Omit<GalleryItem, 'id'>): GalleryItem | null => {
+  const addGalleryItem = (
+    itemData: Omit<GalleryItem, 'id'>,
+    options?: { priorityPosition?: number }
+  ): GalleryItem | null => {
     if (!ensureGalleryAuthority()) return null;
     const newItem: GalleryItem = {
       ...itemData,
       id: `gal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     };
-    setGalleryItems((prev) => [newItem, ...prev]);
+    const requestedPos =
+      currentRole === 'admin' &&
+      typeof options?.priorityPosition === 'number' &&
+      options.priorityPosition >= 1
+        ? options.priorityPosition - 1
+        : 0;
+    setGalleryItems((prev) => {
+      const insertAt = Math.max(0, Math.min(prev.length, requestedPos));
+      const next = [...prev];
+      next.splice(insertAt, 0, newItem);
+      return next;
+    });
     recordAudit('GALLERY_PHOTO_ADDED', `Added gallery photo "${newItem.title}" (${newItem.categoryLabel}).`, newItem.id);
     addNotification({
       title: `Gallery Photo Added: ${newItem.title}`,
@@ -7292,13 +7350,71 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     showToast('Photo Deleted', 'The photo has been removed from the gallery.', 'info');
   };
 
-  const addGalleryAlbum = (albumData: Omit<GalleryAlbum, 'id'>): GalleryAlbum | null => {
+  const moveGalleryItem = (itemId: string, target: 'up' | 'down' | number) => {
+    if (currentRole !== 'admin') {
+      showToast(
+        'Admin Authority Required',
+        'Only Executive Administrators can change the display priority of Gallery photos.',
+        'warning'
+      );
+      return;
+    }
+    const currentIndex = galleryItems.findIndex((g) => g.id === itemId);
+    if (currentIndex === -1) return;
+
+    const targetIndex =
+      target === 'up'
+        ? currentIndex - 1
+        : target === 'down'
+        ? currentIndex + 1
+        : target;
+
+    if (
+      targetIndex < 0 ||
+      targetIndex >= galleryItems.length ||
+      targetIndex === currentIndex
+    ) {
+      return;
+    }
+
+    const next = [...galleryItems];
+    const [moved] = next.splice(currentIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    setGalleryItems(next);
+
+    recordAudit(
+      'GALLERY_ITEM_REORDERED',
+      `Moved gallery photo "${moved.title}" from priority #${currentIndex + 1} to #${targetIndex + 1}.`,
+      itemId
+    );
+    showToast(
+      'Photo Priority Updated',
+      `"${moved.title}" moved to position #${targetIndex + 1}.`,
+      'success'
+    );
+  };
+
+  const addGalleryAlbum = (
+    albumData: Omit<GalleryAlbum, 'id'>,
+    options?: { priorityPosition?: number }
+  ): GalleryAlbum | null => {
     if (!ensureGalleryAuthority()) return null;
     const newAlbum = syncAlbumPreviewFields({
       ...albumData,
       id: `album-${Date.now().toString(36)}`,
     });
-    setGalleryAlbums((prev) => [newAlbum, ...prev]);
+    const requestedPos =
+      currentRole === 'admin' &&
+      typeof options?.priorityPosition === 'number' &&
+      options.priorityPosition >= 1
+        ? options.priorityPosition - 1
+        : 0;
+    setGalleryAlbums((prev) => {
+      const insertAt = Math.max(0, Math.min(prev.length, requestedPos));
+      const next = [...prev];
+      next.splice(insertAt, 0, newAlbum);
+      return next;
+    });
     recordAudit('GALLERY_ALBUM_ADDED', `Created gallery story album "${newAlbum.title}".`, newAlbum.id);
     addNotification({
       title: `New Story Album: ${newAlbum.title}`,
@@ -7461,6 +7577,48 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       actionLink: 'admin',
     });
     showToast('Album Photo Updated', `"${photoTitle}" in "${existing.title}" has been updated.`, 'success');
+  };
+
+  const moveAlbumPhoto = (albumId: string, photoIndex: number, targetIndex: number) => {
+    if (currentRole !== 'admin') {
+      showToast(
+        'Admin Authority Required',
+        'Only Executive Administrators can reorder photos inside Story Stack Albums.',
+        'warning'
+      );
+      return;
+    }
+    const existing = galleryAlbums.find((a) => a.id === albumId);
+    if (
+      !existing ||
+      photoIndex < 0 ||
+      photoIndex >= existing.allImages.length ||
+      targetIndex < 0 ||
+      targetIndex >= existing.allImages.length ||
+      photoIndex === targetIndex
+    ) {
+      return;
+    }
+    const movedPhoto = existing.allImages[photoIndex];
+    setGalleryAlbums((prev) =>
+      prev.map((album) => {
+        if (album.id !== albumId) return album;
+        const nextImages = [...album.allImages];
+        const [item] = nextImages.splice(photoIndex, 1);
+        nextImages.splice(targetIndex, 0, item);
+        return syncAlbumPreviewFields({ ...album, allImages: nextImages });
+      })
+    );
+    recordAudit(
+      'GALLERY_ALBUM_PHOTO_REORDERED',
+      `Moved photo "${movedPhoto?.title || `#${photoIndex + 1}`}" in album "${existing.title}" to position #${targetIndex + 1}.`,
+      albumId
+    );
+    showToast(
+      targetIndex === 0 ? 'Album Cover Updated' : 'Album Photo Position Updated',
+      `"${movedPhoto?.title || `Photo #${photoIndex + 1}`}" moved to position #${targetIndex + 1}${targetIndex === 0 ? ' (Cover)' : ''}.`,
+      'success'
+    );
   };
 
   const deleteAlbumPhoto = (albumId: string, photoIndex: number) => {
@@ -7733,12 +7891,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         addGalleryItem,
         updateGalleryItem,
         deleteGalleryItem,
+        moveGalleryItem,
         addGalleryAlbum,
         updateGalleryAlbum,
         deleteGalleryAlbum,
         moveGalleryAlbum,
         addPhotoToAlbum,
         replaceAlbumPhoto,
+        moveAlbumPhoto,
         deleteAlbumPhoto,
         resetGalleryToDefaults,
         coreTeamMembers,

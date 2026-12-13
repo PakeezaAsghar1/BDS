@@ -189,9 +189,9 @@ export const ContactPage: React.FC = () => {
                 <div className="space-y-0.5 pt-0.5">
                   <h3 className="text-sm font-bold text-slate-900">Working Hours</h3>
                   <p className="text-xs sm:text-sm text-slate-600 leading-snug">
-                    Monday – Friday
+                    Monday to Sunday (Whole Week)
                     <br />
-                    9:00 AM – 5:00 PM
+                    24 hours
                   </p>
                   <span className="text-[11px] text-[#B4232C] font-semibold block pt-0.5">
                     (Emergency Desk: 24/7 Available)

@@ -55,6 +55,7 @@ import {
   Menu,
   X,
   ChevronRight,
+  ChevronLeft,
   ChevronDown,
   ExternalLink,
   FileText,
@@ -98,6 +99,7 @@ import {
   RotateCcw,
   ArrowUp,
   ArrowDown,
+  ArrowUpToLine,
 } from 'lucide-react';
 import { GalleryItem, GalleryAlbum, GallerySubmission } from '../../data/galleryData';
 import { readImageFileAsDataUrl } from '../../utils/imageUpload';
@@ -475,12 +477,14 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     addGalleryItem,
     updateGalleryItem,
     deleteGalleryItem,
+    moveGalleryItem,
     addGalleryAlbum,
     updateGalleryAlbum,
     deleteGalleryAlbum,
     moveGalleryAlbum,
     addPhotoToAlbum,
     replaceAlbumPhoto,
+    moveAlbumPhoto,
     deleteAlbumPhoto,
     resetGalleryToDefaults,
     coreTeamMembers,
@@ -960,6 +964,11 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [dashAlbumNote, setDashAlbumNote] = useState('');
   const [dashAlbumCoverUrl, setDashAlbumCoverUrl] = useState('');
   const [dashAlbumFirstCaption, setDashAlbumFirstCaption] = useState('');
+  const [dashAlbumExtraPhotos, setDashAlbumExtraPhotos] = useState<
+    Array<{ url: string; title: string; caption: string }>
+  >([]);
+  const [dashAlbumPriority, setDashAlbumPriority] = useState<number>(1);
+  const [dashPhotoPriority, setDashPhotoPriority] = useState<number>(1);
   const [isUploadingDashAlbumCover, setIsUploadingDashAlbumCover] = useState(false);
 
   const [dashGalleryDeleteTarget, setDashGalleryDeleteTarget] = useState<
@@ -1001,6 +1010,49 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     }
   };
 
+  const handleDashAlbumMultiUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
+    setIsUploadingDashAlbumCover(true);
+    try {
+      const loaded: Array<{ url: string; title: string; caption: string }> = [];
+      for (const file of files) {
+        const dataUrl = await readImageFileAsDataUrl(file);
+        const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        loaded.push({
+          url: dataUrl,
+          title: cleanName || 'Album Photo',
+          caption: dashAlbumNote.trim() || cleanName || 'Campus Moment',
+        });
+      }
+      if (!dashAlbumCoverUrl.trim() && loaded.length > 0) {
+        setDashAlbumCoverUrl(loaded[0].url);
+        if (!dashAlbumFirstCaption.trim()) {
+          setDashAlbumFirstCaption(loaded[0].title);
+        }
+        if (loaded.length > 1) {
+          setDashAlbumExtraPhotos((prev) => [...prev, ...loaded.slice(1)]);
+        }
+      } else {
+        setDashAlbumExtraPhotos((prev) => [...prev, ...loaded]);
+      }
+      showToast(
+        'Album Photos Ready',
+        `${loaded.length} photo${loaded.length === 1 ? '' : 's'} attached to this album.`,
+        'info'
+      );
+    } catch (err) {
+      showToast(
+        'Upload Failed',
+        err instanceof Error ? err.message : 'Unable to load one or more selected images.',
+        'error'
+      );
+    } finally {
+      setIsUploadingDashAlbumCover(false);
+      e.target.value = '';
+    }
+  };
+
   const openDashAddPhoto = () => {
     setDashPhotoUrl('');
     setDashPhotoTitle('');
@@ -1010,6 +1062,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     setDashPhotoDate(new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
     setDashPhotoStats('Student Led');
     setDashPhotoDesc('');
+    setDashPhotoPriority(1);
     setDashPhotoModal({ mode: 'grid-add' });
   };
 
@@ -1059,17 +1112,20 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     }
 
     if (dashPhotoModal.mode === 'grid-add') {
-      addGalleryItem({
-        title: dashPhotoTitle.trim(),
-        category: dashPhotoCategory,
-        categoryLabel: dashPhotoCategoryLabel.trim() || galleryCategoryLabelMap[dashPhotoCategory],
-        image: dashPhotoUrl.trim(),
-        location: dashPhotoLocation.trim() || 'UET Narowal Campus',
-        date: dashPhotoDate.trim() || '2026',
-        description: dashPhotoDesc.trim() || dashPhotoTitle.trim(),
-        stats: dashPhotoStats.trim() || undefined,
-        aspect: 'wide',
-      });
+      addGalleryItem(
+        {
+          title: dashPhotoTitle.trim(),
+          category: dashPhotoCategory,
+          categoryLabel: dashPhotoCategoryLabel.trim() || galleryCategoryLabelMap[dashPhotoCategory],
+          image: dashPhotoUrl.trim(),
+          location: dashPhotoLocation.trim() || 'UET Narowal Campus',
+          date: dashPhotoDate.trim() || '2026',
+          description: dashPhotoDesc.trim() || dashPhotoTitle.trim(),
+          stats: dashPhotoStats.trim() || undefined,
+          aspect: 'wide',
+        },
+        isAdmin ? { priorityPosition: dashPhotoPriority } : undefined
+      );
     } else if (dashPhotoModal.mode === 'grid-edit') {
       updateGalleryItem(dashPhotoModal.item.id, {
         title: dashPhotoTitle.trim(),
@@ -1111,6 +1167,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     setDashAlbumNote('');
     setDashAlbumCoverUrl('');
     setDashAlbumFirstCaption('');
+    setDashAlbumExtraPhotos([]);
+    setDashAlbumPriority(1);
     setDashAlbumModalOpen(true);
   };
 
@@ -1126,6 +1184,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     setDashAlbumNote(album.journalNote);
     setDashAlbumCoverUrl(album.coverImage);
     setDashAlbumFirstCaption(album.allImages[0]?.title || album.title);
+    setDashAlbumExtraPhotos([]);
+    const idx = galleryAlbums.findIndex((a) => a.id === album.id);
+    setDashAlbumPriority(idx >= 0 ? idx + 1 : 1);
     setDashAlbumModalOpen(true);
   };
 
@@ -1152,6 +1213,12 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
           avatar: editingDashAlbum.curator.avatar,
         },
       });
+      if (isAdmin && dashAlbumPriority >= 1) {
+        const currentIdx = galleryAlbums.findIndex((a) => a.id === editingDashAlbum.id);
+        if (currentIdx !== -1 && currentIdx !== dashAlbumPriority - 1) {
+          moveGalleryAlbum(editingDashAlbum.id, dashAlbumPriority - 1);
+        }
+      }
     } else {
       if (!dashAlbumCoverUrl.trim()) {
         showToast('Cover Photo Required', 'Please upload a cover image or enter an image URL.', 'warning');
@@ -1159,32 +1226,36 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
       }
       const cover = dashAlbumCoverUrl.trim();
       const firstTitle = dashAlbumFirstCaption.trim() || dashAlbumTitle.trim();
-      addGalleryAlbum({
-        title: dashAlbumTitle.trim(),
-        date: dashAlbumDate.trim() || '2026',
-        category: dashAlbumCategory,
-        categoryLabel: galleryCategoryLabelMap[dashAlbumCategory],
-        curator: {
-          name: dashAlbumCurator.trim() || currentUser?.name || 'BDS Media Lead',
-          role: dashAlbumCuratorRole.trim() || 'Coordinator',
-          avatar: '',
-        },
-        journalNote: dashAlbumNote.trim() || dashAlbumTitle.trim(),
-        coverImage: cover,
-        middleImage: cover,
-        secondaryImage: cover,
-        extraCount: 0,
-        location: dashAlbumLocation.trim() || 'UET Narowal Campus',
-        stats: dashAlbumStats.trim() || 'BDS Impact',
-        description: dashAlbumNote.trim() || dashAlbumTitle.trim(),
-        allImages: [
-          {
-            url: cover,
-            title: firstTitle,
-            caption: dashAlbumNote.trim() || firstTitle,
+      addGalleryAlbum(
+        {
+          title: dashAlbumTitle.trim(),
+          date: dashAlbumDate.trim() || '2026',
+          category: dashAlbumCategory,
+          categoryLabel: galleryCategoryLabelMap[dashAlbumCategory],
+          curator: {
+            name: dashAlbumCurator.trim() || currentUser?.name || 'BDS Media Lead',
+            role: dashAlbumCuratorRole.trim() || 'Coordinator',
+            avatar: '',
           },
-        ],
-      });
+          journalNote: dashAlbumNote.trim() || dashAlbumTitle.trim(),
+          coverImage: cover,
+          middleImage: cover,
+          secondaryImage: cover,
+          extraCount: 0,
+          location: dashAlbumLocation.trim() || 'UET Narowal Campus',
+          stats: dashAlbumStats.trim() || 'BDS Impact',
+          description: dashAlbumNote.trim() || dashAlbumTitle.trim(),
+          allImages: [
+            {
+              url: cover,
+              title: firstTitle,
+              caption: dashAlbumNote.trim() || firstTitle,
+            },
+            ...dashAlbumExtraPhotos,
+          ],
+        },
+        isAdmin ? { priorityPosition: dashAlbumPriority } : undefined
+      );
     }
     setDashAlbumModalOpen(false);
   };
@@ -6853,29 +6924,85 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           </div>
                         </div>
 
-                        <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openDashEditPhoto(item)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>Replace / Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDashGalleryDeleteTarget({
-                                type: 'grid',
-                                id: item.id,
-                                title: item.title,
-                              })
-                            }
-                            className="p-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
-                            title="Delete photo"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                          {isAdmin && (() => {
+                            const globalIdx = galleryItems.findIndex((g) => g.id === item.id);
+                            if (globalIdx === -1) return null;
+                            return (
+                              <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                <span className="text-[11px] font-extrabold text-slate-700">
+                                  Priority #{globalIdx + 1}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={globalIdx === 0}
+                                    onClick={() => moveGalleryItem(item.id, 0)}
+                                    className="px-1.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-[#C62828] disabled:opacity-35 text-slate-700 text-[10px] font-bold cursor-pointer disabled:cursor-not-allowed flex items-center gap-0.5"
+                                    title="Move photo to top priority (#1)"
+                                  >
+                                    <ArrowUpToLine className="w-3 h-3" />
+                                    <span>Top</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={globalIdx === 0}
+                                    onClick={() => moveGalleryItem(item.id, 'up')}
+                                    className="p-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-35 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move photo higher in priority"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={globalIdx >= galleryItems.length - 1}
+                                    onClick={() => moveGalleryItem(item.id, 'down')}
+                                    className="p-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-35 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move photo lower in priority"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                  <select
+                                    aria-label={`Priority for ${item.title}`}
+                                    value={globalIdx + 1}
+                                    onChange={(e) => moveGalleryItem(item.id, Number(e.target.value) - 1)}
+                                    className="px-1.5 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-800 outline-none cursor-pointer"
+                                  >
+                                    {galleryItems.map((_, idx) => (
+                                      <option key={idx} value={idx + 1}>
+                                        #{idx + 1}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openDashEditPhoto(item)}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>Replace / Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDashGalleryDeleteTarget({
+                                  type: 'grid',
+                                  id: item.id,
+                                  title: item.title,
+                                })
+                              }
+                              className="p-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
+                              title="Delete photo"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -6931,9 +7058,19 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                             if (globalIdx === -1) return null;
                             return (
                               <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                                <span className="text-[11px] font-extrabold text-slate-600 mr-1">
-                                  Pos #{globalIdx + 1}
+                                <span className="text-[11px] font-extrabold text-slate-700 mr-1">
+                                  Priority #{globalIdx + 1}
                                 </span>
+                                <button
+                                  type="button"
+                                  disabled={globalIdx === 0}
+                                  onClick={() => moveGalleryAlbum(album.id, 0)}
+                                  className="px-1.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-[#C62828] disabled:opacity-35 text-slate-700 text-[10px] font-bold cursor-pointer disabled:cursor-not-allowed flex items-center gap-0.5"
+                                  title="Move album to top priority (#1)"
+                                >
+                                  <ArrowUpToLine className="w-3 h-3" />
+                                  <span>Top</span>
+                                </button>
                                 <button
                                   type="button"
                                   disabled={globalIdx === 0}
@@ -6953,7 +7090,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                   <ArrowDown className="w-3.5 h-3.5" />
                                 </button>
                                 <select
-                                  aria-label={`Position for ${album.title}`}
+                                  aria-label={`Priority for ${album.title}`}
                                   value={globalIdx + 1}
                                   onChange={(e) =>
                                     moveGalleryAlbum(album.id, Number(e.target.value) - 1)
@@ -7014,14 +7151,45 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                 alt={photo.title}
                                 className="w-full h-full object-cover"
                               />
-                              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold">
-                                #{photoIdx + 1}
+                              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold">
+                                #{photoIdx + 1}{photoIdx === 0 ? ' Cover' : ''}
                               </span>
                             </div>
                             <div className="p-3 space-y-2">
                               <p className="text-xs font-bold text-slate-900 line-clamp-1">
                                 {photo.title}
                               </p>
+                              {isAdmin && album.allImages.length > 1 && (
+                                <div className="flex items-center justify-between gap-1 bg-white border border-slate-200 rounded-lg px-1.5 py-1 text-[10px]">
+                                  <button
+                                    type="button"
+                                    disabled={photoIdx === 0}
+                                    onClick={() => moveAlbumPhoto(album.id, photoIdx, photoIdx - 1)}
+                                    className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-35 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move photo earlier"
+                                  >
+                                    <ChevronLeft className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={photoIdx === 0}
+                                    onClick={() => moveAlbumPhoto(album.id, photoIdx, 0)}
+                                    className="px-1.5 py-0.5 rounded font-bold text-[#C62828] hover:bg-red-50 disabled:text-slate-400 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed"
+                                    title="Make this the album cover (#1)"
+                                  >
+                                    {photoIdx === 0 ? 'Cover #1' : 'Set Cover'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={photoIdx >= album.allImages.length - 1}
+                                    onClick={() => moveAlbumPhoto(album.id, photoIdx, photoIdx + 1)}
+                                    className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-35 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move photo later"
+                                  >
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -7396,9 +7564,19 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                               if (globalIdx === -1) return null;
                               return (
                                 <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                                  <span className="text-[11px] font-extrabold text-slate-600 mr-0.5">
-                                    Pos #{globalIdx + 1}
+                                  <span className="text-[11px] font-extrabold text-slate-700 mr-0.5">
+                                    Priority #{globalIdx + 1}
                                   </span>
+                                  <button
+                                    type="button"
+                                    disabled={globalIdx === 0}
+                                    onClick={() => moveArticle(article.id, 0)}
+                                    className="px-1.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-[#C62828] disabled:opacity-35 text-slate-700 text-[10px] font-bold cursor-pointer disabled:cursor-not-allowed flex items-center gap-0.5"
+                                    title="Move guide to top priority (#1)"
+                                  >
+                                    <ArrowUpToLine className="w-3 h-3" />
+                                    <span>Top</span>
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={globalIdx === 0}
@@ -7418,7 +7596,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                     <ArrowDown className="w-3.5 h-3.5" />
                                   </button>
                                   <select
-                                    aria-label={`Position for ${article.title}`}
+                                    aria-label={`Priority for ${article.title}`}
                                     value={globalIdx + 1}
                                     onChange={(e) =>
                                       moveArticle(article.id, Number(e.target.value) - 1)
@@ -11709,6 +11887,25 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 />
               </div>
 
+              {isAdmin && dashPhotoModal.mode === 'grid-add' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Admin Display Priority (Position)
+                  </label>
+                  <select
+                    value={dashPhotoPriority}
+                    onChange={(e) => setDashPhotoPriority(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none font-bold"
+                  >
+                    {Array.from({ length: galleryItems.length + 1 }, (_, idx) => (
+                      <option key={idx} value={idx + 1}>
+                        #{idx + 1}{idx === 0 ? ' (Top Priority / First)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
@@ -11828,7 +12025,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
               {!editingDashAlbum && (
                 <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                  <label className="block font-bold text-slate-700">Cover Photo *</label>
+                  <label className="block font-bold text-slate-700">Cover & Album Photos *</label>
                   {dashAlbumCoverUrl && (
                     <div className="h-32 rounded-xl overflow-hidden bg-slate-900">
                       <img src={dashAlbumCoverUrl} alt="Cover" className="w-full h-full object-cover" />
@@ -11853,6 +12050,17 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                         }
                       />
                     </label>
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold cursor-pointer hover:bg-slate-100">
+                      <Plus className="w-3.5 h-3.5 text-[#C62828]" />
+                      <span>Add Multiple Photos</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={handleDashAlbumMultiUpload}
+                      />
+                    </label>
                     <input
                       type="text"
                       value={dashAlbumCoverUrl}
@@ -11868,6 +12076,59 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     placeholder="First photo caption (optional)"
                     className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white outline-none"
                   />
+                  {dashAlbumExtraPhotos.length > 0 && (
+                    <div className="pt-1 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>{dashAlbumExtraPhotos.length} extra photo(s) queued</span>
+                        <button
+                          type="button"
+                          onClick={() => setDashAlbumExtraPhotos([])}
+                          className="text-red-600 hover:underline cursor-pointer"
+                        >
+                          Clear extras
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        {dashAlbumExtraPhotos.map((extra, idx) => (
+                          <div key={idx} className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+                            <img src={extra.url} alt={extra.title} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDashAlbumExtraPhotos((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                              title="Remove queued photo"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isAdmin && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Admin Album Priority (Display Position)
+                  </label>
+                  <select
+                    value={dashAlbumPriority}
+                    onChange={(e) => setDashAlbumPriority(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none font-bold"
+                  >
+                    {Array.from(
+                      { length: editingDashAlbum ? galleryAlbums.length : galleryAlbums.length + 1 },
+                      (_, idx) => (
+                        <option key={idx} value={idx + 1}>
+                          #{idx + 1}{idx === 0 ? ' (Top Priority / First)' : ''}
+                        </option>
+                      )
+                    )}
+                  </select>
                 </div>
               )}
 

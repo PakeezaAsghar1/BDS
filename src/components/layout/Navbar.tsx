@@ -126,7 +126,7 @@ export const Navbar: React.FC = () => {
                 </svg>
               </span>
             </div>
-            <p className="text-[10px] font-bold text-slate-500 tracking-[0.22em] uppercase mt-0.5">UET.Narowl</p>
+            <p className="text-[10px] font-bold text-slate-500 tracking-[0.22em] uppercase mt-0.5">UET.NAROWAL</p>
           </div>
         </button>
 

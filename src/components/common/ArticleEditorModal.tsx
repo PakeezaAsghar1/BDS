@@ -69,7 +69,7 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { currentUser, currentRole, submitArticle, updateArticle, showToast } = useApp();
+  const { currentUser, currentRole, articles, submitArticle, updateArticle, moveArticle, showToast } = useApp();
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Health & Safety');
@@ -90,6 +90,7 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
   const [authorCnicOrRoll, setAuthorCnicOrRoll] = useState('');
 
   const [notifyAuthor, setNotifyAuthor] = useState(false);
+  const [priorityPosition, setPriorityPosition] = useState<number>(1);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,6 +120,8 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
       setAuthorPhone(article.authorPhone || '');
       setAuthorAffiliation(article.authorAffiliation || '');
       setAuthorCnicOrRoll(article.authorCnicOrRoll || '');
+      const currentIdx = articles.findIndex((a) => a.id === article.id);
+      setPriorityPosition(currentIdx >= 0 ? currentIdx + 1 : 1);
     } else {
       setTitle('');
       setCategory('Health & Safety');
@@ -141,8 +144,10 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
       setAuthorPhone(currentUser?.phone || '');
       setAuthorAffiliation(currentUser?.campus || 'UET Narowal Campus');
       setAuthorCnicOrRoll(currentUser?.specialId || '');
+      setPriorityPosition(1);
     }
-  }, [isOpen, mode, article, currentUser, currentRole]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, mode, article?.id]);
 
   if (!isOpen) return null;
 
@@ -218,14 +223,23 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
       if (mode === 'edit' && article) {
         const updated = await updateArticle(article.id, payload, { notifyAuthor });
         if (updated) {
+          if (currentRole === 'admin' && priorityPosition >= 1) {
+            const currentIdx = articles.findIndex((a) => a.id === article.id);
+            if (currentIdx !== -1 && currentIdx !== priorityPosition - 1) {
+              moveArticle(article.id, priorityPosition - 1);
+            }
+          }
           onSaved?.(updated);
           onClose();
         }
       } else {
-        const created = await submitArticle({
-          ...payload,
-          isCommunitySubmission: approvalStatus === 'pending',
-        });
+        const created = await submitArticle(
+          {
+            ...payload,
+            isCommunitySubmission: approvalStatus === 'pending',
+          },
+          currentRole === 'admin' ? { priorityPosition } : undefined
+        );
         onSaved?.(created);
         onClose();
       }
@@ -288,7 +302,7 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
           )}
 
           {/* Publication Status & Core Metadata */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
                 Publication Status
@@ -330,8 +344,30 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
               />
             </div>
 
+            {currentRole === 'admin' && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Admin Display Priority
+                </label>
+                <select
+                  value={priorityPosition}
+                  onChange={(e) => setPriorityPosition(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:ring-2 focus:ring-[#B4232C] focus:outline-none bg-white"
+                >
+                  {Array.from(
+                    { length: mode === 'edit' ? Math.max(1, articles.length) : articles.length + 1 },
+                    (_, idx) => (
+                      <option key={idx} value={idx + 1}>
+                        #{idx + 1}{idx === 0 ? ' (Top Priority)' : ''}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+            )}
+
             {approvalStatus === 'rejected' && (
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2 lg:col-span-4">
                 <label className="block text-xs font-bold text-rose-800 mb-1">
                   Rejection / Revision Note
                 </label>

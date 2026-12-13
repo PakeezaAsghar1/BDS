@@ -221,18 +221,15 @@ export const ImpactBar: React.FC<ImpactBarProps> = ({
   ];
 
   const trustedPartnerNames = [
-    'DHQ Hospital Narowal',
-    'Mayo Hospital Lahore',
-    'Sundas Foundation (Thalassemia Care)',
-    'Fatimid Foundation Blood Bank',
-    'Rescue 1122 Punjab Emergency',
-    'CMH Sialkot Medical Complex',
-    'Pakistan Red Crescent Society',
-    'THQ Hospital Shakargarh',
-    'UET Narowal Health Center',
-    'Shaukat Khanum Diagnostic Network',
-    'Services Hospital Lahore',
-    'Allama Iqbal Memorial Teaching Hospital',
+    'Alshifa Hospital',
+    'DHQ Narowal',
+    'Sahara Medical Complex',
+  ];
+  const repeatedTrustedPartnerNames = [
+    ...trustedPartnerNames,
+    ...trustedPartnerNames,
+    ...trustedPartnerNames,
+    ...trustedPartnerNames,
   ];
 
   return (
@@ -461,7 +458,7 @@ export const ImpactBar: React.FC<ImpactBarProps> = ({
             <div className="animate-marquee-left pause-on-hover flex items-center">
               {[0, 1].map((copyIdx) => (
                 <div key={copyIdx} className="flex items-center shrink-0">
-                  {trustedPartnerNames.map((name, idx) => (
+                  {repeatedTrustedPartnerNames.map((name, idx) => (
                     <div
                       key={`partner-${copyIdx}-${idx}`}
                       className="flex items-center gap-2 mx-3 sm:mx-4 shrink-0"

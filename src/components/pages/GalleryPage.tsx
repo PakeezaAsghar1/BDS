@@ -21,6 +21,9 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   FolderPlus,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpToLine,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { GalleryAlbum, GalleryItem } from '../../data/galleryData';
@@ -67,12 +70,14 @@ export const GalleryPage: React.FC = () => {
     addGalleryItem,
     updateGalleryItem,
     deleteGalleryItem,
+    moveGalleryItem,
     addGalleryAlbum,
     updateGalleryAlbum,
     deleteGalleryAlbum,
     moveGalleryAlbum,
     addPhotoToAlbum,
     replaceAlbumPhoto,
+    moveAlbumPhoto,
     deleteAlbumPhoto,
   } = useApp();
 
@@ -127,6 +132,11 @@ export const GalleryPage: React.FC = () => {
   const [formAlbumNote, setFormAlbumNote] = useState<string>('');
   const [formAlbumCoverUrl, setFormAlbumCoverUrl] = useState<string>('');
   const [formAlbumFirstPhotoTitle, setFormAlbumFirstPhotoTitle] = useState<string>('');
+  const [formAlbumExtraPhotos, setFormAlbumExtraPhotos] = useState<
+    Array<{ url: string; title: string; caption: string }>
+  >([]);
+  const [formPhotoPriority, setFormPhotoPriority] = useState<number>(1);
+  const [formAlbumPriority, setFormAlbumPriority] = useState<number>(1);
   const [isUploadingAlbumCover, setIsUploadingAlbumCover] = useState<boolean>(false);
 
   // Delete confirmation modal
@@ -266,6 +276,49 @@ export const GalleryPage: React.FC = () => {
     }
   };
 
+  const handleAlbumMultiPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
+    setIsUploadingAlbumCover(true);
+    try {
+      const loaded: Array<{ url: string; title: string; caption: string }> = [];
+      for (const file of files) {
+        const dataUrl = await readImageFileAsDataUrl(file);
+        const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        loaded.push({
+          url: dataUrl,
+          title: cleanName || 'Album Photo',
+          caption: formAlbumNote.trim() || cleanName || 'Campus Moment',
+        });
+      }
+      if (!formAlbumCoverUrl.trim() && loaded.length > 0) {
+        setFormAlbumCoverUrl(loaded[0].url);
+        if (!formAlbumFirstPhotoTitle.trim()) {
+          setFormAlbumFirstPhotoTitle(loaded[0].title);
+        }
+        if (loaded.length > 1) {
+          setFormAlbumExtraPhotos((prev) => [...prev, ...loaded.slice(1)]);
+        }
+      } else {
+        setFormAlbumExtraPhotos((prev) => [...prev, ...loaded]);
+      }
+      showToast(
+        'Album Photos Ready',
+        `${loaded.length} photo${loaded.length === 1 ? '' : 's'} attached to this album.`,
+        'info'
+      );
+    } catch (err) {
+      showToast(
+        'Upload Error',
+        err instanceof Error ? err.message : 'Unable to read selected image files.',
+        'error'
+      );
+    } finally {
+      setIsUploadingAlbumCover(false);
+      e.target.value = '';
+    }
+  };
+
   // Open Photo Modal helpers
   const openAddGridPhotoModal = () => {
     setFormPhotoUrl('');
@@ -278,6 +331,7 @@ export const GalleryPage: React.FC = () => {
     );
     setFormPhotoStats('Student Led');
     setFormPhotoDesc('');
+    setFormPhotoPriority(1);
     setPhotoModal({ mode: 'grid-add' });
   };
 
@@ -330,17 +384,20 @@ export const GalleryPage: React.FC = () => {
     }
 
     if (photoModal.mode === 'grid-add') {
-      addGalleryItem({
-        title: trimmedTitle,
-        category: formPhotoCategory,
-        categoryLabel: formPhotoCategoryLabel.trim() || CATEGORY_LABELS[formPhotoCategory],
-        image: trimmedUrl,
-        location: formPhotoLocation.trim() || 'UET Narowal Campus',
-        date: formPhotoDate.trim() || '2026',
-        description: formPhotoDesc.trim() || trimmedTitle,
-        stats: formPhotoStats.trim() || undefined,
-        aspect: 'wide',
-      });
+      addGalleryItem(
+        {
+          title: trimmedTitle,
+          category: formPhotoCategory,
+          categoryLabel: formPhotoCategoryLabel.trim() || CATEGORY_LABELS[formPhotoCategory],
+          image: trimmedUrl,
+          location: formPhotoLocation.trim() || 'UET Narowal Campus',
+          date: formPhotoDate.trim() || '2026',
+          description: formPhotoDesc.trim() || trimmedTitle,
+          stats: formPhotoStats.trim() || undefined,
+          aspect: 'wide',
+        },
+        currentRole === 'admin' ? { priorityPosition: formPhotoPriority } : undefined
+      );
     } else if (photoModal.mode === 'grid-edit') {
       updateGalleryItem(photoModal.item.id, {
         title: trimmedTitle,
@@ -384,6 +441,8 @@ export const GalleryPage: React.FC = () => {
     setFormAlbumNote('');
     setFormAlbumCoverUrl('');
     setFormAlbumFirstPhotoTitle('');
+    setFormAlbumExtraPhotos([]);
+    setFormAlbumPriority(1);
     setAlbumModalOpen(true);
   };
 
@@ -399,6 +458,9 @@ export const GalleryPage: React.FC = () => {
     setFormAlbumNote(album.journalNote);
     setFormAlbumCoverUrl(album.coverImage);
     setFormAlbumFirstPhotoTitle(album.allImages[0]?.title || album.title);
+    setFormAlbumExtraPhotos([]);
+    const idx = galleryAlbums.findIndex((a) => a.id === album.id);
+    setFormAlbumPriority(idx >= 0 ? idx + 1 : 1);
     setAlbumModalOpen(true);
   };
 
@@ -426,6 +488,12 @@ export const GalleryPage: React.FC = () => {
           avatar: editingAlbum.curator.avatar,
         },
       });
+      if (currentRole === 'admin' && formAlbumPriority >= 1) {
+        const currentIdx = galleryAlbums.findIndex((a) => a.id === editingAlbum.id);
+        if (currentIdx !== -1 && currentIdx !== formAlbumPriority - 1) {
+          moveGalleryAlbum(editingAlbum.id, formAlbumPriority - 1);
+        }
+      }
     } else {
       if (!formAlbumCoverUrl.trim()) {
         showToast('Cover Photo Required', 'Please upload a cover image or enter an image URL.', 'warning');
@@ -433,32 +501,36 @@ export const GalleryPage: React.FC = () => {
       }
       const coverUrl = formAlbumCoverUrl.trim();
       const firstPhotoTitle = formAlbumFirstPhotoTitle.trim() || title;
-      addGalleryAlbum({
-        title,
-        date: formAlbumDate.trim() || '2026',
-        category: formAlbumCategory,
-        categoryLabel: CATEGORY_LABELS[formAlbumCategory],
-        curator: {
-          name: formAlbumCuratorName.trim() || currentUser?.name || 'BDS Media Team',
-          role: formAlbumCuratorRole.trim() || 'Executive Coordinator',
-          avatar: '',
-        },
-        journalNote: formAlbumNote.trim() || title,
-        coverImage: coverUrl,
-        middleImage: coverUrl,
-        secondaryImage: coverUrl,
-        extraCount: 0,
-        location: formAlbumLocation.trim() || 'UET Narowal Campus',
-        stats: formAlbumStats.trim() || 'BDS Impact',
-        description: formAlbumNote.trim() || title,
-        allImages: [
-          {
-            url: coverUrl,
-            title: firstPhotoTitle,
-            caption: formAlbumNote.trim() || firstPhotoTitle,
+      addGalleryAlbum(
+        {
+          title,
+          date: formAlbumDate.trim() || '2026',
+          category: formAlbumCategory,
+          categoryLabel: CATEGORY_LABELS[formAlbumCategory],
+          curator: {
+            name: formAlbumCuratorName.trim() || currentUser?.name || 'BDS Media Team',
+            role: formAlbumCuratorRole.trim() || 'Executive Coordinator',
+            avatar: '',
           },
-        ],
-      });
+          journalNote: formAlbumNote.trim() || title,
+          coverImage: coverUrl,
+          middleImage: coverUrl,
+          secondaryImage: coverUrl,
+          extraCount: 0,
+          location: formAlbumLocation.trim() || 'UET Narowal Campus',
+          stats: formAlbumStats.trim() || 'BDS Impact',
+          description: formAlbumNote.trim() || title,
+          allImages: [
+            {
+              url: coverUrl,
+              title: firstPhotoTitle,
+              caption: formAlbumNote.trim() || firstPhotoTitle,
+            },
+            ...formAlbumExtraPhotos,
+          ],
+        },
+        currentRole === 'admin' ? { priorityPosition: formAlbumPriority } : undefined
+      );
     }
 
     setAlbumModalOpen(false);
@@ -805,9 +877,19 @@ export const GalleryPage: React.FC = () => {
                         if (globalIdx === -1) return null;
                         return (
                           <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 shadow-2xs text-[11px]">
-                            <span className="font-extrabold text-slate-600 mr-0.5">
-                              Pos #{globalIdx + 1}
+                            <span className="font-extrabold text-slate-700 mr-0.5">
+                              Priority #{globalIdx + 1}
                             </span>
+                            <button
+                              type="button"
+                              disabled={globalIdx === 0}
+                              onClick={() => moveGalleryAlbum(album.id, 0)}
+                              className="px-1.5 py-0.5 rounded-full hover:bg-red-50 hover:text-[#B4232C] disabled:opacity-35 text-slate-700 font-bold cursor-pointer disabled:cursor-not-allowed flex items-center gap-0.5"
+                              title="Move album to top priority (#1)"
+                            >
+                              <ArrowUpToLine className="w-3 h-3" />
+                              <span>Top</span>
+                            </button>
                             <button
                               type="button"
                               disabled={globalIdx === 0}
@@ -827,7 +909,7 @@ export const GalleryPage: React.FC = () => {
                               <ChevronRight className="w-3.5 h-3.5" />
                             </button>
                             <select
-                              aria-label={`Position for ${album.title}`}
+                              aria-label={`Priority for ${album.title}`}
                               value={globalIdx + 1}
                               onChange={(e) => moveGalleryAlbum(album.id, Number(e.target.value) - 1)}
                               className="pl-1 pr-0.5 py-0.5 rounded-md bg-slate-50 border border-slate-200 font-bold text-slate-800 outline-none cursor-pointer"
@@ -934,6 +1016,62 @@ export const GalleryPage: React.FC = () => {
                         <span>{item.date}</span>
                       </span>
                     </div>
+
+                    {currentRole === 'admin' && (() => {
+                      const globalIdx = galleryItems.findIndex((g) => g.id === item.id);
+                      if (globalIdx === -1) return null;
+                      return (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2 pt-2 border-t border-white/15 flex items-center justify-between gap-1 text-[10px]"
+                        >
+                          <span className="font-extrabold text-white/90">
+                            Priority #{globalIdx + 1}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={globalIdx === 0}
+                              onClick={() => moveGalleryItem(item.id, 0)}
+                              className="px-1.5 py-0.5 rounded bg-white/15 hover:bg-white/30 disabled:opacity-35 text-white font-bold cursor-pointer disabled:cursor-not-allowed"
+                              title="Move photo to top priority (#1)"
+                            >
+                              Top
+                            </button>
+                            <button
+                              type="button"
+                              disabled={globalIdx === 0}
+                              onClick={() => moveGalleryItem(item.id, 'up')}
+                              className="p-0.5 rounded bg-white/15 hover:bg-white/30 disabled:opacity-35 text-white cursor-pointer disabled:cursor-not-allowed"
+                              title="Move photo higher"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={globalIdx >= galleryItems.length - 1}
+                              onClick={() => moveGalleryItem(item.id, 'down')}
+                              className="p-0.5 rounded bg-white/15 hover:bg-white/30 disabled:opacity-35 text-white cursor-pointer disabled:cursor-not-allowed"
+                              title="Move photo lower"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <select
+                              aria-label={`Priority for ${item.title}`}
+                              value={globalIdx + 1}
+                              onChange={(e) => moveGalleryItem(item.id, Number(e.target.value) - 1)}
+                              className="px-1 py-0.5 rounded bg-black/60 border border-white/25 text-white font-bold outline-none cursor-pointer"
+                            >
+                              {galleryItems.map((_, idx) => (
+                                <option key={idx} value={idx + 1} className="bg-slate-900 text-white">
+                                  #{idx + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               ))
@@ -1021,6 +1159,20 @@ export const GalleryPage: React.FC = () => {
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Replace / Edit</span>
                   </button>
+                  {currentRole === 'admin' && activePhotoIndex > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        moveAlbumPhoto(selectedAlbum.id, activePhotoIndex, 0);
+                        setActivePhotoIndex(0);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors cursor-pointer"
+                      title="Set this photo as the album cover (#1)"
+                    >
+                      <ArrowUpToLine className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Set Cover (#1)</span>
+                    </button>
+                  )}
                   {selectedAlbum.allImages.length > 1 && (
                     <button
                       type="button"
@@ -1429,6 +1581,25 @@ export const GalleryPage: React.FC = () => {
                 />
               </div>
 
+              {currentRole === 'admin' && photoModal.mode === 'grid-add' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Admin Display Priority (Position)
+                  </label>
+                  <select
+                    value={formPhotoPriority}
+                    onChange={(e) => setFormPhotoPriority(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none font-bold"
+                  >
+                    {Array.from({ length: galleryItems.length + 1 }, (_, idx) => (
+                      <option key={idx} value={idx + 1}>
+                        #{idx + 1}{idx === 0 ? ' (Top Priority / First)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
@@ -1547,7 +1718,7 @@ export const GalleryPage: React.FC = () => {
 
               {!editingAlbum && (
                 <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                  <label className="block font-bold text-slate-700">Cover Photo *</label>
+                  <label className="block font-bold text-slate-700">Cover & Album Photos *</label>
                   {formAlbumCoverUrl && (
                     <div className="h-32 rounded-xl overflow-hidden bg-slate-900">
                       <img src={formAlbumCoverUrl} alt="Cover preview" className="w-full h-full object-cover" />
@@ -1566,6 +1737,17 @@ export const GalleryPage: React.FC = () => {
                         }
                       />
                     </label>
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold cursor-pointer hover:bg-slate-100">
+                      <Plus className="w-3.5 h-3.5 text-[#B4232C]" />
+                      <span>Add Multiple Photos</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={handleAlbumMultiPicked}
+                      />
+                    </label>
                     <input
                       type="text"
                       value={formAlbumCoverUrl}
@@ -1581,6 +1763,59 @@ export const GalleryPage: React.FC = () => {
                     placeholder="First photo caption/title (optional)"
                     className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white outline-none"
                   />
+                  {formAlbumExtraPhotos.length > 0 && (
+                    <div className="pt-1 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>{formAlbumExtraPhotos.length} extra photo(s) queued</span>
+                        <button
+                          type="button"
+                          onClick={() => setFormAlbumExtraPhotos([])}
+                          className="text-red-600 hover:underline cursor-pointer"
+                        >
+                          Clear extras
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        {formAlbumExtraPhotos.map((extra, idx) => (
+                          <div key={idx} className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+                            <img src={extra.url} alt={extra.title} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormAlbumExtraPhotos((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                              title="Remove queued photo"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {currentRole === 'admin' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Admin Album Priority (Display Position)
+                  </label>
+                  <select
+                    value={formAlbumPriority}
+                    onChange={(e) => setFormAlbumPriority(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white outline-none font-bold"
+                  >
+                    {Array.from(
+                      { length: editingAlbum ? galleryAlbums.length : galleryAlbums.length + 1 },
+                      (_, idx) => (
+                        <option key={idx} value={idx + 1}>
+                          #{idx + 1}{idx === 0 ? ' (Top Priority / First)' : ''}
+                        </option>
+                      )
+                    )}
+                  </select>
                 </div>
               )}
 

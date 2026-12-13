@@ -25,6 +25,7 @@ import {
   Plus,
   ArrowUp,
   ArrowDown,
+  ArrowUpToLine,
 } from 'lucide-react';
 
 export const GuidePage: React.FC = () => {
@@ -437,10 +438,20 @@ export const GuidePage: React.FC = () => {
                       if (globalIdx === -1) return null;
                       return (
                         <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 text-[11px]">
-                          <span className="font-extrabold text-slate-600 uppercase tracking-wider">
-                            Admin Pos #{globalIdx + 1}
+                          <span className="font-extrabold text-slate-700 uppercase tracking-wider">
+                            Priority #{globalIdx + 1}
                           </span>
                           <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={globalIdx === 0}
+                              onClick={() => moveArticle(article.id, 0)}
+                              className="px-1.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-[#B4232C] disabled:opacity-40 text-slate-700 text-[10px] font-bold cursor-pointer disabled:cursor-not-allowed flex items-center gap-0.5"
+                              title="Move guide to top priority (#1)"
+                            >
+                              <ArrowUpToLine className="w-3 h-3" />
+                              <span>Top</span>
+                            </button>
                             <button
                               type="button"
                               disabled={globalIdx === 0}
@@ -460,7 +471,7 @@ export const GuidePage: React.FC = () => {
                               <ArrowDown className="w-3.5 h-3.5" />
                             </button>
                             <select
-                              aria-label={`Position for ${article.title}`}
+                              aria-label={`Priority for ${article.title}`}
                               value={globalIdx + 1}
                               onChange={(e) => moveArticle(article.id, Number(e.target.value) - 1)}
                               className="px-1.5 py-0.5 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 outline-none cursor-pointer"
