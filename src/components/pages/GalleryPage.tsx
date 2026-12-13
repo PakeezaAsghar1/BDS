@@ -70,6 +70,7 @@ export const GalleryPage: React.FC = () => {
     addGalleryAlbum,
     updateGalleryAlbum,
     deleteGalleryAlbum,
+    moveGalleryAlbum,
     addPhotoToAlbum,
     replaceAlbumPhoto,
     deleteAlbumPhoto,
@@ -765,37 +766,81 @@ export const GalleryPage: React.FC = () => {
 
                   {canManageGallery && (
                     <div
-                      className="mt-2.5 flex items-center gap-1.5"
+                      className="mt-2.5 flex flex-col items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        onClick={() => openAddAlbumPhotoModal(album)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer"
-                        title="Add new photo to this album"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Add Photo</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditAlbumModal(album)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
-                        title="Edit album details"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeleteTarget({ type: 'album', id: album.id, title: album.title })
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-red-200 hover:bg-red-50 text-red-600 text-[11px] font-bold transition-colors cursor-pointer"
-                        title="Delete album"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openAddAlbumPhotoModal(album)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                          title="Add new photo to this album"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Photo</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditAlbumModal(album)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                          title="Edit album details"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({ type: 'album', id: album.id, title: album.title })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-red-200 hover:bg-red-50 text-red-600 text-[11px] font-bold transition-colors cursor-pointer"
+                          title="Delete album"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      {currentRole === 'admin' && (() => {
+                        const globalIdx = galleryAlbums.findIndex((a) => a.id === album.id);
+                        if (globalIdx === -1) return null;
+                        return (
+                          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 shadow-2xs text-[11px]">
+                            <span className="font-extrabold text-slate-600 mr-0.5">
+                              Pos #{globalIdx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={globalIdx === 0}
+                              onClick={() => moveGalleryAlbum(album.id, 'up')}
+                              className="p-0.5 rounded-full hover:bg-slate-100 disabled:opacity-35 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                              title="Move album earlier"
+                            >
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={globalIdx >= galleryAlbums.length - 1}
+                              onClick={() => moveGalleryAlbum(album.id, 'down')}
+                              className="p-0.5 rounded-full hover:bg-slate-100 disabled:opacity-35 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                              title="Move album later"
+                            >
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                            <select
+                              aria-label={`Position for ${album.title}`}
+                              value={globalIdx + 1}
+                              onChange={(e) => moveGalleryAlbum(album.id, Number(e.target.value) - 1)}
+                              className="pl-1 pr-0.5 py-0.5 rounded-md bg-slate-50 border border-slate-200 font-bold text-slate-800 outline-none cursor-pointer"
+                            >
+                              {galleryAlbums.map((_, idx) => (
+                                <option key={idx} value={idx + 1}>
+                                  #{idx + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

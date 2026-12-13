@@ -23,10 +23,12 @@ import {
   ChevronRight,
   Edit3,
   Plus,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 
 export const GuidePage: React.FC = () => {
-  const { articles, navigate, currentRole } = useApp();
+  const { articles, navigate, currentRole, moveArticle } = useApp();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewTab, setViewTab] = useState<'approved' | 'pending'>('approved');
@@ -81,16 +83,6 @@ export const GuidePage: React.FC = () => {
 
       return true;
     });
-
-    const art1Idx = filtered.findIndex((a) => a.id === 'art-1');
-    const art5Idx = filtered.findIndex((a) => a.id === 'art-5');
-    if (art1Idx !== -1 && art5Idx !== -1 && art5Idx !== art1Idx + 1) {
-      const reordered = [...filtered];
-      const [art5] = reordered.splice(art5Idx, 1);
-      const insertAt = art5Idx < art1Idx ? art1Idx : art1Idx + 1;
-      reordered.splice(insertAt, 0, art5);
-      return reordered;
-    }
 
     return filtered;
   }, [approvedArticles, pendingArticles, viewTab, selectedCategory, searchQuery]);
@@ -439,29 +431,74 @@ export const GuidePage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-6 pt-0 flex items-center gap-2">
-                    <button
-                      onClick={() => navigate('article-detail', { articleSlug: article.slug })}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-50 hover:bg-red-50 text-[#B4232C] font-bold text-xs py-2.5 rounded-xl transition-all border border-slate-200 hover:border-red-200"
-                    >
-                      <span>Read Guide</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                    {canManageArticles && (
+                  <div className="p-6 pt-0 space-y-2.5">
+                    {currentRole === 'admin' && (() => {
+                      const globalIdx = articles.findIndex((a) => a.id === article.id);
+                      if (globalIdx === -1) return null;
+                      return (
+                        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 text-[11px]">
+                          <span className="font-extrabold text-slate-600 uppercase tracking-wider">
+                            Admin Pos #{globalIdx + 1}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={globalIdx === 0}
+                              onClick={() => moveArticle(article.id, 'up')}
+                              className="p-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                              title="Move guide earlier"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={globalIdx >= articles.length - 1}
+                              onClick={() => moveArticle(article.id, 'down')}
+                              className="p-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                              title="Move guide later"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <select
+                              aria-label={`Position for ${article.title}`}
+                              value={globalIdx + 1}
+                              onChange={(e) => moveArticle(article.id, Number(e.target.value) - 1)}
+                              className="px-1.5 py-0.5 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 outline-none cursor-pointer"
+                            >
+                              {articles.map((_, idx) => (
+                                <option key={idx} value={idx + 1}>
+                                  #{idx + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="flex items-center gap-2">
                       <button
-                        type="button"
-                        onClick={() => {
-                          setEditingArticle(article);
-                          setEditorMode('edit');
-                          setEditorOpen(true);
-                        }}
-                        className="inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all shrink-0"
-                        title="Edit Guide"
+                        onClick={() => navigate('article-detail', { articleSlug: article.slug })}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-50 hover:bg-red-50 text-[#B4232C] font-bold text-xs py-2.5 rounded-xl transition-all border border-slate-200 hover:border-red-200"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
+                        <span>Read Guide</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </button>
-                    )}
+                      {canManageArticles && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingArticle(article);
+                            setEditorMode('edit');
+                            setEditorOpen(true);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all shrink-0"
+                          title="Edit Guide"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

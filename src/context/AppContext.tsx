@@ -178,6 +178,7 @@ interface AppContextType {
   approveArticle: (articleId: string, reviewerNotes?: string) => void;
   rejectArticle: (articleId: string, reason: string) => void;
   deleteArticle: (articleId: string) => void;
+  moveArticle: (articleId: string, target: 'up' | 'down' | number) => void;
   
   admins: User[];
   addAdmin: (adminData: {
@@ -226,6 +227,7 @@ interface AppContextType {
   addGalleryAlbum: (albumData: Omit<GalleryAlbum, 'id'>) => GalleryAlbum | null;
   updateGalleryAlbum: (albumId: string, updates: Partial<GalleryAlbum>) => void;
   deleteGalleryAlbum: (albumId: string) => void;
+  moveGalleryAlbum: (albumId: string, target: 'up' | 'down' | number) => void;
   addPhotoToAlbum: (
     albumId: string,
     photo: { url: string; title: string; caption: string }
@@ -271,12 +273,14 @@ const STORAGE_KEYS = {
   AUDIT_LOGS: 'bds_uet_audit_logs_v1',
   ROLE: 'bds_uet_current_role_v1',
   ARTICLES: 'bds_uet_articles_v2',
+  ARTICLE_ORDER: 'bds_uet_article_order_v1',
   CONTACT_MSGS: 'bds_uet_contact_msgs_v1',
   CURRENT_USER: 'bds_uet_current_user_v1',
   DONATIONS: 'bds_uet_donations_v1',
   ADMINS: 'bds_uet_admins_v1',
   TEAM_ACCOUNTS: 'bds_uet_team_accounts_v1',
   DONOR_ACCOUNTS: 'bds_uet_donor_accounts_v1',
+  REMOVED_DONORS: 'bds_uet_removed_donors_v1',
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
   GALLERY_SUBMISSIONS: 'bds_uet_gallery_submissions_v1',
@@ -321,6 +325,161 @@ const syncAlbumPreviewFields = (album: GalleryAlbum): GalleryAlbum => {
     secondaryImage: thirdUrl,
     extraCount: Math.max(0, images.length - 3),
   };
+};
+
+const getRemovedDonorKeys = (): Set<string> => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.REMOVED_DONORS);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.map((v) => String(v).trim().toLowerCase()).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+};
+
+const isRemovedDonor = (
+  record: {
+    id?: string;
+    userId?: string;
+    donorProfileId?: string;
+    donorId?: string;
+    email?: string;
+  } | null | undefined,
+  removedKeys: Set<string>
+): boolean => {
+  if (!record || removedKeys.size === 0) return false;
+  const candidates = [
+    record.id,
+    record.userId,
+    record.donorProfileId,
+    record.donorId,
+    record.email,
+  ];
+  return candidates.some((val) => val && removedKeys.has(String(val).trim().toLowerCase()));
+};
+
+const recordRemovedDonor = (record: {
+  id?: string;
+  userId?: string;
+  donorProfileId?: string;
+  donorId?: string;
+  email?: string;
+}): void => {
+  try {
+    const keys = getRemovedDonorKeys();
+    for (const val of [
+      record.id,
+      record.userId,
+      record.donorProfileId,
+      record.donorId,
+      record.email,
+    ]) {
+      if (val && String(val).trim()) {
+        keys.add(String(val).trim().toLowerCase());
+      }
+    }
+    localStorage.setItem(STORAGE_KEYS.REMOVED_DONORS, JSON.stringify(Array.from(keys)));
+  } catch {
+    // ignore storage error
+  }
+};
+
+const unrecordRemovedDonor = (record: {
+  id?: string;
+  userId?: string;
+  donorProfileId?: string;
+  donorId?: string;
+  email?: string;
+}): void => {
+  try {
+    const keys = getRemovedDonorKeys();
+    if (keys.size === 0) return;
+    for (const val of [
+      record.id,
+      record.userId,
+      record.donorProfileId,
+      record.donorId,
+      record.email,
+    ]) {
+      if (val && String(val).trim()) {
+        keys.delete(String(val).trim().toLowerCase());
+      }
+    }
+    localStorage.setItem(STORAGE_KEYS.REMOVED_DONORS, JSON.stringify(Array.from(keys)));
+  } catch {
+    // ignore storage error
+  }
+};
+
+const isDemoVerifiedDonor = (
+  record: {
+    id?: string;
+    userId?: string;
+    donorProfileId?: string;
+    donorId?: string;
+    email?: string;
+  } | null | undefined
+): boolean => {
+  if (!record) return false;
+  const email = record.email?.trim().toLowerCase();
+  const donorId = record.donorId?.trim().toUpperCase();
+  return (
+    record.id === 'donor-101' ||
+    record.id === 'u-donor-1' ||
+    record.userId === 'u-donor-1' ||
+    record.donorProfileId === 'donor-101' ||
+    donorId === 'BDS-D-0001' ||
+    email === 'zain.abideen@student.uet.edu.pk'
+  );
+};
+
+const getSavedArticleOrder = (): string[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ARTICLE_ORDER);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveArticleOrderList = (items: Article[]): void => {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.ARTICLE_ORDER,
+      JSON.stringify(items.map((a) => a.id))
+    );
+  } catch {
+    // ignore storage error
+  }
+};
+
+const sortArticlesBySavedOrder = (items: Article[], customOrder?: string[]): Article[] => {
+  const savedOrder = customOrder && customOrder.length > 0 ? customOrder : getSavedArticleOrder();
+  const fallbackOrder = INITIAL_ARTICLES.map((a) => a.id);
+  const rankMap = new Map<string, number>();
+
+  if (savedOrder.length > 0) {
+    savedOrder.forEach((id, idx) => {
+      if (!rankMap.has(id)) rankMap.set(id, idx);
+    });
+  } else {
+    fallbackOrder.forEach((id, idx) => {
+      if (!rankMap.has(id)) rankMap.set(id, idx);
+    });
+  }
+
+  return [...items].sort((a, b) => {
+    const ra = rankMap.get(a.id);
+    const rb = rankMap.get(b.id);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return 0;
+  });
 };
 
 const SEEDED_ADMINS: User[] = INITIAL_USERS.filter((u) => u.role === 'admin').map((u) => ({
@@ -477,10 +636,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
   
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    const removedKeys = getRemovedDonorKeys();
     const savedUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
     if (savedUser) {
       try {
-        return JSON.parse(savedUser);
+        const parsed: User = JSON.parse(savedUser);
+        if (parsed.role === 'donor' && isRemovedDonor(parsed, removedKeys)) {
+          localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+          localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+          return null;
+        }
+        if (
+          parsed.role === 'donor' &&
+          isDemoVerifiedDonor(parsed) &&
+          parsed.verificationStatus !== 'Rejected' &&
+          parsed.verificationStatus !== 'Unverified'
+        ) {
+          return {
+            ...parsed,
+            donorProfileId: parsed.donorProfileId || 'donor-101',
+            donorId: parsed.donorId || 'BDS-D-0001',
+            verificationStatus: 'Verified',
+          };
+        }
+        return parsed;
       } catch {
         // fallback
       }
@@ -488,7 +667,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const savedRole = (localStorage.getItem(STORAGE_KEYS.ROLE) as UserRole) || 'guest';
     if (savedRole === 'admin') return INITIAL_USERS[0];
     if (savedRole === 'coordinator') return INITIAL_USERS[1];
-    if (savedRole === 'donor') return INITIAL_USERS[2];
+    if (savedRole === 'donor') {
+      if (isRemovedDonor(INITIAL_USERS[2], removedKeys)) {
+        localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+        return null;
+      }
+      return INITIAL_USERS[2];
+    }
     return null;
   });
   
@@ -498,32 +683,56 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [selectedArticleSlug, setSelectedArticleSlug] = useState<string | null>(null);
 
   const [donors, setDonors] = useState<Donor[]>(() => {
+    const removedKeys = getRemovedDonorKeys();
     const deprecatedIds = new Set([
       'd-001', 'd-002', 'd-003', 'd-004', 'd-005', 'd-006', 'd-007', 'd-008',
-      'donor-101', 'donor-102', 'donor-103', 'donor-104', 'donor-105', 'donor-106', 'donor-107', 'donor-108',
+      'donor-102', 'donor-103', 'donor-104', 'donor-105', 'donor-106', 'donor-107', 'donor-108',
       'donor-pending', 'donor-rejected',
       'donor-1795122677546', 'donor-1795123044597',
     ]);
+    const normalizeDemoDonor = (d: Donor): Donor => {
+      if (
+        isDemoVerifiedDonor(d) &&
+        !d.verifiedBy &&
+        d.verificationStatus !== 'Rejected' &&
+        d.verificationStatus !== 'Unverified'
+      ) {
+        return {
+          ...d,
+          donorId: d.donorId || 'BDS-D-0001',
+          userId: d.userId || 'u-donor-1',
+          verificationStatus: 'Verified',
+        };
+      }
+      return d;
+    };
+    const activeInitialDonors = INITIAL_DONORS.filter((d) => !isRemovedDonor(d, removedKeys));
     try {
       const savedV2 = localStorage.getItem(STORAGE_KEYS.DONORS);
       if (savedV2) {
         const parsed: Donor[] = JSON.parse(savedV2);
-        const filtered = parsed.filter((d) => !deprecatedIds.has(d.id));
+        const filtered = parsed
+          .filter((d) => !deprecatedIds.has(d.id) && !isRemovedDonor(d, removedKeys))
+          .map(normalizeDemoDonor);
         const existingIds = new Set(filtered.map((d) => d.id));
-        const missing = INITIAL_DONORS.filter((d) => !existingIds.has(d.id));
+        const missing = activeInitialDonors.filter((d) => !existingIds.has(d.id));
         return [...filtered, ...missing];
       }
       const legacySaved = localStorage.getItem('bds_uet_donors_v1');
       if (legacySaved) {
         localStorage.removeItem('bds_uet_donors_v1');
         const parsed: Donor[] = JSON.parse(legacySaved);
-        const customDonors = parsed.filter((d) => !deprecatedIds.has(d.id));
-        return [...customDonors, ...INITIAL_DONORS];
+        const customDonors = parsed
+          .filter((d) => !deprecatedIds.has(d.id) && !isRemovedDonor(d, removedKeys))
+          .map(normalizeDemoDonor);
+        const existingIds = new Set(customDonors.map((d) => d.id));
+        const missing = activeInitialDonors.filter((d) => !existingIds.has(d.id));
+        return [...customDonors, ...missing];
       }
     } catch {
       // ignore storage parse error
     }
-    return INITIAL_DONORS;
+    return activeInitialDonors;
   });
 
   const [requests, setRequests] = useState<BloodRequest[]>(() => {
@@ -744,21 +953,33 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
 
   const [donorAccounts, setDonorAccounts] = useState<User[]>(() => {
+    const removedKeys = getRemovedDonorKeys();
+    const activeSeeded = SEEDED_DONOR_ACCOUNTS.filter((s) => !isRemovedDonor(s, removedKeys));
     const saved = localStorage.getItem(STORAGE_KEYS.DONOR_ACCOUNTS);
-    if (!saved) return SEEDED_DONOR_ACCOUNTS;
+    if (!saved) return activeSeeded;
     try {
       const parsed: User[] = JSON.parse(saved);
-      if (!Array.isArray(parsed) || parsed.length === 0) return SEEDED_DONOR_ACCOUNTS;
-      const normalized = parsed.map((d) =>
-        d.id === 'u-donor-1' && (!d.donorId || d.donorId === 'BDS-DNR-101')
-          ? { ...d, donorId: 'BDS-D-0001' }
-          : d
-      );
+      if (!Array.isArray(parsed) || parsed.length === 0) return activeSeeded;
+      const normalized = parsed
+        .filter((d) => !isRemovedDonor(d, removedKeys))
+        .map((d) =>
+          isDemoVerifiedDonor(d)
+            ? {
+                ...d,
+                donorProfileId: d.donorProfileId || 'donor-101',
+                donorId: !d.donorId || d.donorId === 'BDS-DNR-101' ? 'BDS-D-0001' : d.donorId,
+                verificationStatus:
+                  d.verificationStatus === 'Rejected' || d.verificationStatus === 'Unverified'
+                    ? d.verificationStatus
+                    : ('Verified' as VerificationStatus),
+              }
+            : d
+        );
       const existingIds = new Set(normalized.map((d) => d.id));
-      const missingSeeded = SEEDED_DONOR_ACCOUNTS.filter((s) => !existingIds.has(s.id));
+      const missingSeeded = activeSeeded.filter((s) => !existingIds.has(s.id));
       return [...normalized, ...missingSeeded];
     } catch {
-      return SEEDED_DONOR_ACCOUNTS;
+      return activeSeeded;
     }
   });
 
@@ -811,12 +1032,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         });
         const existingSlugs = new Set(synced.map((a) => a.slug));
         const missing = INITIAL_ARTICLES.filter((a) => !existingSlugs.has(a.slug));
-        return [...synced, ...missing];
+        return sortArticlesBySavedOrder([...synced, ...missing]);
       } catch {
-        return INITIAL_ARTICLES;
+        return sortArticlesBySavedOrder(INITIAL_ARTICLES);
       }
     }
-    return INITIAL_ARTICLES;
+    return sortArticlesBySavedOrder(INITIAL_ARTICLES);
   });
 
   const [stories] = useState<SuccessStory[]>(INITIAL_STORIES);
@@ -1436,29 +1657,55 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           SupabaseDataService.getDonorUsers(),
         ]);
 
+        const removedKeys = getRemovedDonorKeys();
+        let syncedDonorsSnapshot: Donor[] | null = null;
+
         if (remoteDonors) {
           const deprecatedDonorIds = new Set([
             'd-001', 'd-002', 'd-003', 'd-004', 'd-005', 'd-006', 'd-007', 'd-008',
-            'donor-101', 'donor-102', 'donor-103', 'donor-104', 'donor-105', 'donor-106', 'donor-107', 'donor-108',
+            'donor-102', 'donor-103', 'donor-104', 'donor-105', 'donor-106', 'donor-107', 'donor-108',
             'donor-pending', 'donor-rejected',
             'donor-1795122677546', 'donor-1795123044597',
           ]);
 
           for (const d of remoteDonors) {
-            if (deprecatedDonorIds.has(d.id)) {
+            if (deprecatedDonorIds.has(d.id) || isRemovedDonor(d, removedKeys)) {
               SupabaseDataService.deleteDonor(d.id).catch(() => {});
             }
           }
 
-          const validRemote = remoteDonors.filter((d) => !deprecatedDonorIds.has(d.id));
+          const validRemote = remoteDonors
+            .filter((d) => !deprecatedDonorIds.has(d.id) && !isRemovedDonor(d, removedKeys))
+            .map((d) => {
+              if (
+                isDemoVerifiedDonor(d) &&
+                !d.verifiedBy &&
+                d.verificationStatus !== 'Rejected' &&
+                d.verificationStatus !== 'Unverified' &&
+                (d.verificationStatus !== 'Verified' || !d.donorId)
+              ) {
+                const healed: Donor = {
+                  ...d,
+                  donorId: d.donorId || 'BDS-D-0001',
+                  userId: d.userId || 'u-donor-1',
+                  verificationStatus: 'Verified',
+                };
+                SupabaseDataService.saveDonor(healed).catch(() => {});
+                return healed;
+              }
+              return d;
+            });
           const remoteIds = new Set(validRemote.map((d) => d.id));
-          const missingCanonical = INITIAL_DONORS.filter((d) => !remoteIds.has(d.id));
+          const missingCanonical = INITIAL_DONORS.filter(
+            (d) => !remoteIds.has(d.id) && !isRemovedDonor(d, removedKeys)
+          );
 
           for (const canonical of missingCanonical) {
             SupabaseDataService.saveDonor(canonical).catch(() => {});
           }
 
-          setDonors([...validRemote, ...missingCanonical]);
+          syncedDonorsSnapshot = [...validRemote, ...missingCanonical];
+          setDonors(syncedDonorsSnapshot);
         }
         if (remoteRequests && remoteRequests.length > 0) {
           setRequests(remoteRequests);
@@ -1536,28 +1783,76 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           });
         }
         if (remoteDonorUsers && remoteDonorUsers.length > 0) {
+          for (const rd of remoteDonorUsers) {
+            if (isRemovedDonor(rd, removedKeys)) {
+              SupabaseDataService.deleteDonorUser(rd.id).catch(() => {});
+            }
+          }
+
           setDonorAccounts((prev) => {
             const byEmail = new Map<string, User>();
             for (const s of SEEDED_DONOR_ACCOUNTS) {
-              byEmail.set(s.email.toLowerCase(), s);
+              if (!isRemovedDonor(s, removedKeys)) {
+                byEmail.set(s.email.toLowerCase(), s);
+              }
             }
             for (const localDonorUser of prev) {
-              byEmail.set(localDonorUser.email.toLowerCase(), localDonorUser);
+              if (!isRemovedDonor(localDonorUser, removedKeys)) {
+                byEmail.set(localDonorUser.email.toLowerCase(), localDonorUser);
+              }
             }
             for (const remoteDonorUser of remoteDonorUsers) {
+              if (isRemovedDonor(remoteDonorUser, removedKeys)) continue;
               const key = remoteDonorUser.email.toLowerCase();
               const existing = byEmail.get(key);
+              const matchedProfile = syncedDonorsSnapshot?.find(
+                (d) =>
+                  d.id === (remoteDonorUser.donorProfileId || existing?.donorProfileId) ||
+                  d.userId === remoteDonorUser.id ||
+                  d.email.toLowerCase() === key
+              );
               const normalizedRemoteDonorId =
-                remoteDonorUser.id === 'u-donor-1' && remoteDonorUser.donorId === 'BDS-DNR-101'
+                isDemoVerifiedDonor(remoteDonorUser) &&
+                (!remoteDonorUser.donorId || remoteDonorUser.donorId === 'BDS-DNR-101')
                   ? 'BDS-D-0001'
                   : remoteDonorUser.donorId;
-              byEmail.set(key, {
+              const resolvedVerification: VerificationStatus =
+                matchedProfile?.verificationStatus ||
+                (isDemoVerifiedDonor(remoteDonorUser) &&
+                remoteDonorUser.verificationStatus !== 'Rejected' &&
+                remoteDonorUser.verificationStatus !== 'Unverified'
+                  ? existing?.verificationStatus === 'Rejected' || existing?.verificationStatus === 'Unverified'
+                    ? existing.verificationStatus
+                    : 'Verified'
+                  : remoteDonorUser.verificationStatus || existing?.verificationStatus || 'Pending');
+              const mergedUser: User = {
                 ...remoteDonorUser,
-                donorId: normalizedRemoteDonorId || existing?.donorId,
-                donorProfileId: remoteDonorUser.donorProfileId || existing?.donorProfileId,
-                verificationStatus: remoteDonorUser.verificationStatus || existing?.verificationStatus || 'Pending',
+                donorId: normalizedRemoteDonorId || matchedProfile?.donorId || existing?.donorId,
+                donorProfileId:
+                  remoteDonorUser.donorProfileId ||
+                  matchedProfile?.id ||
+                  existing?.donorProfileId ||
+                  (isDemoVerifiedDonor(remoteDonorUser) ? 'donor-101' : undefined),
+                verificationStatus: resolvedVerification,
                 passwordHash: remoteDonorUser.passwordHash || existing?.passwordHash,
-              });
+              };
+              if (
+                isDemoVerifiedDonor(mergedUser) &&
+                resolvedVerification === 'Verified' &&
+                (remoteDonorUser.verificationStatus !== 'Verified' ||
+                  remoteDonorUser.donorId !== mergedUser.donorId ||
+                  !remoteDonorUser.donorProfileId)
+              ) {
+                SupabaseDataService.updateDonorUserVerification(
+                  { userId: mergedUser.id, email: mergedUser.email },
+                  {
+                    donorId: mergedUser.donorId || 'BDS-D-0001',
+                    donorProfileId: mergedUser.donorProfileId || 'donor-101',
+                    verificationStatus: 'Verified',
+                  }
+                ).catch(() => {});
+              }
+              byEmail.set(key, mergedUser);
             }
             return Array.from(byEmail.values());
           });
@@ -1686,10 +1981,42 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             }
             return a;
           });
-          setArticles(syncedArticles);
+          setArticles(sortArticlesBySavedOrder(syncedArticles));
         }
         if (remoteMessages && remoteMessages.length > 0) {
           setContactMessages(remoteMessages);
+        }
+
+        // Reconcile active donor session after sync (keeps Verified or logs out if deleted by Admin)
+        const activeUser = currentUserRef.current;
+        if (activeUser && activeUser.role === 'donor') {
+          if (isRemovedDonor(activeUser, removedKeys)) {
+            setCurrentUser(null);
+            setCurrentRole('guest');
+            localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+            localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+          } else if (syncedDonorsSnapshot) {
+            const matchedDonor = syncedDonorsSnapshot.find(
+              (d) =>
+                d.id === activeUser.donorProfileId ||
+                d.userId === activeUser.id ||
+                d.email.toLowerCase() === activeUser.email.toLowerCase()
+            );
+            if (matchedDonor) {
+              const needsSessionSync =
+                activeUser.verificationStatus !== matchedDonor.verificationStatus ||
+                (matchedDonor.donorId && activeUser.donorId !== matchedDonor.donorId) ||
+                activeUser.donorProfileId !== matchedDonor.id;
+              if (needsSessionSync) {
+                setCurrentUser({
+                  ...activeUser,
+                  donorProfileId: matchedDonor.id,
+                  donorId: matchedDonor.donorId || activeUser.donorId,
+                  verificationStatus: matchedDonor.verificationStatus,
+                });
+              }
+            }
+          }
         }
       }
     } catch (err: any) {
@@ -2018,7 +2345,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setCurrentUser(INITIAL_USERS[1]);
       showToast('Coordinator Mode Active', 'Logged in as Emergency Blood Coordinator.', 'info');
     } else if (role === 'donor') {
-      setCurrentUser(INITIAL_USERS[2]);
+      const removedKeys = getRemovedDonorKeys();
+      const demoProfile = donors.find(
+        (d) =>
+          d.id === 'donor-101' ||
+          d.donorId === 'BDS-D-0001' ||
+          d.email.toLowerCase() === INITIAL_USERS[2].email.toLowerCase()
+      );
+      if (isRemovedDonor(INITIAL_USERS[2], removedKeys) || !demoProfile) {
+        const fallbackVerified = donors.find((d) => d.verificationStatus === 'Verified');
+        if (!fallbackVerified) {
+          setCurrentRole('guest');
+          setCurrentUser(null);
+          showToast(
+            'Demo Donor Removed',
+            'The demo donor (BDS-D-0001) was removed by an Administrator. Please register or sign in with another donor account.',
+            'warning'
+          );
+          return;
+        }
+        setCurrentUser({
+          id: fallbackVerified.userId || `u-${fallbackVerified.id}`,
+          name: fallbackVerified.name,
+          email: fallbackVerified.email,
+          phone: fallbackVerified.phone,
+          role: 'donor',
+          campus: fallbackVerified.campus,
+          department: fallbackVerified.department || fallbackVerified.area,
+          donorProfileId: fallbackVerified.id,
+          donorId: fallbackVerified.donorId,
+          verificationStatus: fallbackVerified.verificationStatus,
+          createdAt: fallbackVerified.createdAt,
+        });
+        showToast('Donor Portal Active', `Logged in as Registered Donor (${fallbackVerified.name}).`, 'info');
+        return;
+      }
+      setCurrentUser({
+        ...INITIAL_USERS[2],
+        donorProfileId: demoProfile.id,
+        donorId: demoProfile.donorId || 'BDS-D-0001',
+        verificationStatus: demoProfile.verificationStatus,
+      });
       showToast('Donor Portal Active', 'Logged in as Registered Donor (Zain Ul Abideen).', 'info');
     } else {
       setCurrentUser(null);
@@ -2201,10 +2568,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return { success: true, user: finalTeamUser };
       }
 
+      const removedKeys = getRemovedDonorKeys();
+      if (
+        (role === 'donor' || !role) &&
+        isRemovedDonor(
+          { email: trimmedEmail, donorId: trimmedSpecialId || trimmedEmail },
+          removedKeys
+        )
+      ) {
+        return {
+          success: false,
+          error:
+            'This donor account has been removed by an Administrator. Please register a new donor account or contact BDS administration.',
+        };
+      }
+
       // Check donor_users accounts directory first (preserves updated password hashes)
       const matchedDonorAccount =
         !role || role === 'donor' || role === 'requester'
           ? donorAccounts.find((d) => {
+              if (isRemovedDonor(d, removedKeys)) return false;
               const emailMatch = d.email.toLowerCase() === trimmedEmail;
               const idMatch = d.id.toLowerCase() === trimmedEmail || d.donorProfileId?.toLowerCase() === trimmedEmail;
               const donorIdMatch =
@@ -2236,17 +2619,25 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             d.userId === matchedDonorAccount.id ||
             d.email.toLowerCase() === matchedDonorAccount.email.toLowerCase()
         );
+        const resolvedVerification: VerificationStatus =
+          linkedDonorProfile?.verificationStatus ||
+          (isDemoVerifiedDonor(matchedDonorAccount) &&
+          matchedDonorAccount.verificationStatus !== 'Rejected' &&
+          matchedDonorAccount.verificationStatus !== 'Unverified'
+            ? 'Verified'
+            : matchedDonorAccount.verificationStatus || 'Pending');
         const resolvedDonorUser: User = {
           ...matchedDonorAccount,
           donorProfileId: linkedDonorProfile?.id || matchedDonorAccount.donorProfileId,
           donorId:
             linkedDonorProfile?.donorId ||
             matchedDonorAccount.donorId ||
-            (linkedDonorProfile?.verificationStatus === 'Verified' || matchedDonorAccount.verificationStatus === 'Verified'
-              ? trimmedSpecialId || undefined
+            (resolvedVerification === 'Verified'
+              ? isDemoVerifiedDonor(matchedDonorAccount)
+                ? 'BDS-D-0001'
+                : trimmedSpecialId || undefined
               : undefined),
-          verificationStatus:
-            linkedDonorProfile?.verificationStatus || matchedDonorAccount.verificationStatus || 'Pending',
+          verificationStatus: resolvedVerification,
         };
         setCurrentUser(resolvedDonorUser);
         setCurrentRole(resolvedDonorUser.role);
@@ -2275,6 +2666,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // Check if matches INITIAL_USERS (fallback)
       const matchedInitialUser = INITIAL_USERS.find((u) => {
         if (role && u.role !== role) return false;
+        if (u.role === 'donor' && isRemovedDonor(u, removedKeys)) return false;
         const emailMatch = u.email.toLowerCase() === trimmedEmail;
         const idMatch = u.id.toLowerCase() === trimmedEmail || u.donorProfileId?.toLowerCase() === trimmedEmail;
         const donorIdMatch = u.donorId?.toLowerCase() === trimmedEmail || (trimmedSpecialId && u.donorId?.toUpperCase() === trimmedSpecialId);
@@ -2282,9 +2674,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
 
       if (matchedInitialUser) {
+        const linkedDonorProfile =
+          matchedInitialUser.role === 'donor'
+            ? donors.find(
+                (d) =>
+                  d.id === matchedInitialUser.donorProfileId ||
+                  d.userId === matchedInitialUser.id ||
+                  d.email.toLowerCase() === matchedInitialUser.email.toLowerCase()
+              )
+            : undefined;
         const finalUser: User = {
           ...matchedInitialUser,
-          donorId: matchedInitialUser.donorId || trimmedSpecialId || 'BDS-D-0001',
+          donorProfileId: linkedDonorProfile?.id || matchedInitialUser.donorProfileId,
+          donorId: linkedDonorProfile?.donorId || matchedInitialUser.donorId || trimmedSpecialId || 'BDS-D-0001',
+          verificationStatus:
+            linkedDonorProfile?.verificationStatus || matchedInitialUser.verificationStatus,
           specialId: trimmedSpecialId || matchedInitialUser.specialId,
         };
         setCurrentUser(finalUser);
@@ -2476,6 +2880,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 : 'Your team member application with this email is already pending Admin verification.',
           };
         }
+      }
+
+      if (userData.role === 'donor' || userData.role === 'requester') {
+        unrecordRemovedDonor({ email: normalizedEmail, donorId: userData.donorId });
       }
 
       const passwordHash = userData.password ? await hashCredentialSecret(userData.password) : undefined;
@@ -4165,6 +4573,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     // Save to Supabase
     const savedDonor = await SupabaseDataService.saveDonor(newDonorPayload);
+    unrecordRemovedDonor({
+      id: savedDonor.id,
+      userId: savedDonor.userId,
+      donorId: savedDonor.donorId,
+      email: savedDonor.email,
+    });
 
     setDonors((prev) => [savedDonor, ...prev]);
     if (savedDonor.userId || savedDonor.email) {
@@ -4890,18 +5304,70 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const deleteDonor = async (donorId: string): Promise<void> => {
-    const target = donors.find((d) => d.id === donorId);
-    setDonors((prev) => prev.filter((d) => d.id !== donorId));
-    await SupabaseDataService.deleteDonor(donorId);
+    const target = donors.find((d) => d.id === donorId || d.donorId === donorId);
+    const resolvedDonorId = target?.id || donorId;
+
+    const matchingAccounts = donorAccounts.filter(
+      (acc) =>
+        acc.donorProfileId === resolvedDonorId ||
+        (target?.userId && acc.id === target.userId) ||
+        (target?.donorId && acc.donorId === target.donorId) ||
+        (target?.email && acc.email.toLowerCase() === target.email.toLowerCase())
+    );
+
+    recordRemovedDonor({
+      id: resolvedDonorId,
+      userId: target?.userId,
+      donorProfileId: resolvedDonorId,
+      donorId: target?.donorId,
+      email: target?.email,
+    });
+    for (const acc of matchingAccounts) {
+      recordRemovedDonor(acc);
+    }
+
+    setDonors((prev) => prev.filter((d) => d.id !== resolvedDonorId && d.donorId !== donorId));
+    setDonorAccounts((prev) =>
+      prev.filter(
+        (acc) =>
+          acc.donorProfileId !== resolvedDonorId &&
+          (!target?.userId || acc.id !== target.userId) &&
+          (!target?.donorId || acc.donorId !== target.donorId) &&
+          (!target?.email || acc.email.toLowerCase() !== target.email.toLowerCase())
+      )
+    );
+
+    if (
+      currentUser &&
+      currentUser.role === 'donor' &&
+      (currentUser.donorProfileId === resolvedDonorId ||
+        currentUser.id === target?.userId ||
+        (target?.donorId && currentUser.donorId === target.donorId) ||
+        (target?.email && currentUser.email.toLowerCase() === target.email.toLowerCase()))
+    ) {
+      setCurrentUser(null);
+      setCurrentRole('guest');
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+    }
+
+    await SupabaseDataService.deleteDonor(resolvedDonorId);
+    if (target?.userId) {
+      await SupabaseDataService.deleteDonorUser(target.userId);
+    }
+    for (const acc of matchingAccounts) {
+      await SupabaseDataService.deleteDonorUser(acc.id);
+    }
+
     recordAudit(
       'DONOR_DELETED',
-      `Donor "${target?.name || donorId}" (${target?.bloodGroup || 'Unknown'}) removed from registry.`,
-      donorId
+      `Donor "${target?.name || resolvedDonorId}" (${target?.bloodGroup || 'Unknown'}) removed from registry.`,
+      resolvedDonorId
     );
 
     addNotification({
-      title: `Donor Removed: ${target?.name || donorId}`,
-      message: `${target?.name || donorId} (${target?.bloodGroup || 'Unknown'}) was removed from the donor registry.`,
+      title: `Donor Removed: ${target?.name || resolvedDonorId}`,
+      message: `${target?.name || resolvedDonorId} (${target?.bloodGroup || 'Unknown'}) was removed from the donor registry.`,
       type: 'system',
       category: 'donor_update',
       entityType: 'donors',
@@ -4923,7 +5389,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           reviewer: currentUser?.name || 'BDS Administration',
           notes: 'You can re-register anytime or contact bdssuet@gmail.com with questions.',
         },
-        donorId
+        resolvedDonorId
       );
     }
 
@@ -5515,7 +5981,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
 
     const savedArt = await SupabaseDataService.saveArticle(newArticlePayload);
-    setArticles((prev) => [savedArt, ...prev]);
+    setArticles((prev) => {
+      const next = [savedArt, ...prev];
+      saveArticleOrderList(next);
+      return next;
+    });
 
     addNotification({
       title:
@@ -5817,7 +6287,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const deleteArticle = (articleId: string) => {
     const target = articles.find((a) => a.id === articleId);
-    setArticles((prev) => prev.filter((a) => a.id !== articleId));
+    setArticles((prev) => {
+      const next = prev.filter((a) => a.id !== articleId);
+      saveArticleOrderList(next);
+      return next;
+    });
     SupabaseDataService.deleteArticle(articleId);
     recordAudit('ARTICLE_DELETED', `Deleted article ${articleId} from Supabase`, articleId);
 
@@ -5833,6 +6307,51 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
 
     showToast('Article Removed', 'The article has been deleted.', 'info');
+  };
+
+  const moveArticle = (articleId: string, target: 'up' | 'down' | number) => {
+    if (currentRole !== 'admin') {
+      showToast(
+        'Admin Authority Required',
+        'Only Executive Administrators can change the display position of Educational Guides.',
+        'warning'
+      );
+      return;
+    }
+    const currentIndex = articles.findIndex((a) => a.id === articleId);
+    if (currentIndex === -1) return;
+
+    const targetIndex =
+      target === 'up'
+        ? currentIndex - 1
+        : target === 'down'
+        ? currentIndex + 1
+        : target;
+
+    if (
+      targetIndex < 0 ||
+      targetIndex >= articles.length ||
+      targetIndex === currentIndex
+    ) {
+      return;
+    }
+
+    const next = [...articles];
+    const [moved] = next.splice(currentIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    saveArticleOrderList(next);
+    setArticles(next);
+
+    recordAudit(
+      'ARTICLE_REORDERED',
+      `Moved guide "${moved.title}" from position #${currentIndex + 1} to #${targetIndex + 1}.`,
+      articleId
+    );
+    showToast(
+      'Guide Position Updated',
+      `"${moved.title}" moved to position #${targetIndex + 1}.`,
+      'success'
+    );
   };
 
   // Gallery Management (Admin & Coordinator Authority)
@@ -6265,6 +6784,50 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     showToast('Album Removed', 'The story stack album has been deleted.', 'info');
   };
 
+  const moveGalleryAlbum = (albumId: string, target: 'up' | 'down' | number) => {
+    if (currentRole !== 'admin') {
+      showToast(
+        'Admin Authority Required',
+        'Only Executive Administrators can change the display position of Story Stack Albums.',
+        'warning'
+      );
+      return;
+    }
+    const currentIndex = galleryAlbums.findIndex((a) => a.id === albumId);
+    if (currentIndex === -1) return;
+
+    const targetIndex =
+      target === 'up'
+        ? currentIndex - 1
+        : target === 'down'
+        ? currentIndex + 1
+        : target;
+
+    if (
+      targetIndex < 0 ||
+      targetIndex >= galleryAlbums.length ||
+      targetIndex === currentIndex
+    ) {
+      return;
+    }
+
+    const next = [...galleryAlbums];
+    const [moved] = next.splice(currentIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    setGalleryAlbums(next);
+
+    recordAudit(
+      'GALLERY_ALBUM_REORDERED',
+      `Moved gallery story album "${moved.title}" from position #${currentIndex + 1} to #${targetIndex + 1}.`,
+      albumId
+    );
+    showToast(
+      'Album Position Updated',
+      `"${moved.title}" moved to position #${targetIndex + 1}.`,
+      'success'
+    );
+  };
+
   const addPhotoToAlbum = (
     albumId: string,
     photo: { url: string; title: string; caption: string }
@@ -6575,6 +7138,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         approveArticle,
         rejectArticle,
         deleteArticle,
+        moveArticle,
         admins,
         addAdmin,
         updateAdmin,
@@ -6596,6 +7160,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         addGalleryAlbum,
         updateGalleryAlbum,
         deleteGalleryAlbum,
+        moveGalleryAlbum,
         addPhotoToAlbum,
         replaceAlbumPhoto,
         deleteAlbumPhoto,
