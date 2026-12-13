@@ -832,6 +832,111 @@ app.post('/api/auth/password-reset/verify', (req, res) => {
   return res.json({ verified: true });
 });
 
+const emailVerificationOtps = new Map<string, PasswordResetOtpRecord>();
+
+app.post('/api/auth/email-verification/request', async (req, res) => {
+  try {
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const recipientName =
+      typeof req.body?.recipientName === 'string' && req.body.recipientName.trim()
+        ? req.body.recipientName.trim()
+        : 'BDS Donor';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!rawEmail || !emailPattern.test(rawEmail)) {
+      return res.status(400).json({ sent: false, configured: true, error: 'Please enter a valid email address.' });
+    }
+
+    const existing = emailVerificationOtps.get(rawEmail);
+    const now = Date.now();
+    if (existing && now - existing.lastSentAt < OTP_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existing.lastSentAt)) / 1000);
+      return res.status(429).json({
+        sent: false,
+        configured: true,
+        error: `Please wait ${waitSec}s before requesting another verification code.`,
+      });
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    emailVerificationOtps.set(rawEmail, {
+      codeHash: hashOtpCode(rawEmail, code),
+      expiresAt: now + OTP_EXPIRY_MS,
+      attempts: 0,
+      lastSentAt: now,
+    });
+
+    const emailRes = await sendServerTransactionalEmail({
+      to: rawEmail,
+      recipientName,
+      roleLabel: 'Registered Donor',
+      subject: 'BDS UET Narowal — Verify Your Donor Email Address',
+      statusTitle: 'Confirm Your Email Address',
+      issuedId: code,
+      idLabel: '6-Digit Email Verification Code (Valid 15 Minutes)',
+      message:
+        'Please confirm your donor email address to keep your Blood Donors Society (BDS), UET Narowal account active for emergency blood coordination and certificate delivery. Enter the 6-digit verification code below in your Donor Portal.',
+      notes: 'If you did not register with BDS UET Narowal, you can safely ignore this email.',
+    });
+
+    if (!emailRes.sent) {
+      emailVerificationOtps.delete(rawEmail);
+      return res.status(emailRes.configured ? 502 : 200).json({
+        sent: false,
+        configured: emailRes.configured,
+        provider: emailRes.provider,
+        error: emailRes.error || 'Unable to send email verification code.',
+      });
+    }
+
+    return res.json({ sent: true, configured: true, provider: emailRes.provider });
+  } catch (err: any) {
+    console.error('Email verification request error:', err);
+    return res.status(500).json({ sent: false, configured: false, error: 'Failed to send email verification code.' });
+  }
+});
+
+app.post('/api/auth/email-verification/verify', (req, res) => {
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+
+  if (!rawEmail || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ verified: false, error: 'Enter a valid email and 6-digit verification code.' });
+  }
+
+  const record = emailVerificationOtps.get(rawEmail);
+  if (!record) {
+    return res.status(400).json({ verified: false, error: 'No active verification code found. Click Resend Code.' });
+  }
+
+  if (Date.now() > record.expiresAt) {
+    emailVerificationOtps.delete(rawEmail);
+    return res.status(400).json({ verified: false, error: 'Verification code has expired. Click Resend Code.' });
+  }
+
+  record.attempts += 1;
+  if (record.attempts > OTP_MAX_ATTEMPTS) {
+    emailVerificationOtps.delete(rawEmail);
+    return res.status(429).json({
+      verified: false,
+      error: 'Too many invalid attempts. Request a new verification code.',
+    });
+  }
+
+  const expectedBuf = Buffer.from(record.codeHash, 'hex');
+  const providedBuf = Buffer.from(hashOtpCode(rawEmail, code), 'hex');
+
+  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+    return res.status(400).json({
+      verified: false,
+      error: `Invalid verification code (${OTP_MAX_ATTEMPTS - record.attempts} attempt(s) remaining).`,
+    });
+  }
+
+  emailVerificationOtps.delete(rawEmail);
+  return res.json({ verified: true });
+});
+
 // Initialize Gemini client with user-agent
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,

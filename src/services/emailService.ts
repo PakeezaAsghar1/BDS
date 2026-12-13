@@ -111,3 +111,55 @@ export async function verifyPasswordResetCode(
   }
 }
 
+export async function requestDonorEmailVerificationCode(
+  email: string,
+  recipientName?: string
+): Promise<EmailSendResult> {
+  try {
+    const res = await fetch('/api/auth/email-verification/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), recipientName }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      sent: Boolean(data?.sent),
+      configured: Boolean(data?.configured),
+      provider: data?.provider,
+      error: data?.error || (!res.ok ? `Unable to dispatch verification code (HTTP ${res.status}).` : undefined),
+    };
+  } catch (err: any) {
+    return {
+      sent: false,
+      configured: false,
+      error: err?.message || 'Network error while requesting email verification.',
+    };
+  }
+}
+
+export async function verifyDonorEmailCode(
+  email: string,
+  code: string
+): Promise<{ verified: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/email-verification/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), code: code.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.verified) {
+      return {
+        verified: false,
+        error: data?.error || `Verification failed (HTTP ${res.status}).`,
+      };
+    }
+    return { verified: true };
+  } catch (err: any) {
+    return {
+      verified: false,
+      error: err?.message || 'Network error while verifying email code.',
+    };
+  }
+}
+

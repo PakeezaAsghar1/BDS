@@ -53,6 +53,8 @@ import {
   sendTransactionalEmail,
   requestPasswordResetCode,
   verifyPasswordResetCode,
+  requestDonorEmailVerificationCode,
+  verifyDonorEmailCode,
   TransactionalEmailPayload,
   EmailSendResult,
 } from '../services/emailService';
@@ -158,6 +160,20 @@ interface AppContextType {
   toggleDonorAvailability: (donorId: string, status: DonorAvailability) => void;
   toggleDonorEmergency: (donorId: string, emergencyAvailable: boolean) => void;
   verifyDonor: (donorId: string, status: VerificationStatus, reasonOrNotes?: string) => void;
+  requestDonorAdditionalInfo: (donorId: string, requestedDetails: string) => Promise<void>;
+  toggleDonorAccountStatus: (
+    donorId: string,
+    nextStatus: 'Active' | 'Suspended',
+    reason?: string
+  ) => Promise<void>;
+  requestDonorEmailVerification: (
+    email: string,
+    recipientName?: string
+  ) => Promise<{ sent: boolean; configured: boolean; error?: string }>;
+  confirmDonorEmailVerification: (
+    email: string,
+    code: string
+  ) => Promise<{ verified: boolean; error?: string }>;
   deleteDonor: (donorId: string) => Promise<void>;
   
   registerForCampaign: (regData: Partial<CampaignRegistration>) => Promise<CampaignRegistration>;
@@ -280,6 +296,7 @@ const STORAGE_KEYS = {
   ADMINS: 'bds_uet_admins_v1',
   TEAM_ACCOUNTS: 'bds_uet_team_accounts_v1',
   DONOR_ACCOUNTS: 'bds_uet_donor_accounts_v1',
+  DONOR_META: 'bds_uet_donor_meta_v1',
   REMOVED_DONORS: 'bds_uet_removed_donors_v1',
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
@@ -411,6 +428,64 @@ const unrecordRemovedDonor = (record: {
   } catch {
     // ignore storage error
   }
+};
+
+interface DonorLocalMeta {
+  additionalInfoRequested?: string;
+  additionalInfoRequestedAt?: string;
+  accountStatus?: 'Active' | 'Suspended';
+  suspensionReason?: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string;
+}
+
+const getDonorMetaMap = (): Record<string, DonorLocalMeta> => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DONOR_META);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveDonorMetaEntry = (
+  keys: Array<string | undefined>,
+  updates: Partial<DonorLocalMeta>
+): void => {
+  try {
+    const map = getDonorMetaMap();
+    for (const rawKey of keys) {
+      const k = (rawKey || '').trim().toLowerCase();
+      if (!k) continue;
+      map[k] = { ...(map[k] || {}), ...updates };
+    }
+    localStorage.setItem(STORAGE_KEYS.DONOR_META, JSON.stringify(map));
+  } catch {
+    // ignore storage error
+  }
+};
+
+const applyDonorMeta = (donor: Donor, metaMap?: Record<string, DonorLocalMeta>): Donor => {
+  const map = metaMap || getDonorMetaMap();
+  const idKey = (donor.id || '').trim().toLowerCase();
+  const emailKey = (donor.email || '').trim().toLowerCase();
+  const meta = (idKey && map[idKey]) || (emailKey && map[emailKey]) || undefined;
+  if (!meta) return donor;
+  return {
+    ...donor,
+    ...(meta.additionalInfoRequested !== undefined
+      ? { additionalInfoRequested: meta.additionalInfoRequested }
+      : {}),
+    ...(meta.additionalInfoRequestedAt !== undefined
+      ? { additionalInfoRequestedAt: meta.additionalInfoRequestedAt }
+      : {}),
+    ...(meta.accountStatus !== undefined ? { accountStatus: meta.accountStatus } : {}),
+    ...(meta.suspensionReason !== undefined ? { suspensionReason: meta.suspensionReason } : {}),
+    ...(meta.emailVerified !== undefined ? { emailVerified: meta.emailVerified } : {}),
+    ...(meta.emailVerifiedAt !== undefined ? { emailVerifiedAt: meta.emailVerifiedAt } : {}),
+  };
 };
 
 const isDemoVerifiedDonor = (
@@ -690,23 +765,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       'donor-pending', 'donor-rejected',
       'donor-1795122677546', 'donor-1795123044597',
     ]);
+    const donorMetaMap = getDonorMetaMap();
     const normalizeDemoDonor = (d: Donor): Donor => {
+      const withMeta = applyDonorMeta(d, donorMetaMap);
       if (
-        isDemoVerifiedDonor(d) &&
-        !d.verifiedBy &&
-        d.verificationStatus !== 'Rejected' &&
-        d.verificationStatus !== 'Unverified'
+        isDemoVerifiedDonor(withMeta) &&
+        !withMeta.verifiedBy &&
+        withMeta.verificationStatus !== 'Rejected' &&
+        withMeta.verificationStatus !== 'Unverified'
       ) {
         return {
-          ...d,
-          donorId: d.donorId || 'BDS-D-0001',
-          userId: d.userId || 'u-donor-1',
+          ...withMeta,
+          donorId: withMeta.donorId || 'BDS-D-0001',
+          userId: withMeta.userId || 'u-donor-1',
           verificationStatus: 'Verified',
         };
       }
-      return d;
+      return withMeta;
     };
-    const activeInitialDonors = INITIAL_DONORS.filter((d) => !isRemovedDonor(d, removedKeys));
+    const activeInitialDonors = INITIAL_DONORS
+      .filter((d) => !isRemovedDonor(d, removedKeys))
+      .map(normalizeDemoDonor);
     try {
       const savedV2 = localStorage.getItem(STORAGE_KEYS.DONORS);
       if (savedV2) {
@@ -1476,24 +1555,136 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     [recordAudit]
   );
 
+  const emailVerificationSentRef = useRef<Map<string, number>>(new Map());
+
+  const requestDonorEmailVerification = useCallback(
+    async (
+      rawEmail: string,
+      recipientName?: string
+    ): Promise<{ sent: boolean; configured: boolean; error?: string }> => {
+      const cleanEmail = (rawEmail || '').trim().toLowerCase();
+      if (!isValidEmailAddress(cleanEmail)) {
+        return { sent: false, configured: true, error: 'Valid email address is required.' };
+      }
+      const res = await requestDonorEmailVerificationCode(cleanEmail, recipientName);
+      if (res.sent) {
+        emailVerificationSentRef.current.set(cleanEmail, Date.now());
+        recordAudit(
+          'EMAIL_SENT',
+          `Email verification code delivered to ${cleanEmail} (${res.provider || 'email'}) — Subject: "BDS UET Narowal — Verify Your Donor Email Address".`
+        );
+      } else if (!res.configured) {
+        recordAudit(
+          'EMAIL_NOT_CONFIGURED',
+          `Email verification to ${cleanEmail} from bdssuet@gmail.com was not sent because BREVO_API_KEY is not configured in Secrets.`
+        );
+      } else {
+        recordAudit(
+          'EMAIL_FAILED',
+          `Failed to deliver email verification code to ${cleanEmail}: ${res.error || 'Unknown delivery error'}.`
+        );
+      }
+      return { sent: res.sent, configured: res.configured, error: res.error };
+    },
+    [isValidEmailAddress, recordAudit]
+  );
+
+  const confirmDonorEmailVerification = useCallback(
+    async (rawEmail: string, code: string): Promise<{ verified: boolean; error?: string }> => {
+      const cleanEmail = (rawEmail || '').trim().toLowerCase();
+      const res = await verifyDonorEmailCode(cleanEmail, code);
+      if (!res.verified) {
+        return res;
+      }
+
+      const verifiedAt = new Date().toISOString();
+      const matchingDonor = donors.find((d) => d.email.toLowerCase() === cleanEmail);
+      saveDonorMetaEntry([matchingDonor?.id, cleanEmail], {
+        emailVerified: true,
+        emailVerifiedAt: verifiedAt,
+      });
+
+      setDonors((prev) =>
+        prev.map((d) =>
+          d.email.toLowerCase() === cleanEmail
+            ? { ...d, emailVerified: true, emailVerifiedAt: verifiedAt }
+            : d
+        )
+      );
+      setDonorAccounts((prev) =>
+        prev.map((acc) =>
+          acc.email.toLowerCase() === cleanEmail
+            ? { ...acc, emailVerified: true, emailVerifiedAt: verifiedAt }
+            : acc
+        )
+      );
+
+      if (currentUserRef.current && currentUserRef.current.email.toLowerCase() === cleanEmail) {
+        const updatedUser: User = {
+          ...currentUserRef.current,
+          emailVerified: true,
+          emailVerifiedAt: verifiedAt,
+        };
+        setCurrentUser(updatedUser);
+        localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
+      }
+
+      recordAudit(
+        'DONOR_EMAIL_VERIFIED',
+        `Donor email address verified successfully for ${cleanEmail}.`,
+        matchingDonor?.id
+      );
+
+      return { verified: true };
+    },
+    [donors, recordAudit]
+  );
+
   const dispatchAdminAlertEmails = useCallback(
     async (
       buildPayload: (recipientName: string, roleLabel: string) => Omit<TransactionalEmailPayload, 'to'>,
-      targetId?: string
+      targetId?: string,
+      options?: { excludeEmails?: string[] }
     ): Promise<number> => {
       const sentTargets = new Set<string>();
+      const excluded = new Set(
+        (options?.excludeEmails || [])
+          .map((e) => (e || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
       const queue: TransactionalEmailPayload[] = [];
 
       const enqueue = (rawEmail: string | undefined, name: string, roleLabel: string) => {
         const clean = (rawEmail || '').trim();
         if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return;
         const key = clean.toLowerCase();
-        if (sentTargets.has(key)) return;
+        if (excluded.has(key) || sentTargets.has(key)) return;
         sentTargets.add(key);
         queue.push({ ...buildPayload(name, roleLabel), to: clean });
       };
 
-      for (const adm of admins) {
+      const remoteAdmins = await SupabaseDataService.getAdminUsers().catch(() => null);
+      const mergedAdminsByEmail = new Map<string, User>();
+      for (const seeded of SEEDED_ADMINS) {
+        if (seeded.email) mergedAdminsByEmail.set(seeded.email.toLowerCase(), seeded);
+      }
+      for (const localAdm of admins) {
+        if (localAdm.email) mergedAdminsByEmail.set(localAdm.email.toLowerCase(), localAdm);
+      }
+      if (remoteAdmins && remoteAdmins.length > 0) {
+        for (const remoteAdm of remoteAdmins) {
+          if (!remoteAdm.email) continue;
+          const key = remoteAdm.email.toLowerCase();
+          const localMatch = mergedAdminsByEmail.get(key);
+          mergedAdminsByEmail.set(key, {
+            ...remoteAdm,
+            status: localMatch?.status || remoteAdm.status || 'Active',
+            designation: localMatch?.designation || remoteAdm.designation,
+          });
+        }
+      }
+
+      for (const adm of mergedAdminsByEmail.values()) {
         if (adm.status === 'Suspended') continue;
         enqueue(adm.email, adm.name, adm.designation || 'BDS Administrator');
       }
@@ -1674,31 +1865,33 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             }
           }
 
+          const donorMetaMap = getDonorMetaMap();
           const validRemote = remoteDonors
             .filter((d) => !deprecatedDonorIds.has(d.id) && !isRemovedDonor(d, removedKeys))
             .map((d) => {
+              const withMeta = applyDonorMeta(d, donorMetaMap);
               if (
-                isDemoVerifiedDonor(d) &&
-                !d.verifiedBy &&
-                d.verificationStatus !== 'Rejected' &&
-                d.verificationStatus !== 'Unverified' &&
-                (d.verificationStatus !== 'Verified' || !d.donorId)
+                isDemoVerifiedDonor(withMeta) &&
+                !withMeta.verifiedBy &&
+                withMeta.verificationStatus !== 'Rejected' &&
+                withMeta.verificationStatus !== 'Unverified' &&
+                (withMeta.verificationStatus !== 'Verified' || !withMeta.donorId)
               ) {
                 const healed: Donor = {
-                  ...d,
-                  donorId: d.donorId || 'BDS-D-0001',
-                  userId: d.userId || 'u-donor-1',
+                  ...withMeta,
+                  donorId: withMeta.donorId || 'BDS-D-0001',
+                  userId: withMeta.userId || 'u-donor-1',
                   verificationStatus: 'Verified',
                 };
                 SupabaseDataService.saveDonor(healed).catch(() => {});
                 return healed;
               }
-              return d;
+              return withMeta;
             });
           const remoteIds = new Set(validRemote.map((d) => d.id));
-          const missingCanonical = INITIAL_DONORS.filter(
-            (d) => !remoteIds.has(d.id) && !isRemovedDonor(d, removedKeys)
-          );
+          const missingCanonical = INITIAL_DONORS
+            .filter((d) => !remoteIds.has(d.id) && !isRemovedDonor(d, removedKeys))
+            .map((d) => applyDonorMeta(d, donorMetaMap));
 
           for (const canonical of missingCanonical) {
             SupabaseDataService.saveDonor(canonical).catch(() => {});
@@ -2887,9 +3080,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
 
       const passwordHash = userData.password ? await hashCredentialSecret(userData.password) : undefined;
+      const resolvedAdminSpecialId =
+        userData.role === 'admin'
+          ? userData.specialId?.trim().toUpperCase() ||
+            generateNextSequentialId(
+              'BDS-A-',
+              admins.map((a) => a.specialId)
+            )
+          : userData.specialId;
       const newUser = await SupabaseDataService.registerUser({
         ...userData,
-        specialId: userData.role === 'coordinator' ? undefined : userData.specialId,
+        specialId: userData.role === 'coordinator' ? undefined : resolvedAdminSpecialId,
         passwordHash,
       });
 
@@ -2960,7 +3161,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ...newUser,
         donorId: userData.donorId || undefined,
         verificationStatus: userData.role === 'donor' ? 'Pending' : undefined,
-        specialId: userData.specialId,
+        specialId: resolvedAdminSpecialId,
         status: userData.role === 'admin' ? 'Active' : undefined,
         designation: userData.role === 'admin' ? 'Executive Administrator' : undefined,
       };
@@ -2980,11 +3181,57 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       recordAudit(
         'USER_REGISTER_SUPABASE',
-        `New ${userWithDonorId.role} account registered: ${userWithDonorId.name} (${userWithDonorId.email}, Donor ID: ${userWithDonorId.donorId || 'Pending Verification'}).`,
+        userWithDonorId.role === 'admin'
+          ? `New administrator account registered: ${userWithDonorId.name} (${userWithDonorId.email}, Admin ID: ${userWithDonorId.specialId || 'Assigned'}).`
+          : `New ${userWithDonorId.role} account registered: ${userWithDonorId.name} (${userWithDonorId.email}, Donor ID: ${userWithDonorId.donorId || 'Pending Verification'}).`,
         userWithDonorId.id
       );
 
-      if (isValidEmailAddress(userWithDonorId.email)) {
+      if (userWithDonorId.role === 'admin') {
+        addNotification({
+          title: `New Administrator Registered: ${userWithDonorId.name}`,
+          message: `${userWithDonorId.name} (${userWithDonorId.email}) registered for Administrator access with ID ${userWithDonorId.specialId}.`,
+          type: 'system',
+          category: 'admin_management',
+          entityType: 'users',
+          targetTab: 'admin-management',
+          recipientRole: 'admin',
+          actionLink: 'admin',
+        });
+
+        if (isValidEmailAddress(userWithDonorId.email)) {
+          void dispatchAccountEmail(
+            {
+              to: userWithDonorId.email,
+              subject: `BDS UET Narowal — Administrator Account Created (${userWithDonorId.specialId})`,
+              recipientName: userWithDonorId.name,
+              roleLabel: userWithDonorId.designation || 'Executive Administrator',
+              statusTitle: 'Administrator Portal Access Registered',
+              issuedId: userWithDonorId.specialId,
+              idLabel: 'Executive Council Admin ID',
+              message:
+                'Your Administrator account has been registered on the Blood Donors Society (BDS), UET Narowal portal. Use your email, password, and Executive Admin ID below to sign in.',
+              notes: `Department: ${userWithDonorId.department || 'UET Narowal Campus'}`,
+            },
+            userWithDonorId.id
+          );
+        }
+
+        void dispatchAdminAlertEmails(
+          (admName, admRole) => ({
+            subject: `BDS Admin Alert — New Administrator Registration (${userWithDonorId.name})`,
+            recipientName: admName,
+            roleLabel: admRole,
+            statusTitle: 'New Administrator Account Registered',
+            issuedId: userWithDonorId.specialId,
+            idLabel: 'Assigned Admin ID',
+            message: `${userWithDonorId.name} (${userWithDonorId.email}, ${userWithDonorId.phone}) registered as an Executive Administrator on the BDS portal.`,
+            notes: `Department: ${userWithDonorId.department || 'UET Narowal'} • Campus: ${userWithDonorId.campus || 'UET Narowal Campus'}`,
+          }),
+          userWithDonorId.id,
+          { excludeEmails: [userWithDonorId.email] }
+        );
+      } else if (isValidEmailAddress(userWithDonorId.email)) {
         void dispatchAccountEmail(
           {
             to: userWithDonorId.email,
@@ -3002,6 +3249,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           },
           userWithDonorId.id
         );
+
+        if (userWithDonorId.role === 'donor') {
+          const cleanEmail = userWithDonorId.email.trim().toLowerCase();
+          const lastSent = emailVerificationSentRef.current.get(cleanEmail) || 0;
+          if (Date.now() - lastSent >= 30000) {
+            void requestDonorEmailVerification(cleanEmail, userWithDonorId.name);
+          }
+        }
       }
 
       return { success: true, user: userWithDonorId };
@@ -3236,6 +3491,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         notes: newAdmin.department ? `Department: ${newAdmin.department}` : undefined,
       },
       newAdmin.id
+    );
+
+    void dispatchAdminAlertEmails(
+      (admName, admRole) => ({
+        subject: `BDS Admin Alert — New Administrator Added (${newAdmin.name})`,
+        recipientName: admName,
+        roleLabel: admRole,
+        statusTitle: 'New Executive Administrator Added',
+        issuedId: newAdmin.specialId,
+        idLabel: 'Issued Admin ID',
+        message: `${newAdmin.name} (${newAdmin.email}, ${newAdmin.phone}) was granted Administrator access (${newAdmin.designation || 'Executive Administrator'}) by ${currentUser?.name || 'Primary Administrator'}.`,
+        reviewer: currentUser?.name || 'Primary Administrator',
+        notes: newAdmin.department ? `Department: ${newAdmin.department}` : undefined,
+      }),
+      newAdmin.id,
+      { excludeEmails: [newAdmin.email] }
     );
 
     if (emailRes.sent) {
@@ -4628,7 +4899,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           to: savedDonor.email,
           subject: isAlreadyVerified
             ? `BDS UET Narowal — Donor Profile Registered & Verified (${savedDonor.donorId})`
-            : `BDS UET Narowal — Donor Application Received (${savedDonor.bloodGroup})`,
+            : `BDS UET Narowal — Donor Registration & Profile Submitted (${savedDonor.bloodGroup})`,
           recipientName: savedDonor.name,
           roleLabel: `Voluntary Donor (${savedDonor.bloodGroup})`,
           statusTitle: isAlreadyVerified
@@ -4638,11 +4909,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           idLabel: isAlreadyVerified ? 'Unique Donor ID' : undefined,
           message: isAlreadyVerified
             ? `Your voluntary blood donor profile (${savedDonor.bloodGroup}) has been registered and verified on the BDS UET Narowal network.`
-            : `Thank you for registering as a voluntary ${savedDonor.bloodGroup} blood donor with Blood Donors Society (BDS), UET Narowal. Our clinical review team is reviewing your application and will email your Unique Donor ID once verified.`,
+            : `Thank you for registering as a voluntary ${savedDonor.bloodGroup} blood donor with Blood Donors Society (BDS), UET Narowal. Your donor profile has been submitted for clinical screening and your Unique Donor ID will be emailed once verified.`,
           notes: `Campus / City: ${savedDonor.campus || savedDonor.city}`,
         },
         savedDonor.id
       );
+
+      if (!isAlreadyVerified && !savedDonor.emailVerified) {
+        const cleanEmail = savedDonor.email.trim().toLowerCase();
+        const lastSent = emailVerificationSentRef.current.get(cleanEmail) || 0;
+        if (Date.now() - lastSent >= 30000) {
+          void requestDonorEmailVerification(cleanEmail, savedDonor.name);
+        }
+      }
     }
 
     if (savedDonor.verificationStatus !== 'Verified') {
@@ -4781,10 +5060,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const updateDonorProfile = async (donorId: string, updates: Partial<Donor>): Promise<void> => {
     const targetDonor = donors.find((d) => d.id === donorId || d.donorId === donorId);
+    const resolvedUpdates: Partial<Donor> = {
+      ...updates,
+      ...(targetDonor?.additionalInfoRequested ? { additionalInfoRequested: undefined } : {}),
+    };
+    if (targetDonor?.additionalInfoRequested) {
+      saveDonorMetaEntry([targetDonor.id, targetDonor.email], {
+        additionalInfoRequested: undefined,
+        additionalInfoRequestedAt: undefined,
+      });
+    }
     setDonors((prev) =>
-      prev.map((d) => (d.id === donorId ? { ...d, ...updates, updatedAt: new Date().toISOString() } : d))
+      prev.map((d) => (d.id === donorId ? { ...d, ...resolvedUpdates, updatedAt: new Date().toISOString() } : d))
     );
-    await SupabaseDataService.updateDonor(donorId, updates);
+    await SupabaseDataService.updateDonor(donorId, resolvedUpdates);
     recordAudit('DONOR_PROFILE_UPDATED', `Donor ${donorId} updated their contact and profile information.`, donorId);
 
     addNotification({
@@ -4975,15 +5264,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
     recordAudit('DONATION_LOGGED_MANUALLY', `Logged donation for donor ${donorId} at ${hospital}`, donorId);
 
+    if (targetDonor) {
+      addNotification({
+        title: 'Donation History Updated',
+        message: `Your blood donation on ${donationDate} at ${hospital} has been recorded in your donation history.`,
+        type: 'match',
+        category: 'donation_verification',
+        entityType: 'donations',
+        recipientRole: 'donor',
+        targetDonorId: targetDonor.id,
+        targetUserId: targetDonor.userId,
+        targetEmail: targetDonor.email,
+        actionLink: 'donor-dashboard',
+      });
+    }
+
     if (targetDonor && isValidEmailAddress(targetDonor.email)) {
       void dispatchAccountEmail(
         {
           to: targetDonor.email,
-          subject: 'BDS UET Narowal — Blood Donation Recorded & Recovery Period Active',
+          subject: 'BDS UET Narowal — Blood Donation Recorded & History Updated',
           recipientName: targetDonor.name,
           roleLabel: `Registered ${targetDonor.bloodGroup} Donor (${targetDonor.donorId || targetDonor.id})`,
-          statusTitle: 'Donation History Updated',
-          message: `Thank you for your donation at ${hospital} on ${donationDate}. Your donation count has been updated and your donor status has been placed on a 90-day recovery window.`,
+          statusTitle: 'Donation Recorded & History Updated',
+          message: `Thank you for your donation at ${hospital} on ${donationDate}. Your donation has been successfully recorded, your donation history has been updated, and your donor status has been placed on a 90-day recovery window.`,
         },
         donorId
       );
@@ -5085,6 +5389,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           : generateUniqueDonorId()
         : target?.donorId;
 
+    if (status === 'Verified') {
+      saveDonorMetaEntry([target?.id || donorId, target?.email], {
+        additionalInfoRequested: undefined,
+        additionalInfoRequestedAt: undefined,
+      });
+    }
+
     setDonors((prev) =>
       prev.map((d) =>
         d.id === donorId || d.donorId === donorId
@@ -5095,6 +5406,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               verificationNotes: reasonOrNotes,
               verifiedBy: reviewer,
               verifiedAt: nowIso,
+              ...(status === 'Verified' ? { additionalInfoRequested: undefined } : {}),
             }
           : d
       )
@@ -5300,6 +5612,266 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
         });
       }
+    }
+  };
+
+  const requestDonorAdditionalInfo = async (
+    donorId: string,
+    requestedDetails: string
+  ): Promise<void> => {
+    const cleanRequest = requestedDetails.trim();
+    if (!cleanRequest) return;
+    const target = donors.find((d) => d.id === donorId || d.donorId === donorId);
+    if (!target) return;
+    const reviewer = currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Clinical Review Board';
+    const nowIso = new Date().toISOString();
+    const noteText = `Additional information requested: ${cleanRequest}`;
+
+    saveDonorMetaEntry([target.id, target.email], {
+      additionalInfoRequested: cleanRequest,
+      additionalInfoRequestedAt: nowIso,
+    });
+
+    setDonors((prev) =>
+      prev.map((d) =>
+        d.id === target.id
+          ? {
+              ...d,
+              additionalInfoRequested: cleanRequest,
+              additionalInfoRequestedAt: nowIso,
+              verificationNotes: noteText,
+              verifiedBy: reviewer,
+              updatedAt: nowIso,
+            }
+          : d
+      )
+    );
+
+    await SupabaseDataService.updateDonor(target.id, {
+      verificationNotes: noteText,
+      verifiedBy: reviewer,
+    });
+
+    recordAudit(
+      'DONOR_ADDITIONAL_INFO_REQUESTED',
+      `Additional information requested from donor ${target.name} (${target.email}) by ${reviewer}: ${cleanRequest}`,
+      target.id
+    );
+
+    addNotification({
+      title: 'Additional Verification Details Requested',
+      message: `BDS Administration requested additional information for your donor application: ${cleanRequest}`,
+      type: 'reminder',
+      category: 'donor_verification',
+      entityType: 'donors',
+      recipientRole: 'donor',
+      targetDonorId: target.id,
+      targetUserId: target.userId,
+      targetEmail: target.email,
+      actionLink: 'donor-dashboard',
+    });
+
+    addNotification({
+      title: `Info Requested: ${target.name}`,
+      message: `Requested additional details from ${target.name}: ${cleanRequest}`,
+      type: 'system',
+      category: 'donor_verification',
+      entityType: 'donors',
+      targetTab: 'donor-verification',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    if (isValidEmailAddress(target.email)) {
+      const emailRes = await dispatchAccountEmail(
+        {
+          to: target.email,
+          subject: 'BDS UET Narowal — Additional Information Requested for Donor Verification',
+          recipientName: target.name,
+          roleLabel: `Voluntary Donor (${target.bloodGroup})`,
+          statusTitle: 'Additional Verification Information Needed',
+          issuedId: target.donorId,
+          idLabel: target.donorId ? 'Donor ID' : undefined,
+          message: `Our clinical verification team needs the following additional information before completing your donor approval: ${cleanRequest}. Please update your profile or reply with these details.`,
+          reviewer,
+          notes: 'You can update your profile directly in the Donor Portal or reply to bdssuet@gmail.com.',
+        },
+        target.id
+      );
+
+      if (emailRes.sent) {
+        showToast(
+          'Information Request Emailed',
+          `Verification information request sent to ${target.email}.`,
+          'success'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          'Request Saved (Email Failed)',
+          `Saved note, but email to ${target.email} failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          'Information Request Saved',
+          `Saved request for ${target.name}. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          'info'
+        );
+      }
+    } else {
+      showToast('Information Request Saved', `Saved request note for ${target.name}.`, 'info');
+    }
+  };
+
+  const toggleDonorAccountStatus = async (
+    donorId: string,
+    nextStatus: 'Active' | 'Suspended',
+    reason?: string
+  ): Promise<void> => {
+    const target = donors.find((d) => d.id === donorId || d.donorId === donorId);
+    if (!target) return;
+    const reviewer = currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Administration';
+    const cleanReason =
+      reason?.trim() ||
+      (nextStatus === 'Suspended'
+        ? 'Temporarily suspended by BDS Administration pending review.'
+        : 'Account access restored by BDS Administration.');
+    const nowIso = new Date().toISOString();
+
+    saveDonorMetaEntry([target.id, target.email], {
+      accountStatus: nextStatus,
+      suspensionReason: nextStatus === 'Suspended' ? cleanReason : undefined,
+    });
+
+    setDonors((prev) =>
+      prev.map((d) =>
+        d.id === target.id
+          ? {
+              ...d,
+              accountStatus: nextStatus,
+              suspensionReason: nextStatus === 'Suspended' ? cleanReason : undefined,
+              availabilityStatus:
+                nextStatus === 'Suspended'
+                  ? 'Unavailable'
+                  : d.availabilityStatus === 'Unavailable'
+                  ? 'Available'
+                  : d.availabilityStatus,
+              updatedAt: nowIso,
+            }
+          : d
+      )
+    );
+
+    setDonorAccounts((prev) =>
+      prev.map((acc) =>
+        acc.donorProfileId === target.id ||
+        acc.id === target.userId ||
+        (target.email && acc.email.toLowerCase() === target.email.toLowerCase())
+          ? { ...acc, status: nextStatus }
+          : acc
+      )
+    );
+
+    if (
+      currentUser &&
+      (currentUser.donorProfileId === target.id ||
+        currentUser.id === target.userId ||
+        (target.email && currentUser.email.toLowerCase() === target.email.toLowerCase()))
+    ) {
+      const updatedUser: User = { ...currentUser, status: nextStatus };
+      setCurrentUser(updatedUser);
+      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
+    }
+
+    await SupabaseDataService.updateDonor(target.id, {
+      availabilityStatus:
+        nextStatus === 'Suspended'
+          ? 'Unavailable'
+          : target.availabilityStatus === 'Unavailable'
+          ? 'Available'
+          : target.availabilityStatus,
+      verificationNotes:
+        nextStatus === 'Suspended'
+          ? `Account Suspended: ${cleanReason}`
+          : target.verificationNotes?.startsWith('Account Suspended:')
+          ? 'Account Reactivated by BDS Administration.'
+          : target.verificationNotes,
+    });
+
+    recordAudit(
+      'DONOR_ACCOUNT_STATUS_CHANGED',
+      `Donor ${target.name} (${target.donorId || target.id}) account set to ${nextStatus} by ${reviewer}. Reason: ${cleanReason}`,
+      target.id
+    );
+
+    addNotification({
+      title: `Donor ${nextStatus}: ${target.name}`,
+      message: `${target.name}'s donor account was ${nextStatus === 'Suspended' ? 'suspended' : 'reactivated'} by ${reviewer}.`,
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      targetTab: 'donor-management',
+      recipientRole: 'admin',
+      actionLink: 'admin',
+    });
+
+    addNotification({
+      title: `Donor Account ${nextStatus}`,
+      message:
+        nextStatus === 'Suspended'
+          ? `Your BDS donor account has been suspended. Reason: ${cleanReason}`
+          : 'Your BDS donor account has been reactivated and is ready for community dispatch.',
+      type: 'system',
+      category: 'donor_update',
+      entityType: 'donors',
+      recipientRole: 'donor',
+      targetDonorId: target.id,
+      targetUserId: target.userId,
+      targetEmail: target.email,
+      actionLink: 'donor-dashboard',
+    });
+
+    if (isValidEmailAddress(target.email)) {
+      const emailRes = await dispatchAccountEmail(
+        {
+          to: target.email,
+          subject: `BDS UET Narowal — Donor Account ${nextStatus}${target.donorId ? ` (${target.donorId})` : ''}`,
+          recipientName: target.name,
+          roleLabel: `Voluntary Donor (${target.bloodGroup})`,
+          statusTitle: `Donor Account ${nextStatus}`,
+          issuedId: target.donorId,
+          idLabel: target.donorId ? 'Unique Donor ID' : undefined,
+          message:
+            nextStatus === 'Suspended'
+              ? `Your Blood Donors Society (BDS), UET Narowal donor account has been temporarily suspended. You will not receive emergency blood dispatch calls during suspension.`
+              : `Your Blood Donors Society (BDS), UET Narowal donor account has been reactivated. You can now access your Donor Dashboard and participate in community blood coordination.`,
+          reviewer,
+          notes: cleanReason,
+        },
+        target.id
+      );
+
+      if (emailRes.sent) {
+        showToast(
+          `Donor ${nextStatus} & Emailed`,
+          `${target.name} marked as ${nextStatus} and notified at ${target.email}.`,
+          nextStatus === 'Suspended' ? 'warning' : 'success'
+        );
+      } else if (emailRes.configured) {
+        showToast(
+          `Donor ${nextStatus} (Email Failed)`,
+          `${target.name} marked as ${nextStatus}, but email failed: ${emailRes.error || 'delivery error'}.`,
+          'warning'
+        );
+      } else {
+        showToast(
+          `Donor ${nextStatus}`,
+          `${target.name} marked as ${nextStatus}. Configure BREVO_API_KEY in Secrets to send emails.`,
+          'info'
+        );
+      }
+    } else {
+      showToast(`Donor ${nextStatus}`, `${target.name} account set to ${nextStatus}.`, 'info');
     }
   };
 
@@ -7124,6 +7696,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         toggleDonorAvailability,
         toggleDonorEmergency,
         verifyDonor,
+        requestDonorAdditionalInfo,
+        toggleDonorAccountStatus,
+        requestDonorEmailVerification,
+        confirmDonorEmailVerification,
         deleteDonor,
         registerForCampaign,
         createCampaign,

@@ -504,6 +504,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     updateCampaign,
     deleteCampaign,
     verifyDonor,
+    requestDonorAdditionalInfo,
+    toggleDonorAccountStatus,
     deleteDonor,
     toggleDonorAvailability,
     toggleDonorEmergency,
@@ -661,6 +663,14 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [donorToUnverify, setDonorToUnverify] = useState<Donor | null>(null);
   const [donorUnverifyReasonOption, setDonorUnverifyReasonOption] = useState<string>('medical_deferral');
   const [donorCustomUnverifyReason, setDonorCustomUnverifyReason] = useState<string>('');
+  const [donorRequestInfoModalOpen, setDonorRequestInfoModalOpen] = useState(false);
+  const [donorForInfoRequest, setDonorForInfoRequest] = useState<Donor | null>(null);
+  const [donorRequestedInfoText, setDonorRequestedInfoText] = useState('');
+  const [isSubmittingInfoRequest, setIsSubmittingInfoRequest] = useState(false);
+  const [donorSuspendModalOpen, setDonorSuspendModalOpen] = useState(false);
+  const [donorToSuspend, setDonorToSuspend] = useState<Donor | null>(null);
+  const [donorSuspendReason, setDonorSuspendReason] = useState('');
+  const [isUpdatingDonorAccountStatus, setIsUpdatingDonorAccountStatus] = useState(false);
 
   // Filters for Donation Records tab
   const [recordSearch, setRecordSearch] = useState('');
@@ -3621,17 +3631,24 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="flex flex-col gap-1 items-start">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                d.verificationStatus === 'Verified'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : d.verificationStatus === 'Pending'
-                                  ? 'bg-amber-50 text-amber-700'
-                                  : 'bg-red-50 text-red-700'
-                              }`}
-                            >
-                              {d.verificationStatus}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                  d.verificationStatus === 'Verified'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : d.verificationStatus === 'Pending'
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-red-50 text-red-700'
+                                }`}
+                              >
+                                {d.verificationStatus}
+                              </span>
+                              {d.accountStatus === 'Suspended' && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                                  Suspended
+                                </span>
+                              )}
+                            </div>
                             {d.verificationStatus === 'Verified' ? (
                               <button
                                 onClick={() => handleOpenUnverifyDonorModal(d)}
@@ -3655,7 +3672,40 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <div className="inline-flex items-center justify-end gap-2">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {d.accountStatus === 'Suspended' ? (
+                              <button
+                                type="button"
+                                disabled={isUpdatingDonorAccountStatus}
+                                onClick={async () => {
+                                  setIsUpdatingDonorAccountStatus(true);
+                                  try {
+                                    await toggleDonorAccountStatus(d.id, 'Active');
+                                  } finally {
+                                    setIsUpdatingDonorAccountStatus(false);
+                                  }
+                                }}
+                                title="Reactivate donor account and send email notification"
+                                className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Reactivate</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDonorToSuspend(d);
+                                  setDonorSuspendReason('');
+                                  setDonorSuspendModalOpen(true);
+                                }}
+                                title="Suspend donor account and notify via email"
+                                className="px-2.5 py-1.5 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-700 font-bold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>Suspend</span>
+                              </button>
+                            )}
                             <button
                               onClick={() => {
                                 setEditingDonor(d);
@@ -3916,6 +3966,13 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           )}
                         </div>
 
+                        {d.additionalInfoRequested && (
+                          <div className="p-2.5 rounded-lg bg-blue-50/80 border border-blue-200 text-[11px] text-blue-900 min-w-0">
+                            <span className="font-bold block">Additional Info Requested:</span>
+                            <p className="text-blue-800 leading-tight mt-0.5 break-words">{d.additionalInfoRequested}</p>
+                          </div>
+                        )}
+
                         {/* Reviewer Notes or Deferral reason if present */}
                         {d.verificationNotes && (
                           <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900 min-w-0">
@@ -3931,7 +3988,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                       </div>
                     </div>
 
-                    {/* Card Actions: Review Application + Verify / Unverify */}
+                    {/* Card Actions: Review Application + Verify / Request Info / Unverify */}
                     <div className="pt-3 border-t border-slate-100 space-y-2 w-full">
                       <button
                         onClick={() => {
@@ -3946,21 +4003,36 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
                       <div className="w-full text-xs">
                         {d.verificationStatus === 'Pending' ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                          <div className="space-y-2 w-full">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                              <button
+                                onClick={() => handleVerifyDonorWithNotes(d)}
+                                className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors text-center"
+                                title="Approve donor and send automated confirmation email"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">Verify & Email</span>
+                              </button>
+                              <button
+                                onClick={() => handleOpenUnverifyDonorModal(d)}
+                                className="w-full py-2 px-3 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold transition-colors text-center"
+                                title="Reject application and send status notification email"
+                              >
+                                <span className="truncate">Reject...</span>
+                              </button>
+                            </div>
                             <button
-                              onClick={() => handleVerifyDonorWithNotes(d)}
-                              className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors text-center"
-                              title="Approve donor and send automated confirmation email"
+                              type="button"
+                              onClick={() => {
+                                setDonorForInfoRequest(d);
+                                setDonorRequestedInfoText(d.additionalInfoRequested || '');
+                                setDonorRequestInfoModalOpen(true);
+                              }}
+                              className="w-full py-2 px-3 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800 font-bold flex items-center justify-center gap-1.5 transition-colors"
+                              title="Ask donor for additional verification details via email"
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Verify & Email</span>
-                            </button>
-                            <button
-                              onClick={() => handleOpenUnverifyDonorModal(d)}
-                              className="w-full py-2 px-3 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold transition-colors text-center"
-                              title="Reject application and send status notification email"
-                            >
-                              <span className="truncate">Reject...</span>
+                              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                              <span>Request Additional Info</span>
                             </button>
                           </div>
                         ) : d.verificationStatus === 'Verified' ? (
@@ -10704,7 +10776,23 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 Close Dossier
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedDonorForReview.verificationStatus !== 'Verified' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDonorForInfoRequest(selectedDonorForReview);
+                      setDonorRequestedInfoText(selectedDonorForReview.additionalInfoRequested || '');
+                      setDonorRequestInfoModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1.5 transition-colors"
+                    title="Request additional information from donor via email"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Request Info...</span>
+                  </button>
+                )}
+
                 {selectedDonorForReview.verificationStatus !== 'Unverified' &&
                   selectedDonorForReview.verificationStatus !== 'Rejected' && (
                     <button
@@ -10889,6 +10977,208 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Confirm Unverification & Dispatch Email</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: REQUEST ADDITIONAL INFORMATION FROM DONOR
+      ======================================================== */}
+      {donorRequestInfoModalOpen && donorForInfoRequest && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-5 my-8 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">Request Additional Information</h3>
+                  <p className="text-xs text-slate-500">
+                    Ask {donorForInfoRequest.name} to clarify or update missing verification details
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDonorRequestInfoModalOpen(false);
+                  setDonorForInfoRequest(null);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-slate-900 text-sm">{donorForInfoRequest.name}</span>
+                <span className="font-mono text-[#C62828] font-bold">
+                  {donorForInfoRequest.donorId || donorForInfoRequest.id.toUpperCase()}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-500 font-mono text-[11px] pt-1">
+                <Mail className="w-3.5 h-3.5 text-slate-400" />
+                <span>{donorForInfoRequest.email}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-black text-slate-800">
+                Information / Documents Required *
+              </label>
+              <textarea
+                rows={4}
+                value={donorRequestedInfoText}
+                onChange={(e) => setDonorRequestedInfoText(e.target.value)}
+                placeholder="e.g. Please confirm your current semester roll number, updated WhatsApp contact, or recent hemoglobin screening report."
+                className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#C62828] bg-slate-50/50"
+              />
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+              <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-amber-800">
+                An email and dashboard prompt will be sent to <strong className="font-mono">{donorForInfoRequest.email}</strong> requesting these details.
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setDonorRequestInfoModalOpen(false);
+                  setDonorForInfoRequest(null);
+                }}
+                className="px-4 py-2 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingInfoRequest || !donorRequestedInfoText.trim()}
+                onClick={async () => {
+                  if (!donorForInfoRequest || !donorRequestedInfoText.trim()) return;
+                  setIsSubmittingInfoRequest(true);
+                  try {
+                    await requestDonorAdditionalInfo(donorForInfoRequest.id, donorRequestedInfoText.trim());
+                    setDonorRequestInfoModalOpen(false);
+                    setDonorForInfoRequest(null);
+                    setDonorRequestedInfoText('');
+                  } finally {
+                    setIsSubmittingInfoRequest(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-xl font-bold text-xs bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white shadow-sm flex items-center gap-1.5 transition-colors"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isSubmittingInfoRequest ? 'Sending...' : 'Send Request & Email'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: SUSPEND DONOR ACCOUNT
+      ======================================================== */}
+      {donorSuspendModalOpen && donorToSuspend && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-5 my-8 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">Suspend Donor Account</h3>
+                  <p className="text-xs text-slate-500">
+                    Temporarily pause dispatch eligibility for {donorToSuspend.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDonorSuspendModalOpen(false);
+                  setDonorToSuspend(null);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-slate-900 text-sm">{donorToSuspend.name}</span>
+                <span className="font-mono text-[#C62828] font-bold">
+                  {donorToSuspend.donorId || donorToSuspend.id.toUpperCase()}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-500 font-mono text-[11px] pt-1">
+                <Mail className="w-3.5 h-3.5 text-slate-400" />
+                <span>{donorToSuspend.email}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-black text-slate-800">
+                Suspension Reason (Included in Donor Email)
+              </label>
+              <textarea
+                rows={3}
+                value={donorSuspendReason}
+                onChange={(e) => setDonorSuspendReason(e.target.value)}
+                placeholder="e.g. Temporary administrative hold pending medical interval or contact confirmation."
+                className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#C62828] bg-slate-50/50"
+              />
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+              <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-amber-800">
+                Confirming suspension will notify <strong className="font-mono">{donorToSuspend.email}</strong> and place their donor portal on hold until reactivated.
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setDonorSuspendModalOpen(false);
+                  setDonorToSuspend(null);
+                }}
+                className="px-4 py-2 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isUpdatingDonorAccountStatus}
+                onClick={async () => {
+                  if (!donorToSuspend) return;
+                  setIsUpdatingDonorAccountStatus(true);
+                  try {
+                    await toggleDonorAccountStatus(
+                      donorToSuspend.id,
+                      'Suspended',
+                      donorSuspendReason.trim() || undefined
+                    );
+                    setDonorSuspendModalOpen(false);
+                    setDonorToSuspend(null);
+                    setDonorSuspendReason('');
+                  } finally {
+                    setIsUpdatingDonorAccountStatus(false);
+                  }
+                }}
+                className="px-5 py-2 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white shadow-sm flex items-center gap-1.5 transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{isUpdatingDonorAccountStatus ? 'Suspending...' : 'Confirm Suspension & Email'}</span>
               </button>
             </div>
           </div>

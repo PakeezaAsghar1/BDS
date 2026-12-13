@@ -33,7 +33,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   defaultMode = 'login',
   defaultRole = 'donor',
 }) => {
-  const { switchUserRole, navigate, addDonor, showToast } = useApp();
+  const { switchUserRole, navigate, addDonor, registerWithSupabase, showToast } = useApp();
 
   const [mode, setMode] = useState<'login' | 'register'>(defaultMode);
   const [selectedRole, setSelectedRole] = useState<'donor' | 'team' | 'admin'>(defaultRole);
@@ -150,26 +150,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const email = regEmail.trim() || `${name.toLowerCase().replace(/\s+/g, '.')}@narowal.uet.edu.pk`;
     const phone = regPhone.trim() || '+92 300 1234567';
 
+    const targetRole: UserRole =
+      selectedRole === 'donor' ? 'donor' : selectedRole === 'team' ? 'coordinator' : 'admin';
+
+    const regRes = await registerWithSupabase({
+      name,
+      email,
+      phone,
+      role: targetRole,
+      department: regDepartment,
+      batch: regBatch,
+      campus: regCampus,
+      bloodGroup: regBloodGroup,
+      password: regPassword || undefined,
+    });
+
+    if (!regRes.success) {
+      showToast('Registration Notice', regRes.error || 'Could not complete registration.', 'warning');
+      return;
+    }
+
     if (selectedRole === 'donor') {
       await addDonor({
+        userId: regRes.user?.id,
         name,
         email,
         phone,
         bloodGroup: regBloodGroup,
         campus: regCampus,
+        department: regDepartment,
         age: Number(regAge) || 21,
         emergencyAvailable: regEmergencyAvailable,
         studentBatch: regBatch,
+        verificationStatus: 'Pending',
       });
-      switchUserRole('donor');
       navigate('donor-dashboard');
     } else if (selectedRole === 'team') {
-      switchUserRole('coordinator');
-      showToast('Team Registration Complete', `Welcome to BDS UET Team, ${name}! Coordinator Portal ready.`, 'success');
-      navigate('admin');
+      showToast(
+        'Team Application Submitted',
+        `Your Team Member registration for ${name} is pending Admin verification. All admins have been notified.`,
+        'success'
+      );
     } else {
-      switchUserRole('admin');
-      showToast('Admin Access Granted', `Executive session initialized for ${name}.`, 'success');
+      showToast('Admin Account Registered', `Executive account initialized for ${name} (${regRes.user?.specialId || ''}).`, 'success');
       navigate('admin');
     }
     onClose();

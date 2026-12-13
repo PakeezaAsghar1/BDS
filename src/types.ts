@@ -44,6 +44,8 @@ export interface User {
   verifiedBy?: string;
   verifiedAt?: string;
   verificationNotes?: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string;
   batch?: string;
   createdAt: string;
 }
@@ -93,6 +95,12 @@ export interface Donor {
   verificationNotes?: string;
   verifiedBy?: string;
   verifiedAt?: string;
+  additionalInfoRequested?: string;
+  additionalInfoRequestedAt?: string;
+  accountStatus?: 'Active' | 'Suspended';
+  suspensionReason?: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string;
   donationCount: number;
   willingToTravelKm: number;
   notes?: string;

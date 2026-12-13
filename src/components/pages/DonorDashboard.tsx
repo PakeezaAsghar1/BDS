@@ -42,7 +42,9 @@ import {
   Radio,
   QrCode,
   Download,
-  Coffee
+  Coffee,
+  Mail,
+  Send
 } from 'lucide-react';
 
 type DashboardTab =
@@ -67,6 +69,8 @@ export const DonorDashboard: React.FC = () => {
     markAllNotificationsRead,
     updateDonorAvailability,
     updateDonorProfile,
+    requestDonorEmailVerification,
+    confirmDonorEmailVerification,
     addDonationRecord,
     registerForCampaign,
     refreshFromSupabase,
@@ -85,6 +89,17 @@ export const DonorDashboard: React.FC = () => {
   const [selectedRequestForDonate, setSelectedRequestForDonate] = useState<any | null>(null);
   const [isSavingAvailability, setIsSavingAvailability] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  // Email verification state
+  const [emailVerifyCode, setEmailVerifyCode] = useState('');
+  const [isRequestingEmailCode, setIsRequestingEmailCode] = useState(false);
+  const [isVerifyingEmailCode, setIsVerifyingEmailCode] = useState(false);
+
+  // Additional info response state (for pending donors)
+  const [additionalInfoResponseOpen, setAdditionalInfoResponseOpen] = useState(false);
+  const [additionalInfoPhoneInput, setAdditionalInfoPhoneInput] = useState('');
+  const [additionalInfoNotesInput, setAdditionalInfoNotesInput] = useState('');
+  const [isSubmittingAdditionalInfo, setIsSubmittingAdditionalInfo] = useState(false);
 
   // New donation form
   const [newHospital, setNewHospital] = useState('DHQ Hospital Narowal');
@@ -246,8 +261,115 @@ export const DonorDashboard: React.FC = () => {
     );
   }
 
-  // Verification status determination from authentic record
+  // Verification & email verification status determination from authentic record
   const verificationStatus = donorProfile?.verificationStatus || currentUser.verificationStatus || 'Verified';
+  const isEmailVerified = Boolean(donorProfile?.emailVerified || currentUser.emailVerified);
+  const accountStatus = donorProfile?.accountStatus || (currentUser.status === 'Suspended' ? 'Suspended' : 'Active');
+
+  const handleRequestEmailCode = async () => {
+    const email = donorProfile?.email || currentUser.email;
+    if (!email) return;
+    setIsRequestingEmailCode(true);
+    try {
+      const res = await requestDonorEmailVerification(email, donorProfile?.name || currentUser.name);
+      if (res.sent) {
+        showToast('Verification Code Sent', `A 6-digit verification code was sent to ${email}.`, 'success');
+      } else if (!res.configured) {
+        showToast('Email Provider Not Configured', 'Ask an administrator to configure email delivery secrets.', 'warning');
+      } else {
+        showToast('Delivery Failed', res.error || 'Could not send verification email right now.', 'error');
+      }
+    } finally {
+      setIsRequestingEmailCode(false);
+    }
+  };
+
+  const handleConfirmEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = donorProfile?.email || currentUser.email;
+    if (!email || !emailVerifyCode.trim()) return;
+    setIsVerifyingEmailCode(true);
+    try {
+      const res = await confirmDonorEmailVerification(email, emailVerifyCode.trim());
+      if (res.verified) {
+        setEmailVerifyCode('');
+      }
+    } finally {
+      setIsVerifyingEmailCode(false);
+    }
+  };
+
+  // 2.5 Suspended Account Gate Screen
+  if (accountStatus === 'Suspended') {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] py-16 px-4 flex items-center justify-center">
+        <div className="max-w-xl w-full bg-white rounded-2xl shadow-xl border border-rose-200 p-8 sm:p-10 space-y-7">
+          <div className="flex items-center gap-4 border-b border-rose-100 pb-6">
+            <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                Account Suspended
+              </span>
+              <h1 className="text-2xl font-extrabold text-slate-900 mt-1">Donor Account Temporarily Suspended</h1>
+            </div>
+          </div>
+
+          <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
+            <p>
+              Dear <strong className="text-slate-900">{currentUser.name}</strong>, your BDS UET Narowal donor account (
+              <span className="font-mono font-bold text-slate-800">{currentUser.donorId || donorProfile?.donorId || donorProfile?.id}</span>) is currently on administrative hold and paused from emergency dispatch matching.
+            </p>
+            {donorProfile?.suspensionReason && (
+              <div className="p-4 rounded-xl bg-rose-50/70 border border-rose-200 text-xs text-rose-900 space-y-1">
+                <span className="font-bold block">Administrator Reason:</span>
+                <p className="text-rose-800">{donorProfile.suspensionReason}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="p-4 rounded-xl bg-red-50/70 border border-red-200 flex items-start gap-3">
+            <PhoneCall className="w-5 h-5 text-[#C62828] shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <span className="font-bold text-slate-900 block">Request Account Reactivation</span>
+              <p className="text-slate-600">
+                Contact the BDS UET Narowal Executive Desk at <strong className="text-[#C62828] font-mono">+92 312 9901842</strong> or email{' '}
+                <span className="font-mono text-slate-700">bdssuet@gmail.com</span> to restore active donor privileges.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100">
+            <button
+              onClick={async () => {
+                await refreshFromSupabase();
+                showToast('Status Checked', 'Checked database for account reactivation.', 'info');
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs bg-slate-900 hover:bg-slate-800 text-white transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Check Reactivation Status</span>
+            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <button
+                onClick={() => navigate('home')}
+                className="py-2.5 px-4 rounded-xl font-semibold text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              >
+                Return to Home
+              </button>
+              <button
+                onClick={logout}
+                className="py-2.5 px-4 rounded-xl font-semibold text-xs text-red-600 hover:bg-red-50 transition-colors"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // 3. Verification Pending Gate Screen
   if (verificationStatus === 'Pending') {
@@ -316,6 +438,144 @@ export const DonorDashboard: React.FC = () => {
             </div>
           </div>
 
+          {/* Email Verification Step */}
+          {!isEmailVerified ? (
+            <div className="p-4 sm:p-5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Mail className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <span className="font-bold text-blue-950 block">Verify Your Email Address</span>
+                    <p className="text-blue-800 mt-0.5">
+                      Enter the 6-digit code sent to <strong className="font-mono">{donorProfile?.email || currentUser.email}</strong> to confirm email notifications.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isRequestingEmailCode}
+                  onClick={handleRequestEmailCode}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-100 text-blue-800 font-bold text-[11px] transition-colors disabled:opacity-50"
+                >
+                  {isRequestingEmailCode ? 'Sending...' : 'Send / Resend Code'}
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmEmailCode} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={emailVerifyCode}
+                  onChange={(e) => setEmailVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  className="flex-1 px-3 py-2 rounded-lg border border-blue-200 bg-white text-xs font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="submit"
+                  disabled={isVerifyingEmailCode || emailVerifyCode.trim().length < 6}
+                  className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-bold text-xs transition-colors"
+                >
+                  {isVerifyingEmailCode ? 'Verifying...' : 'Verify Email'}
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800 font-semibold">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Email address verified ({donorProfile?.email || currentUser.email})</span>
+            </div>
+          )}
+
+          {/* Additional Information Requested Callout */}
+          {donorProfile?.additionalInfoRequested && (
+            <div className="p-4 sm:p-5 rounded-xl bg-amber-50 border border-amber-300 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="text-xs space-y-1">
+                    <span className="font-extrabold text-amber-950 block">Additional Information Requested by Committee</span>
+                    <p className="text-amber-900 leading-relaxed">{donorProfile.additionalInfoRequested}</p>
+                  </div>
+                </div>
+                {!additionalInfoResponseOpen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdditionalInfoPhoneInput(donorProfile.phone || '');
+                      setAdditionalInfoNotesInput('');
+                      setAdditionalInfoResponseOpen(true);
+                    }}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors"
+                  >
+                    Submit Details
+                  </button>
+                )}
+              </div>
+
+              {additionalInfoResponseOpen && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!donorProfile) return;
+                    setIsSubmittingAdditionalInfo(true);
+                    try {
+                      await updateDonorProfile(donorProfile.id, {
+                        phone: additionalInfoPhoneInput.trim() || donorProfile.phone,
+                        notes: additionalInfoNotesInput.trim()
+                          ? `Applicant clarification: ${additionalInfoNotesInput.trim()}`
+                          : donorProfile.notes,
+                      });
+                      setAdditionalInfoResponseOpen(false);
+                      setAdditionalInfoNotesInput('');
+                    } finally {
+                      setIsSubmittingAdditionalInfo(false);
+                    }
+                  }}
+                  className="space-y-2.5 pt-2 border-t border-amber-200"
+                >
+                  <div>
+                    <label className="block text-[11px] font-bold text-amber-950 mb-1">Updated Phone / WhatsApp</label>
+                    <input
+                      type="tel"
+                      value={additionalInfoPhoneInput}
+                      onChange={(e) => setAdditionalInfoPhoneInput(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-amber-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-amber-950 mb-1">Clarification / Requested Details *</label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={additionalInfoNotesInput}
+                      onChange={(e) => setAdditionalInfoNotesInput(e.target.value)}
+                      placeholder="Provide your roll number, updated screening note, or requested clarification..."
+                      className="w-full px-3 py-2 rounded-lg border border-amber-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAdditionalInfoResponseOpen(false)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold text-amber-900 hover:bg-amber-100"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingAdditionalInfo}
+                      className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{isSubmittingAdditionalInfo ? 'Submitting...' : 'Update Profile'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
           {/* Helpline and Actions */}
           <div className="p-4 rounded-xl bg-red-50/60 border border-red-100 flex items-start gap-3">
             <PhoneCall className="w-5 h-5 text-[#C62828] shrink-0 mt-0.5" />
@@ -359,8 +619,8 @@ export const DonorDashboard: React.FC = () => {
     );
   }
 
-  // 4. Verification Rejected Gate Screen
-  if (verificationStatus === 'Rejected') {
+  // 4. Verification Rejected / Unverified Gate Screen
+  if (verificationStatus === 'Rejected' || verificationStatus === 'Unverified') {
     return (
       <div className="min-h-screen bg-[#F8FAFC] py-16 px-4 flex items-center justify-center">
         <div className="max-w-xl w-full bg-white rounded-2xl shadow-xl border border-red-200 p-8 sm:p-10 space-y-7">
@@ -370,7 +630,7 @@ export const DonorDashboard: React.FC = () => {
             </div>
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-100 text-red-800">
-                Verification Ineligible
+                Verification {verificationStatus}
               </span>
               <h1 className="text-2xl font-extrabold text-slate-900 mt-1">Donor Account Status: Deferral / Ineligible</h1>
             </div>
@@ -383,7 +643,8 @@ export const DonorDashboard: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
               <span className="font-bold text-slate-900 block">Clinical Committee Notes:</span>
               <p className="italic text-slate-600">
-                "Clinical deferral recorded: Hemoglobin or clinical safety parameters require evaluation. Recommended re-screening after 6 months or submission of an official medical fitness certificate."
+                "{donorProfile?.verificationNotes ||
+                  'Clinical deferral recorded: Hemoglobin or clinical safety parameters require evaluation. Recommended re-screening after 6 months or submission of an official medical fitness certificate.'}"
               </p>
             </div>
             <p className="text-xs text-slate-500">
@@ -960,6 +1221,46 @@ export const DonorDashboard: React.FC = () => {
         ======================================================== */}
         {activeTab === 'overview' && (
           <div className="p-4 sm:p-8 space-y-8 max-w-7xl mx-auto w-full">
+            {!isEmailVerified && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-blue-50/80 border border-blue-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Mail className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <span className="font-extrabold text-blue-950 block">Confirm Your Email Address</span>
+                    <p className="text-blue-800 mt-0.5">
+                      Verify <strong className="font-mono">{activeDonor.email}</strong> with the 6-digit code sent to your inbox to guarantee emergency dispatch alerts.
+                    </p>
+                  </div>
+                </div>
+                <form onSubmit={handleConfirmEmailCode} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={emailVerifyCode}
+                    onChange={(e) => setEmailVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="6-digit code"
+                    className="w-32 px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isVerifyingEmailCode || emailVerifyCode.trim().length < 6}
+                    className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-bold text-xs transition-colors"
+                  >
+                    {isVerifyingEmailCode ? 'Verifying...' : 'Verify'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRequestingEmailCode}
+                    onClick={handleRequestEmailCode}
+                    className="px-3 py-2 rounded-xl bg-white border border-blue-200 hover:bg-blue-100 text-blue-800 font-bold text-xs transition-colors disabled:opacity-50"
+                  >
+                    {isRequestingEmailCode ? 'Sending...' : 'Resend Code'}
+                  </button>
+                </form>
+              </div>
+            )}
+
             {/* 4. DASHBOARD WELCOME & DONOR METRICS HEADER (UNBOXED / NOT A CARD) */}
             <div className="pb-6 border-b border-slate-200/80">
               {/* Header and Quick Actions */}
