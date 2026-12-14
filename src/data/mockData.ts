@@ -1367,6 +1367,10 @@ export const INITIAL_AUDIT_LOGS: AuditLog[] = [
   },
 ];
 
+const SEED_NOTIF_BASE_MS = Date.now();
+const seedNotifIso = (minutesAgo: number) =>
+  new Date(SEED_NOTIF_BASE_MS - minutesAgo * 60 * 1000).toISOString();
+
 export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'notif-1',
@@ -1377,7 +1381,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'emergency-matching',
     read: false,
     actionLink: 'admin',
-    timestamp: 'Just now',
+    timestamp: seedNotifIso(5),
   },
   {
     id: 'notif-2',
@@ -1388,7 +1392,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'donor-verification',
     read: false,
     actionLink: 'admin',
-    timestamp: '15m ago',
+    timestamp: seedNotifIso(15),
   },
   {
     id: 'notif-3',
@@ -1399,7 +1403,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'requests',
     read: false,
     actionLink: 'admin',
-    timestamp: '45m ago',
+    timestamp: seedNotifIso(45),
   },
   {
     id: 'notif-4',
@@ -1410,7 +1414,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'volunteers',
     read: false,
     actionLink: 'admin',
-    timestamp: '2h ago',
+    timestamp: seedNotifIso(120),
   },
   {
     id: 'notif-5',
@@ -1421,7 +1425,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'guide-approvals',
     read: false,
     actionLink: 'admin',
-    timestamp: '3h ago',
+    timestamp: seedNotifIso(180),
   },
   {
     id: 'notif-6',
@@ -1432,7 +1436,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'contact-inquiries',
     read: false,
     actionLink: 'admin',
-    timestamp: '5h ago',
+    timestamp: seedNotifIso(300),
   },
   {
     id: 'notif-7',
@@ -1443,7 +1447,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'drives',
     read: true,
     actionLink: 'campaigns',
-    timestamp: '1d ago',
+    timestamp: seedNotifIso(24 * 60),
   },
   {
     id: 'notif-8',
@@ -1454,7 +1458,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     targetTab: 'donation-record',
     read: true,
     actionLink: 'stories',
-    timestamp: '2d ago',
+    timestamp: seedNotifIso(48 * 60),
   },
 ];
 

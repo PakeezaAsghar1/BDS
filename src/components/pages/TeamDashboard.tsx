@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { useApp } from '../../context/AppContext';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
@@ -240,6 +240,47 @@ export const INITIAL_SOCIETY_TEAM: SocietyTeamMember[] = [
     avatarBg: 'from-slate-800 to-slate-950',
   },
 ];
+
+const parseNotificationTimestampMs = (ts?: string): number => {
+  if (!ts || typeof ts !== 'string') return 0;
+  const parsed = Date.parse(ts);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+const formatNotificationRealTime = (ts: string | undefined, nowMs: number): string => {
+  const ms = parseNotificationTimestampMs(ts);
+  if (!ms) return ts && ts.trim() ? ts : 'Just now';
+
+  const date = new Date(ms);
+  const now = new Date(nowMs);
+  const diffMs = Math.max(0, nowMs - ms);
+  const sameCalendarDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  const dayPassed = !sameCalendarDay || diffMs >= 24 * 60 * 60 * 1000;
+
+  const clockStr = date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  if (!dayPassed) {
+    if (diffMs < 60 * 1000) {
+      return `Just now • ${clockStr}`;
+    }
+    if (diffMs < 60 * 60 * 1000) {
+      return `${Math.floor(diffMs / 60000)}m ago • ${clockStr}`;
+    }
+    return `${Math.floor(diffMs / 3600000)}h ago • ${clockStr}`;
+  }
+
+  const sameYear = date.getFullYear() === now.getFullYear();
+  const dateStr = date.toLocaleDateString([], sameYear
+    ? { month: 'short', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' });
+  return `${dateStr} • ${clockStr}`;
+};
 
 export const getNotificationMeta = (notif: NotificationItem) => {
   const title = (notif.title || '').toLowerCase();
@@ -531,7 +572,17 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [notifTabFilter, setNotifTabFilter] = useState<
     'All' | 'Donors' | 'Requests' | 'Volunteers' | 'Articles' | 'Gallery' | 'Inquiries'
   >('All');
+  const [liveNowMs, setLiveNowMs] = useState<number>(() => Date.now());
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useEffect(() => {
+    setLiveNowMs(Date.now());
+    const intervalMs = notifDropdownOpen || activeTab === 'notifications' ? 15000 : 60000;
+    const timer = window.setInterval(() => {
+      setLiveNowMs(Date.now());
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [notifDropdownOpen, activeTab, notifications.length]);
 
   // Profile default data
   const defaultAdminName = 'Engr. Haris Tariq';
@@ -1692,33 +1743,43 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     });
   }, [volunteers, volunteerStatusFilter, volunteerSearch]);
 
-  // Real-time notifications filtering for Header Popover & Tab
+  // Real-time notifications filtering for Header Popover & Tab (always newest first)
   const filteredDropdownNotifications = useMemo(() => {
-    if (notifDropdownFilter === 'All') return notifications;
-    return (notifications || []).filter((n) => {
-      const meta = getNotificationMeta(n);
-      if (notifDropdownFilter === 'Donors') return meta.tab === 'donor-verification' || meta.tab === 'donor-management';
-      if (notifDropdownFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
-      if (notifDropdownFilter === 'Volunteers') return meta.tab === 'volunteers';
-      if (notifDropdownFilter === 'Articles') return meta.tab === 'guide-approvals';
-      if (notifDropdownFilter === 'Gallery') return meta.tab === 'gallery-management';
-      if (notifDropdownFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
-      return true;
-    });
+    const base =
+      notifDropdownFilter === 'All'
+        ? [...(notifications || [])]
+        : (notifications || []).filter((n) => {
+            const meta = getNotificationMeta(n);
+            if (notifDropdownFilter === 'Donors') return meta.tab === 'donor-verification' || meta.tab === 'donor-management';
+            if (notifDropdownFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
+            if (notifDropdownFilter === 'Volunteers') return meta.tab === 'volunteers';
+            if (notifDropdownFilter === 'Articles') return meta.tab === 'guide-approvals';
+            if (notifDropdownFilter === 'Gallery') return meta.tab === 'gallery-management';
+            if (notifDropdownFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
+            return true;
+          });
+    return base.sort(
+      (a, b) => parseNotificationTimestampMs(b.timestamp) - parseNotificationTimestampMs(a.timestamp)
+    );
   }, [notifications, notifDropdownFilter]);
 
   const filteredTabNotifications = useMemo(() => {
-    if (notifTabFilter === 'All') return notifications;
-    return (notifications || []).filter((n) => {
-      const meta = getNotificationMeta(n);
-      if (notifTabFilter === 'Donors') return meta.tab === 'donor-verification' || meta.tab === 'donor-management';
-      if (notifTabFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
-      if (notifTabFilter === 'Volunteers') return meta.tab === 'volunteers';
-      if (notifTabFilter === 'Articles') return meta.tab === 'guide-approvals';
-      if (notifTabFilter === 'Gallery') return meta.tab === 'gallery-management';
-      if (notifTabFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
-      return true;
-    });
+    const base =
+      notifTabFilter === 'All'
+        ? [...(notifications || [])]
+        : (notifications || []).filter((n) => {
+            const meta = getNotificationMeta(n);
+            if (notifTabFilter === 'Donors') return meta.tab === 'donor-verification' || meta.tab === 'donor-management';
+            if (notifTabFilter === 'Requests') return meta.tab === 'requests' || meta.tab === 'emergency-matching' || meta.tab === 'donation-verifications';
+            if (notifTabFilter === 'Volunteers') return meta.tab === 'volunteers';
+            if (notifTabFilter === 'Articles') return meta.tab === 'guide-approvals';
+            if (notifTabFilter === 'Gallery') return meta.tab === 'gallery-management';
+            if (notifTabFilter === 'Inquiries') return meta.tab === 'contact-inquiries';
+            return true;
+          });
+    return base.sort(
+      (a, b) => parseNotificationTimestampMs(b.timestamp) - parseNotificationTimestampMs(a.timestamp)
+    );
   }, [notifications, notifTabFilter]);
 
   // Volunteer Review Handlers
@@ -2851,7 +2912,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
             {/* Notifications Dropdown */}
             <div className="relative">
               <button
-                onClick={() => setNotifDropdownOpen(!notifDropdownOpen)}
+                onClick={() => {
+                  setLiveNowMs(Date.now());
+                  setNotifDropdownOpen(!notifDropdownOpen);
+                }}
                 className="relative p-2 rounded-xl border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors focus:ring-2 focus:ring-red-500/20"
                 title={`Real-time notifications (${unreadNotificationCount} unread)`}
                 aria-label={`Real-time notifications (${unreadNotificationCount} unread)`}
@@ -3041,9 +3105,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           </p>
                         </div>
                       ) : (
-                        filteredDropdownNotifications.slice(0, 10).map((n) => {
+                        filteredDropdownNotifications.slice(0, 10).map((n, index) => {
                           const meta = getNotificationMeta(n);
                           const IconComponent = meta.icon;
+                          const isMostRecent = index === 0;
                           return (
                             <div
                               key={n.id}
@@ -3056,7 +3121,11 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                 }
                               }}
                               className={`p-3 sm:p-3.5 text-xs hover:bg-slate-50/90 transition-colors cursor-pointer group flex items-start gap-2.5 ${
-                                !n.read ? 'bg-red-50/30 font-medium' : 'text-slate-600'
+                                isMostRecent
+                                  ? 'bg-red-50/50 border-l-2 border-[#C62828]'
+                                  : !n.read
+                                  ? 'bg-red-50/30 font-medium'
+                                  : 'text-slate-600'
                               }`}
                             >
                               <div
@@ -3067,13 +3136,20 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
-                                  <span
-                                    className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded border ${meta.badgeColor}`}
-                                  >
-                                    {meta.label}
-                                  </span>
-                                  <span className="text-[10px] text-slate-400 shrink-0">
-                                    {new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {isMostRecent && (
+                                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded bg-[#C62828] text-white shrink-0">
+                                        Latest
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded border truncate ${meta.badgeColor}`}
+                                    >
+                                      {meta.label}
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] font-medium text-slate-500 shrink-0 tabular-nums">
+                                    {formatNotificationRealTime(n.timestamp, liveNowMs)}
                                   </span>
                                 </div>
 
@@ -8103,13 +8179,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                                   Unread
                                 </span>
                               )}
-                              <span className="text-[11px] text-slate-400 font-medium">
-                                {new Date(notif.timestamp).toLocaleString([], {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
+                              <span className="text-[11px] text-slate-500 font-medium tabular-nums">
+                                {formatNotificationRealTime(notif.timestamp, liveNowMs)}
                               </span>
                               {notif.actorName && (
                                 <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">

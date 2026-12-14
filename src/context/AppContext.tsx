@@ -674,19 +674,49 @@ const isNotificationVisibleToUser = (
   return false;
 };
 
+const parseNotificationTimestampMs = (ts?: string): number => {
+  if (!ts || typeof ts !== 'string') return 0;
+  const parsed = Date.parse(ts);
+  if (!Number.isNaN(parsed)) return parsed;
+  return 0;
+};
+
+const normalizeLegacyNotificationList = (items: NotificationItem[]): NotificationItem[] => {
+  const baselineMs = Date.now() - 24 * 60 * 60 * 1000;
+  return items.map((item, idx) => {
+    if (item.timestamp && !Number.isNaN(Date.parse(item.timestamp))) {
+      return item;
+    }
+    const lower = (item.timestamp || '').toLowerCase().trim();
+    let offsetMin = (idx + 1) * 10;
+    const match = lower.match(/^(\d+)\s*(m|h|d)\s*ago$/);
+    if (lower === 'just now') {
+      offsetMin = 5;
+    } else if (match) {
+      const val = parseInt(match[1], 10) || 1;
+      const unit = match[2];
+      offsetMin = unit === 'm' ? val : unit === 'h' ? val * 60 : val * 24 * 60;
+    }
+    return {
+      ...item,
+      timestamp: new Date(baselineMs - offsetMin * 60 * 1000).toISOString(),
+    };
+  });
+};
+
 const mergeNotifications = (
   existing: NotificationItem[],
   incoming: NotificationItem[]
 ): NotificationItem[] => {
   const byId = new Map<string, NotificationItem>();
 
-  for (const item of existing) {
+  for (const item of normalizeLegacyNotificationList(existing)) {
     if (item && item.id) {
       byId.set(item.id, item);
     }
   }
 
-  for (const item of incoming) {
+  for (const item of normalizeLegacyNotificationList(incoming)) {
     if (!item || !item.id) continue;
     const prev = byId.get(item.id);
     if (!prev) {
@@ -711,7 +741,7 @@ const mergeNotifications = (
   }
 
   return Array.from(byId.values())
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .sort((a, b) => parseNotificationTimestampMs(b.timestamp) - parseNotificationTimestampMs(a.timestamp))
     .slice(0, 150);
 };
 
@@ -927,12 +957,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [allNotifications, setAllNotifications] = useState<NotificationItem[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
-    if (!saved) return INITIAL_NOTIFICATIONS;
+    if (!saved) return mergeNotifications([], INITIAL_NOTIFICATIONS);
     try {
       const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : INITIAL_NOTIFICATIONS;
+      return mergeNotifications(
+        [],
+        Array.isArray(parsed) ? parsed : INITIAL_NOTIFICATIONS
+      );
     } catch {
-      return INITIAL_NOTIFICATIONS;
+      return mergeNotifications([], INITIAL_NOTIFICATIONS);
     }
   });
 

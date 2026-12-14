@@ -56,6 +56,11 @@ function recordServerNotification(raw: Partial<ServerNotificationPayload>): {
     return { notification: existing, isNew: false };
   }
 
+  const parsedRawMs =
+    typeof raw.timestamp === 'string' && !Number.isNaN(Date.parse(raw.timestamp))
+      ? Date.parse(raw.timestamp)
+      : Date.now();
+
   const normalized: ServerNotificationPayload = {
     id,
     userId: raw.userId,
@@ -74,11 +79,14 @@ function recordServerNotification(raw: Partial<ServerNotificationPayload>): {
     targetTab: raw.targetTab,
     read: Boolean(raw.read),
     actionLink: raw.actionLink,
-    timestamp: raw.timestamp || new Date().toISOString(),
+    timestamp: new Date(parsedRawMs).toISOString(),
   };
 
   serverNotificationIds.add(id);
   serverNotifications.unshift(normalized);
+  serverNotifications.sort(
+    (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
+  );
   if (serverNotifications.length > MAX_SERVER_NOTIFICATIONS) {
     const removed = serverNotifications.pop();
     if (removed) serverNotificationIds.delete(removed.id);
