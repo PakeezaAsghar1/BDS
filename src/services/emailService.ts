@@ -15,23 +15,40 @@ export interface EmailSendResult {
   sent: boolean;
   configured: boolean;
   networkError?: boolean;
+  backendUnavailable?: boolean;
   provider?: string;
   messageId?: string;
   reason?: string;
   error?: string;
 }
 
+const API_BASE = ((import.meta as any).env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const apiUrl = (path: string) => `${API_BASE}${path}`;
+
+const STATIC_BACKEND_404_MESSAGE =
+  'Email server endpoint (/api/send-email) returned HTTP 404 because this Shared/Static URL is serving frontend files without the Node backend. Open the Development Preview URL or run the full-stack server (npm start) with BREVO_API_KEY.';
+
 export async function sendTransactionalEmail(
   payload: TransactionalEmailPayload
 ): Promise<EmailSendResult> {
   try {
-    const res = await fetch('/api/send-email', {
+    const res = await fetch(apiUrl('/api/send-email'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
     });
+
+    if (res.status === 404) {
+      return {
+        sent: false,
+        configured: false,
+        backendUnavailable: true,
+        reason: STATIC_BACKEND_404_MESSAGE,
+        error: STATIC_BACKEND_404_MESSAGE,
+      };
+    }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -67,11 +84,14 @@ export async function requestPasswordResetCode(
   recipientName?: string
 ): Promise<{ sent: boolean; error?: string }> {
   try {
-    const res = await fetch('/api/auth/password-reset/request', {
+    const res = await fetch(apiUrl('/api/auth/password-reset/request'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.trim(), recipientName }),
     });
+    if (res.status === 404) {
+      return { sent: false, error: STATIC_BACKEND_404_MESSAGE };
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.sent) {
       return {
@@ -93,11 +113,14 @@ export async function verifyPasswordResetCode(
   code: string
 ): Promise<{ verified: boolean; error?: string }> {
   try {
-    const res = await fetch('/api/auth/password-reset/verify', {
+    const res = await fetch(apiUrl('/api/auth/password-reset/verify'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.trim(), code: code.trim() }),
     });
+    if (res.status === 404) {
+      return { verified: false, error: STATIC_BACKEND_404_MESSAGE };
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.verified) {
       return {
@@ -119,11 +142,20 @@ export async function requestDonorEmailVerificationCode(
   recipientName?: string
 ): Promise<EmailSendResult> {
   try {
-    const res = await fetch('/api/auth/email-verification/request', {
+    const res = await fetch(apiUrl('/api/auth/email-verification/request'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.trim(), recipientName }),
     });
+    if (res.status === 404) {
+      return {
+        sent: false,
+        configured: false,
+        backendUnavailable: true,
+        reason: STATIC_BACKEND_404_MESSAGE,
+        error: STATIC_BACKEND_404_MESSAGE,
+      };
+    }
     const data = await res.json().catch(() => ({}));
     return {
       sent: Boolean(data?.sent),
@@ -147,11 +179,14 @@ export async function verifyDonorEmailCode(
   code: string
 ): Promise<{ verified: boolean; error?: string }> {
   try {
-    const res = await fetch('/api/auth/email-verification/verify', {
+    const res = await fetch(apiUrl('/api/auth/email-verification/verify'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.trim(), code: code.trim() }),
     });
+    if (res.status === 404) {
+      return { verified: false, error: STATIC_BACKEND_404_MESSAGE };
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.verified) {
       return {
