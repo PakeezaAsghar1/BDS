@@ -1,10 +1,39 @@
-import { GoogleGenAI } from '@google/genai';
-import { ApiRequest, ApiResponse, applyCors, readJsonBody } from './_lib/email';
+function sendJson(res: any, statusCode: number, data: unknown) {
+  if (typeof res?.status === 'function' && typeof res?.json === 'function') {
+    return res.status(statusCode).json(data);
+  }
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(data));
+}
 
-export default async function handler(req: ApiRequest, res: ApiResponse) {
-  if (applyCors(req, res)) return;
+async function readJsonBody(req: any): Promise<any> {
+  if (req?.body && typeof req.body === 'object') return req.body;
+  if (typeof req?.body === 'string' && req.body.trim()) {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  if (req && typeof req[Symbol.asyncIterator] === 'function') {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    const raw = Buffer.concat(chunks).toString('utf8').trim();
+    if (!raw) return {};
+    try { return JSON.parse(raw); } catch { return {}; }
+  }
+  return {};
+}
+
+export default async function handler(req: any, res: any) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 200;
+    return res.end();
+  }
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+    return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
   let body: any = {};
@@ -15,7 +44,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       message || (Array.isArray(messages) && messages[messages.length - 1]?.content);
 
     if (!userPrompt) {
-      return res.status(400).json({ error: 'Message is required' });
+      return sendJson(res, 400, { error: 'Message is required' });
     }
 
     const contents: any[] = [];
@@ -45,6 +74,7 @@ You provide accurate, compassionate, and helpful information about:
 
     let reply = '';
     if (process.env.GEMINI_API_KEY) {
+      const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const callPromise = ai.models.generateContent({
         model: 'gemini-2.5-flash',
@@ -65,7 +95,7 @@ You provide accurate, compassionate, and helpful information about:
       throw new Error('Fallback needed');
     }
 
-    return res.status(200).json({ reply });
+    return sendJson(res, 200, { reply });
   } catch {
     const userText = String(
       body?.message ||
@@ -87,6 +117,6 @@ You provide accurate, compassionate, and helpful information about:
       fallbackReply +=
         'I can help you with blood donation eligibility, urgent blood requests in Narowal, blood group compatibility, and BDS campus activities.';
     }
-    return res.status(200).json({ reply: fallbackReply });
+    return sendJson(res, 200, { reply: fallbackReply });
   }
 }

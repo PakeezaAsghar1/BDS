@@ -1,16 +1,25 @@
-import { ApiRequest, ApiResponse, applyCors, readJsonBody } from './_lib/email';
+function sendJson(res: any, statusCode: number, data: unknown) {
+  if (typeof res?.status === 'function' && typeof res?.json === 'function') {
+    return res.status(statusCode).json(data);
+  }
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(data));
+}
 
-export default async function handler(req: ApiRequest, res: ApiResponse) {
-  if (applyCors(req, res)) return;
-
+export default async function handler(req: any, res: any) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 200;
+    return res.end();
+  }
   if (req.method === 'GET') {
-    return res.status(200).json({ notifications: [] });
+    return sendJson(res, 200, { notifications: [] });
   }
-
   if (req.method === 'POST') {
-    const body = await readJsonBody(req);
-    return res.status(201).json({ notification: body || null, isNew: false });
+    return sendJson(res, 201, { notification: req?.body || null, isNew: false });
   }
-
-  return res.status(405).json({ error: 'Method not allowed' });
+  return sendJson(res, 405, { error: 'Method not allowed' });
 }
