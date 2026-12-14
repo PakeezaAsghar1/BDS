@@ -1536,6 +1536,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return Boolean(clean && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean));
   }, []);
 
+  const getEmailNotSentDetail = useCallback((emailRes: EmailSendResult): string => {
+    if (emailRes.networkError || emailRes.configured) {
+      return emailRes.error || emailRes.reason || 'delivery error';
+    }
+    return (
+      emailRes.reason ||
+      emailRes.error ||
+      'Email provider key (BREVO_API_KEY) is not active on this server URL. Test in the Development preview or add BREVO_API_KEY to Cloud Run environment variables.'
+    );
+  }, []);
+
   const dispatchAccountEmail = useCallback(
     async (
       payload: TransactionalEmailPayload,
@@ -1548,16 +1559,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           `Email delivered to ${payload.to} (${res.provider || 'email'}) — Subject: "${payload.subject}"${payload.issuedId ? ` [ID: ${payload.issuedId}]` : ''}.`,
           targetId
         );
-      } else if (!res.configured) {
+      } else if (!res.configured && !res.networkError) {
         recordAudit(
           'EMAIL_NOT_CONFIGURED',
-          `Email to ${payload.to} from bdssuet@gmail.com was not sent because the email provider key (BREVO_API_KEY) is not configured in Secrets. Subject: "${payload.subject}".`,
+          `${res.reason || res.error || 'Email provider key (BREVO_API_KEY) is not active on this server URL.'} Recipient: ${payload.to}. Subject: "${payload.subject}".`,
           targetId
         );
       } else {
         recordAudit(
           'EMAIL_FAILED',
-          `Failed to deliver email to ${payload.to}: ${res.error || 'Unknown delivery error'}.`,
+          `Failed to deliver email to ${payload.to}: ${res.error || res.reason || 'Unknown delivery error'}.`,
           targetId
         );
       }
@@ -1584,18 +1595,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           'EMAIL_SENT',
           `Email verification code delivered to ${cleanEmail} (${res.provider || 'email'}) — Subject: "BDS UET Narowal — Verify Your Donor Email Address".`
         );
-      } else if (!res.configured) {
+      } else if (!res.configured && !res.networkError) {
         recordAudit(
           'EMAIL_NOT_CONFIGURED',
-          `Email verification to ${cleanEmail} from bdssuet@gmail.com was not sent because BREVO_API_KEY is not configured in Secrets.`
+          `${res.reason || res.error || 'BREVO_API_KEY is not active on this server URL.'} Recipient: ${cleanEmail}.`
         );
       } else {
         recordAudit(
           'EMAIL_FAILED',
-          `Failed to deliver email verification code to ${cleanEmail}: ${res.error || 'Unknown delivery error'}.`
+          `Failed to deliver email verification code to ${cleanEmail}: ${res.error || res.reason || 'Unknown delivery error'}.`
         );
       }
-      return { sent: res.sent, configured: res.configured, error: res.error };
+      return { sent: res.sent, configured: res.configured, error: res.reason || res.error };
     },
     [isValidEmailAddress, recordAudit]
   );
@@ -3537,7 +3548,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } else {
       showToast(
         'New Admin Account Created',
-        `${newAdmin.name} added (ID: ${newAdmin.specialId}). Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+        `${newAdmin.name} added (ID: ${newAdmin.specialId}). ${getEmailNotSentDetail(emailRes)}`,
         'info'
       );
     }
@@ -3638,7 +3649,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Administrator Updated',
-          `Details saved for ${updatedAdmin.name}. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          `Details saved for ${updatedAdmin.name}. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -3830,7 +3841,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Team Member Verified & ID Issued',
-          `${target.name} approved (ID: ${assignedId}). Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          `${target.name} approved (ID: ${assignedId}). ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -3881,7 +3892,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           `Team Account ${status}`,
-          `${target.name} marked as ${status}. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          `${target.name} marked as ${status}. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -3941,7 +3952,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } else {
       showToast(
         `Team Account ${nextStatus}`,
-        `${target.name} is now ${nextStatus}. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+        `${target.name} is now ${nextStatus}. ${getEmailNotSentDetail(emailRes)}`,
         'info'
       );
     }
@@ -5537,7 +5548,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           } else {
             showToast(
               'Donor Verified & ID Issued',
-              `Unique Donor ID (${assignedDonorId}) issued. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+              `Unique Donor ID (${assignedDonorId}) issued. ${getEmailNotSentDetail(emailRes)}`,
               'info'
             );
           }
@@ -5626,7 +5637,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           } else {
             showToast(
               `Donor ${status}`,
-              `${donorName} marked as ${status}. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+              `${donorName} marked as ${status}. ${getEmailNotSentDetail(emailRes)}`,
               'info'
             );
           }
@@ -5747,7 +5758,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Information Request Saved',
-          `Saved request for ${target.name}. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          `Saved request for ${target.name}. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -5899,7 +5910,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           `Donor ${nextStatus}`,
-          `${target.name} marked as ${nextStatus}. Configure BREVO_API_KEY in Secrets to send emails.`,
+          `${target.name} marked as ${nextStatus}. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -6444,7 +6455,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Volunteer Approved',
-          `${targetName} approved. Configure BREVO_API_KEY in Secrets to send emails.`,
+          `${targetName} approved. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -6528,7 +6539,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Application Rejected',
-          `${targetName} was rejected. Configure BREVO_API_KEY in Secrets to send emails.`,
+          `${targetName} was rejected. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -6813,7 +6824,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Article Approved & Published',
-          `"${targetTitle}" is live! Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          `"${targetTitle}" is live! ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -6894,7 +6905,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       } else {
         showToast(
           'Article Rejected',
-          `Article rejected. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+          `Article rejected. ${getEmailNotSentDetail(emailRes)}`,
           'info'
         );
       }
@@ -7157,8 +7168,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           );
         } else {
           showToast(
-            'Moment Approved (Email Secret Required)',
-            `"${target.title}" is live! Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+            'Moment Approved (Email Not Sent)',
+            `"${target.title}" is live! ${getEmailNotSentDetail(emailRes)}`,
             'info'
           );
         }
@@ -7259,8 +7270,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           );
         } else {
           showToast(
-            'Moment Rejected (Email Secret Required)',
-            `Moment rejected. Configure BREVO_API_KEY in Secrets to send emails from bdssuet@gmail.com.`,
+            'Moment Rejected (Email Not Sent)',
+            `Moment rejected. ${getEmailNotSentDetail(emailRes)}`,
             'info'
           );
         }

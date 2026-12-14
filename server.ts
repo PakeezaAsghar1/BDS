@@ -292,11 +292,27 @@ function escapeHtml(input: string): string {
 
 const DEFAULT_SENDER_EMAIL = 'bdssuet@gmail.com';
 
-function getEmailProviderConfig(): {
+function isPublishedEnvironment(req?: express.Request): boolean {
+  const host = (req?.get('x-forwarded-host') || req?.get('host') || '').toLowerCase();
+  return process.env.NODE_ENV === 'production' || host.includes('ais-pre-');
+}
+
+function buildMissingEmailKeyMessage(senderEmail: string, published: boolean): string {
+  if (published) {
+    return `BREVO_API_KEY is not present on this Shared/Published app URL. AI Studio Secrets only apply in the Development preview unless BREVO_API_KEY is added to the Cloud Run deployment environment.`;
+  }
+  return `Add BREVO_API_KEY (or GMAIL_APP_PASSWORD) in AI Studio Secrets to send emails from ${senderEmail}.`;
+}
+
+function getEmailProviderConfig(req?: express.Request): {
   configured: boolean;
   provider: 'gmail' | 'brevo' | 'smtp' | 'resend' | null;
   senderEmail: string;
+  environment: 'published' | 'development';
+  reason?: string;
 } {
+  const published = isPublishedEnvironment(req);
+  const environment: 'published' | 'development' = published ? 'published' : 'development';
   const explicitFromEmail = process.env.EMAIL_FROM?.match(/<([^>]+)>/)?.[1]?.trim() ||
     (process.env.EMAIL_FROM?.includes('@') && !process.env.EMAIL_FROM?.includes('<')
       ? process.env.EMAIL_FROM.trim()
@@ -314,6 +330,7 @@ function getEmailProviderConfig(): {
       configured: true,
       provider: 'brevo',
       senderEmail: explicitFromEmail || DEFAULT_SENDER_EMAIL,
+      environment,
     };
   }
   if (
@@ -328,23 +345,31 @@ function getEmailProviderConfig(): {
     const smtpSender =
       explicitFromEmail ||
       (isBrevoRelay ? DEFAULT_SENDER_EMAIL : smtpUser);
-    return { configured: true, provider: 'smtp', senderEmail: smtpSender };
+    return { configured: true, provider: 'smtp', senderEmail: smtpSender, environment };
   }
   if (gmailPass) {
-    return { configured: true, provider: 'gmail', senderEmail: gmailUser };
+    return { configured: true, provider: 'gmail', senderEmail: gmailUser, environment };
   }
   if (process.env.RESEND_API_KEY?.trim()) {
     return {
       configured: true,
       provider: 'resend',
       senderEmail: explicitFromEmail || DEFAULT_SENDER_EMAIL,
+      environment,
     };
   }
-  return { configured: false, provider: null, senderEmail: explicitFromEmail || DEFAULT_SENDER_EMAIL };
+  const senderEmail = explicitFromEmail || DEFAULT_SENDER_EMAIL;
+  return {
+    configured: false,
+    provider: null,
+    senderEmail,
+    environment,
+    reason: buildMissingEmailKeyMessage(senderEmail, published),
+  };
 }
 
-app.get('/api/email-status', (_req, res) => {
-  const status = getEmailProviderConfig();
+app.get('/api/email-status', (req, res) => {
+  const status = getEmailProviderConfig(req);
   res.json(status);
 });
 
@@ -374,12 +399,12 @@ app.post('/api/send-email', async (req, res) => {
       return res.status(400).json({ sent: false, error: 'Email subject is required.' });
     }
 
-    const { configured, provider, senderEmail } = getEmailProviderConfig();
+    const { configured, provider, senderEmail, reason } = getEmailProviderConfig(req);
     if (!configured || !provider) {
       return res.status(200).json({
         sent: false,
         configured: false,
-        reason: `Add BREVO_API_KEY (or GMAIL_APP_PASSWORD) in Secrets to send emails from ${senderEmail}.`,
+        reason: reason || buildMissingEmailKeyMessage(senderEmail, isPublishedEnvironment(req)),
       });
     }
 
@@ -585,13 +610,16 @@ async function sendServerTransactionalEmail(params: {
   idLabel?: string;
   message: string;
   notes?: string;
-}): Promise<{ sent: boolean; configured: boolean; provider?: string; error?: string }> {
-  const { configured, provider, senderEmail } = getEmailProviderConfig();
+  req?: express.Request;
+}): Promise<{ sent: boolean; configured: boolean; provider?: string; reason?: string; error?: string }> {
+  const { configured, provider, senderEmail, reason } = getEmailProviderConfig(params.req);
   if (!configured || !provider) {
+    const missingMsg = reason || buildMissingEmailKeyMessage(senderEmail, isPublishedEnvironment(params.req));
     return {
       sent: false,
       configured: false,
-      error: `Email service is not configured yet. Add BREVO_API_KEY in Secrets to send from ${senderEmail}.`,
+      reason: missingMsg,
+      error: missingMsg,
     };
   }
 
@@ -774,12 +802,15 @@ app.post('/api/auth/password-reset/request', async (req, res) => {
       message:
         'We received a request to reset the password for your Blood Donors Society (BDS), UET Narowal portal account. Enter the 6-digit verification code below on the reset screen to choose a new password.',
       notes: 'If you did not request this password reset, you can safely ignore this email and your password will remain unchanged.',
+      req,
     });
 
     if (!emailRes.sent) {
       passwordResetOtps.delete(rawEmail);
       return res.status(emailRes.configured ? 502 : 503).json({
         sent: false,
+        configured: emailRes.configured,
+        reason: emailRes.reason,
         error: emailRes.error || 'Unable to send password reset code.',
       });
     }
@@ -877,6 +908,7 @@ app.post('/api/auth/email-verification/request', async (req, res) => {
       message:
         'Please confirm your donor email address to keep your Blood Donors Society (BDS), UET Narowal account active for emergency blood coordination and certificate delivery. Enter the 6-digit verification code below in your Donor Portal.',
       notes: 'If you did not register with BDS UET Narowal, you can safely ignore this email.',
+      req,
     });
 
     if (!emailRes.sent) {
@@ -885,6 +917,7 @@ app.post('/api/auth/email-verification/request', async (req, res) => {
         sent: false,
         configured: emailRes.configured,
         provider: emailRes.provider,
+        reason: emailRes.reason,
         error: emailRes.error || 'Unable to send email verification code.',
       });
     }
@@ -892,7 +925,7 @@ app.post('/api/auth/email-verification/request', async (req, res) => {
     return res.json({ sent: true, configured: true, provider: emailRes.provider });
   } catch (err: any) {
     console.error('Email verification request error:', err);
-    return res.status(500).json({ sent: false, configured: false, error: 'Failed to send email verification code.' });
+    return res.status(500).json({ sent: false, configured: true, error: 'Failed to send email verification code.' });
   }
 });
 

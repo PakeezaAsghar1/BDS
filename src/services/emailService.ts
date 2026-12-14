@@ -14,6 +14,7 @@ export interface TransactionalEmailPayload {
 export interface EmailSendResult {
   sent: boolean;
   configured: boolean;
+  networkError?: boolean;
   provider?: string;
   messageId?: string;
   reason?: string;
@@ -36,8 +37,9 @@ export async function sendTransactionalEmail(
     if (!res.ok) {
       return {
         sent: false,
-        configured: Boolean(data?.configured),
+        configured: Boolean(data?.configured ?? true),
         provider: data?.provider,
+        reason: data?.reason,
         error: data?.error || `Email service returned HTTP ${res.status}`,
       };
     }
@@ -53,7 +55,8 @@ export async function sendTransactionalEmail(
   } catch (err: any) {
     return {
       sent: false,
-      configured: false,
+      configured: true,
+      networkError: true,
       error: err?.message || 'Network error while reaching email server.',
     };
   }
@@ -73,7 +76,7 @@ export async function requestPasswordResetCode(
     if (!res.ok || !data?.sent) {
       return {
         sent: false,
-        error: data?.error || `Unable to dispatch reset code (HTTP ${res.status}).`,
+        error: data?.reason || data?.error || `Unable to dispatch reset code (HTTP ${res.status}).`,
       };
     }
     return { sent: true };
@@ -124,14 +127,16 @@ export async function requestDonorEmailVerificationCode(
     const data = await res.json().catch(() => ({}));
     return {
       sent: Boolean(data?.sent),
-      configured: Boolean(data?.configured),
+      configured: Boolean(data?.configured ?? true),
       provider: data?.provider,
+      reason: data?.reason,
       error: data?.error || (!res.ok ? `Unable to dispatch verification code (HTTP ${res.status}).` : undefined),
     };
   } catch (err: any) {
     return {
       sent: false,
-      configured: false,
+      configured: true,
+      networkError: true,
       error: err?.message || 'Network error while requesting email verification.',
     };
   }
