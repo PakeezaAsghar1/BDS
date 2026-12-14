@@ -79,15 +79,19 @@ export async function sendTransactionalEmail(
   }
 }
 
+const passwordResetChallengeTokens = new Map<string, string>();
+const emailVerificationChallengeTokens = new Map<string, string>();
+
 export async function requestPasswordResetCode(
   email: string,
   recipientName?: string
 ): Promise<{ sent: boolean; error?: string }> {
   try {
+    const cleanEmail = email.trim().toLowerCase();
     const res = await fetch(apiUrl('/api/auth/password-reset/request'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), recipientName }),
+      body: JSON.stringify({ email: cleanEmail, recipientName }),
     });
     if (res.status === 404) {
       return { sent: false, error: STATIC_BACKEND_404_MESSAGE };
@@ -98,6 +102,9 @@ export async function requestPasswordResetCode(
         sent: false,
         error: data?.reason || data?.error || `Unable to dispatch reset code (HTTP ${res.status}).`,
       };
+    }
+    if (typeof data?.challengeToken === 'string' && data.challengeToken) {
+      passwordResetChallengeTokens.set(cleanEmail, data.challengeToken);
     }
     return { sent: true };
   } catch (err: any) {
@@ -113,10 +120,16 @@ export async function verifyPasswordResetCode(
   code: string
 ): Promise<{ verified: boolean; error?: string }> {
   try {
+    const cleanEmail = email.trim().toLowerCase();
+    const challengeToken = passwordResetChallengeTokens.get(cleanEmail);
     const res = await fetch(apiUrl('/api/auth/password-reset/verify'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), code: code.trim() }),
+      body: JSON.stringify({
+        email: cleanEmail,
+        code: code.trim(),
+        ...(challengeToken ? { challengeToken } : {}),
+      }),
     });
     if (res.status === 404) {
       return { verified: false, error: STATIC_BACKEND_404_MESSAGE };
@@ -128,6 +141,7 @@ export async function verifyPasswordResetCode(
         error: data?.error || `Verification failed (HTTP ${res.status}).`,
       };
     }
+    passwordResetChallengeTokens.delete(cleanEmail);
     return { verified: true };
   } catch (err: any) {
     return {
@@ -142,10 +156,11 @@ export async function requestDonorEmailVerificationCode(
   recipientName?: string
 ): Promise<EmailSendResult> {
   try {
+    const cleanEmail = email.trim().toLowerCase();
     const res = await fetch(apiUrl('/api/auth/email-verification/request'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), recipientName }),
+      body: JSON.stringify({ email: cleanEmail, recipientName }),
     });
     if (res.status === 404) {
       return {
@@ -157,6 +172,9 @@ export async function requestDonorEmailVerificationCode(
       };
     }
     const data = await res.json().catch(() => ({}));
+    if (typeof data?.challengeToken === 'string' && data.challengeToken) {
+      emailVerificationChallengeTokens.set(cleanEmail, data.challengeToken);
+    }
     return {
       sent: Boolean(data?.sent),
       configured: Boolean(data?.configured ?? true),
@@ -179,10 +197,16 @@ export async function verifyDonorEmailCode(
   code: string
 ): Promise<{ verified: boolean; error?: string }> {
   try {
+    const cleanEmail = email.trim().toLowerCase();
+    const challengeToken = emailVerificationChallengeTokens.get(cleanEmail);
     const res = await fetch(apiUrl('/api/auth/email-verification/verify'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), code: code.trim() }),
+      body: JSON.stringify({
+        email: cleanEmail,
+        code: code.trim(),
+        ...(challengeToken ? { challengeToken } : {}),
+      }),
     });
     if (res.status === 404) {
       return { verified: false, error: STATIC_BACKEND_404_MESSAGE };
@@ -194,6 +218,7 @@ export async function verifyDonorEmailCode(
         error: data?.error || `Verification failed (HTTP ${res.status}).`,
       };
     }
+    emailVerificationChallengeTokens.delete(cleanEmail);
     return { verified: true };
   } catch (err: any) {
     return {
