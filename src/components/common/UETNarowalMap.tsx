@@ -124,7 +124,9 @@ export const UETNarowalMap: React.FC = () => {
             </div>
             <div>
               <div className="font-bold text-slate-800">Narowal Coordinator</div>
-              <div className="text-slate-500 text-[11px] mt-0.5">desk.narowal@bdsuet.org • +92 300 8472910</div>
+              <div className="text-slate-500 text-[11px] mt-0.5 leading-relaxed">
+                bdssuet@gmail.com • +92 340 3300032 • +92 313 4129250 • +92 325 9782399
+              </div>
             </div>
           </div>
         </div>
@@ -233,7 +235,7 @@ export const UETNarowalMap: React.FC = () => {
                     </a>
                     <span className="text-slate-300">•</span>
                     <a
-                      href="tel:+923008472910"
+                      href="tel:+923403300032"
                       className="text-xs font-bold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1"
                     >
                       <PhoneCall className="w-3 h-3 text-red-600" />
@@ -277,7 +279,9 @@ export const UETNarowalMap: React.FC = () => {
           </div>
           <div>
             <div className="font-bold text-slate-800">Narowal Coordinator</div>
-            <div className="text-slate-500 text-[11px] mt-0.5">desk.narowal@bdsuet.org • +92 300 8472910</div>
+            <div className="text-slate-500 text-[11px] mt-0.5 leading-relaxed">
+              bdssuet@gmail.com • +92 340 3300032 • +92 313 4129250 • +92 325 9782399
+            </div>
           </div>
         </div>
       </div>

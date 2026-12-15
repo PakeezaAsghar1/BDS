@@ -292,7 +292,7 @@ export const DonorDashboard: React.FC = () => {
             <div className="text-xs space-y-1">
               <span className="font-bold text-slate-900 block">Request Account Reactivation</span>
               <p className="text-slate-600">
-                Contact the BDS UET Narowal Executive Desk at <strong className="text-[#C62828] font-mono">+92 312 9901842</strong> or email{' '}
+                Contact the BDS UET Narowal Executive Desk at <strong className="text-[#C62828] font-mono">+92 340 3300032</strong> or email{' '}
                 <span className="font-mono text-slate-700">bdssuet@gmail.com</span> to restore active donor privileges.
               </p>
             </div>
@@ -491,7 +491,7 @@ export const DonorDashboard: React.FC = () => {
             <div className="text-xs space-y-1">
               <span className="font-bold text-slate-900 block">Need urgent verification for an emergency blood match?</span>
               <p className="text-slate-600">
-                Contact the BDS UET Narowal Executive Desk directly at <strong className="text-[#C62828] font-mono">+92 312 9901842</strong> or email <span className="font-mono text-slate-700">blooddonorsociety@uet.edu.pk</span>.
+                Contact the BDS UET Narowal Executive Desk directly at <strong className="text-[#C62828] font-mono">+92 340 3300032</strong> or email <span className="font-mono text-slate-700">bdssuet@gmail.com</span>.
               </p>
             </div>
           </div>
@@ -566,7 +566,7 @@ export const DonorDashboard: React.FC = () => {
             <div className="text-xs space-y-1">
               <span className="font-bold text-slate-900 block">Questions or Medical Appeal?</span>
               <p className="text-slate-600">
-                Visit the BDS Health & Volunteer Desk at <strong>UET Narowal Health Center</strong> or contact the President / Medical Coordinator at <strong className="text-[#C62828] font-mono">+92 312 9901842</strong>.
+                Visit the BDS Health & Volunteer Desk at <strong>UET Narowal Health Center</strong> or contact the President / Medical Coordinator at <strong className="text-[#C62828] font-mono">+92 340 3300032</strong>.
               </p>
             </div>
           </div>

@@ -33,12 +33,12 @@ export const EmergencyBanner: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <a
-            href="tel:+923008472910"
+            href="tel:+923403300032"
             className="inline-flex items-center gap-1 text-white hover:text-amber-200 font-semibold transition-colors"
             id="emergency-phone-link"
           >
             <PhoneCall className="w-3.5 h-3.5" />
-            <span>0300-8472910</span>
+            <span>+92 340 3300032</span>
           </a>
           <button
             onClick={() => navigate('emergency-request')}

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   X,
   Sparkles,
@@ -24,6 +24,9 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { Campaign } from '../../types';
+import { SupabaseDataService } from '../../services/supabaseService';
+import { isCampaignPast, getEffectiveCampaignStatus } from '../../utils/campaignUtils';
 
 // Mascot image uploaded by user (optimized WebP)
 const BOT_AVATAR = '/images/chatbot/bds-assistant-avatar.webp';
@@ -49,10 +52,60 @@ export interface ChatQuestionItem {
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
+  questionId?: string;
   content: string;
   timestamp: string;
   actionButton?: ActionButton;
   suggestedFollowUps?: string[];
+}
+
+function formatCampaignDate(dateStr?: string): string {
+  if (!dateStr) return 'TBA';
+  const normalized = dateStr.trim().slice(0, 10);
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(normalized)
+    ? new Date(`${normalized}T00:00:00`)
+    : new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function buildUpcomingEventsMarkdown(campaignsList: Campaign[]): string {
+  const upcoming = campaignsList
+    .filter((camp) => !isCampaignPast(camp))
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+  if (upcoming.length === 0) {
+    return `**Upcoming BDS UET Narowal Blood Drives & Events**
+
+There are currently no upcoming blood drives scheduled at this moment.
+
+- Check the **Events** page for past drive outcomes and updates
+- Register on our **Donate** page to stay on our 24/7 emergency standby roster`;
+  }
+
+  const header = `**Upcoming BDS UET Narowal Blood Drives & Events**
+
+We currently have **${upcoming.length}** upcoming ${upcoming.length === 1 ? 'event' : 'events'} scheduled:`;
+
+  const blocks = upcoming.map((camp, index) => {
+    const remainingSlots = Math.max(0, (camp.capacity || 0) - (camp.registeredCount || 0));
+    const effectiveStatus = getEffectiveCampaignStatus(camp);
+    const timings =
+      camp.startTime && camp.endTime
+        ? `${camp.startTime} – ${camp.endTime}`
+        : camp.startTime || camp.endTime || 'TBA';
+    return `${index + 1}. **${camp.title}** (${effectiveStatus})
+- **Date**: ${formatCampaignDate(camp.date)}
+- **Timings**: ${timings}
+- **Venue**: ${camp.venue || camp.campus || 'UET Narowal'}
+- **Slots**: ${remainingSlots} of ${camp.capacity} slots available`;
+  });
+
+  return `${header}\n\n${blocks.join('\n\n')}\n\nYou can reserve your preferred time slot and view full details on our **Events** page.`;
 }
 
 // Curated verified knowledge base for BDS UET Narowal
@@ -94,29 +147,7 @@ Ready to save lives? Click the button below to register on our **Donate** page.`
     question: 'What are the upcoming blood camps and events?',
     shortLabel: 'Upcoming Events & Camps',
     iconName: 'Calendar',
-    answerMarkdown: `**Upcoming BDS UET Narowal Blood Drives & Events**
-
-We have three upcoming life-saving campaigns scheduled on campus:
-
-1. **Blood Drive**
-   - **Date**: 25th Nov 2026
-   - **Timings**: 12:00 to 1:00 PM
-   - **Venue**: CS Department, UET Narowal
-   - **Slots**: 300 slots available
-
-2. **Thalassemia & Diseases Free UET**
-   - **Date**: 7th December 2026
-   - **Timings**: 12:00 to 1:00 PM
-   - **Venue**: Signature, UET Narowal
-   - **Slots**: 200 slots available
-
-3. **Teach to transform**
-   - **Date**: 19th Dec 2026
-   - **Timings**: 12:00 to 1:00 PM
-   - **Venue**: Al Bruni Hall, UET Narowal
-   - **Slots**: 200 slots available
-
-You can reserve your preferred time slot and view full details on our **Events** page.`,
+    answerMarkdown: `**Upcoming BDS UET Narowal Blood Drives & Events**\n\nLoading the latest scheduled blood drives and campus events...`,
     actionButton: {
       label: 'Go to Events Page & Reserve Slot',
       page: 'campaigns',
@@ -133,10 +164,10 @@ You can reserve your preferred time slot and view full details on our **Events**
     iconName: 'AlertTriangle',
     answerMarkdown: `**Emergency Blood Request Protocol in Narowal**
 
-If a patient urgently requires blood at DHQ Hospital Narowal, Christian Hospital, Sughra Shafi Hospital, or any nearby clinic:
+If a patient urgently requires blood at DHQ Narowal, Alshifa Hospital, Sahara Medical Complex, or any nearby clinic:
 
 - **Fast Dispatch**: BDS coordinators alert registered campus and city donors within **15 to 30 minutes**
-- **24/7 BDS Volunteer Hotline**: **+92 312 9901842** or **+92 300 1234567**
+- **24/7 BDS Volunteer Hotline**: **+92 340 3300032**, **+92 313 4129250**, or **+92 325 9782399**
 - **Life-Threatening Trauma**: Please dial **Rescue 1122** immediately alongside your request
 - **Information Needed**: Patient name, hospital name & ward number, exact blood group, required units, and attendant phone number
 
@@ -237,10 +268,9 @@ Submit your application today through our **Volunteers** page!`,
 Our volunteer coordinators are on standby 24 hours a day, 7 days a week:
 
 - **Campus Office**: Student Affairs Center / BDS Desk, UET Narowal Campus, Muridke-Narowal Road, Narowal.
-- **24/7 Helpline & WhatsApp**: **+92 312 9901842** / **+92 300 1234567**
-- **Official Email**: \`bds@narowal.uet.edu.pk\`
-- **Emergency Hours**: Open 24/7 for urgent hospital blood requests in Narowal district.
-- **General Inquiries**: Mon–Fri 09:00 AM – 05:00 PM.
+- **24/7 Helpline & WhatsApp**: **+92 340 3300032** / **+92 313 4129250** / **+92 325 9782399**
+- **Official Email**: \`bdssuet@gmail.com\`
+- **Working & Emergency Hours**: Monday to Sunday (Whole Week), **24 hours** — active 24/7 for urgent hospital blood requests and general inquiries in Narowal district.
 
 You can also send a direct inquiry or view our campus location on our **Contact** page.`,
     actionButton: {
@@ -304,7 +334,7 @@ const CATEGORIES = [
 ];
 
 export const Chatbot: React.FC = () => {
-  const { navigate, showToast, currentPage } = useApp();
+  const { navigate, showToast, currentPage, campaigns } = useApp();
 
   // Do not render AI chatbot on donor, team, or admin dashboard pages
   const isDashboardPage =
@@ -323,9 +353,58 @@ export const Chatbot: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_WELCOME]);
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loadingLabel, setLoadingLabel] = useState<string>('Fetching verified clinical answer...');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [liveCampaigns, setLiveCampaigns] = useState<Campaign[]>(campaigns);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Sync liveCampaigns whenever AppContext campaigns update via Supabase Realtime or admin actions
+  useEffect(() => {
+    setLiveCampaigns(campaigns);
+  }, [campaigns]);
+
+  // Fetch fresh events from Supabase whenever the chatbot is opened
+  useEffect(() => {
+    if (!isOpen || isMinimized) return;
+    let active = true;
+    SupabaseDataService.getCampaigns()
+      .then((remote) => {
+        if (active && Array.isArray(remote)) {
+          setLiveCampaigns(remote);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isMinimized]);
+
+  // Keep any already-displayed upcoming-events answers updated in real time
+  useEffect(() => {
+    const freshMarkdown = buildUpcomingEventsMarkdown(liveCampaigns);
+    setMessages((prev) => {
+      let changed = false;
+      const next = prev.map((msg) => {
+        if (msg.role === 'assistant' && msg.questionId === 'upcoming-events' && msg.content !== freshMarkdown) {
+          changed = true;
+          return { ...msg, content: freshMarkdown };
+        }
+        return msg;
+      });
+      return changed ? next : prev;
+    });
+  }, [liveCampaigns]);
+
+  const curatedQuestions = useMemo(
+    () =>
+      CURATED_QUESTIONS.map((q) =>
+        q.id === 'upcoming-events'
+          ? { ...q, answerMarkdown: buildUpcomingEventsMarkdown(liveCampaigns) }
+          : q
+      ),
+    [liveCampaigns]
+  );
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -337,7 +416,7 @@ export const Chatbot: React.FC = () => {
     }
   }, [messages, isOpen, isMinimized, isLoading]);
 
-  const handleSelectQuestion = (questionItem: ChatQuestionItem) => {
+  const handleSelectQuestion = async (questionItem: ChatQuestionItem) => {
     if (isLoading) return;
 
     const userMessage: ChatMessage = {
@@ -349,12 +428,47 @@ export const Chatbot: React.FC = () => {
 
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
+    setLoadingLabel(
+      questionItem.id === 'upcoming-events'
+        ? 'Fetching live upcoming events from database...'
+        : 'Fetching verified clinical answer...'
+    );
+
+    if (questionItem.id === 'upcoming-events') {
+      let activeList = liveCampaigns;
+      try {
+        const remote = await Promise.race<Campaign[] | null>([
+          SupabaseDataService.getCampaigns(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+        ]);
+        if (Array.isArray(remote)) {
+          activeList = remote;
+          setLiveCampaigns(remote);
+        }
+      } catch {
+        // Fallback to liveCampaigns from AppContext
+      }
+
+      const assistantMessage: ChatMessage = {
+        id: `bot-${Date.now()}`,
+        role: 'assistant',
+        questionId: 'upcoming-events',
+        content: buildUpcomingEventsMarkdown(activeList),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        actionButton: questionItem.actionButton,
+        suggestedFollowUps: questionItem.suggestedFollowUps,
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+      setIsLoading(false);
+      return;
+    }
 
     // Simulate natural thinking/answering latency (350ms)
     setTimeout(() => {
       const assistantMessage: ChatMessage = {
         id: `bot-${Date.now()}`,
         role: 'assistant',
+        questionId: questionItem.id,
         content: questionItem.answerMarkdown,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         actionButton: questionItem.actionButton,
@@ -367,18 +481,17 @@ export const Chatbot: React.FC = () => {
   };
 
   const handleFollowUpClick = (questionText: string) => {
-    const matched = CURATED_QUESTIONS.find(
+    const matched = curatedQuestions.find(
       (q) => q.question.toLowerCase() === questionText.toLowerCase() || q.shortLabel.toLowerCase() === questionText.toLowerCase()
     );
     if (matched) {
-      handleSelectQuestion(matched);
+      void handleSelectQuestion(matched);
     } else {
-      // Find closest
-      const partial = CURATED_QUESTIONS.find(
+      const partial = curatedQuestions.find(
         (q) => q.question.toLowerCase().includes(questionText.toLowerCase().slice(0, 10))
       );
       if (partial) {
-        handleSelectQuestion(partial);
+        void handleSelectQuestion(partial);
       }
     }
   };
@@ -403,8 +516,8 @@ export const Chatbot: React.FC = () => {
 
   // Filter questions by active category
   const filteredQuestions = activeCategory === 'all'
-    ? CURATED_QUESTIONS
-    : CURATED_QUESTIONS.filter((q) => q.category === activeCategory);
+    ? curatedQuestions
+    : curatedQuestions.filter((q) => q.category === activeCategory);
 
   // Formatter for rich markdown elements
   const renderFormattedText = (content: string) => {
@@ -734,7 +847,7 @@ export const Chatbot: React.FC = () => {
                         <span className="w-2 h-2 rounded-full bg-red-500 animate-bounce [animation-delay:0.15s]" />
                         <span className="w-2 h-2 rounded-full bg-red-500 animate-bounce [animation-delay:0.3s]" />
                         <span className="text-xs text-slate-400 font-medium ml-1.5">
-                          Fetching verified clinical answer...
+                          {loadingLabel}
                         </span>
                       </div>
                     </div>
@@ -806,7 +919,7 @@ export const Chatbot: React.FC = () => {
                     <span>Freeform typing restricted for clinical accuracy</span>
                   </span>
                   <a
-                    href="tel:+923129901842"
+                    href="tel:+923403300032"
                     className="hover:text-red-600 font-medium flex items-center gap-1 text-slate-500 transition-colors"
                   >
                     <PhoneCall className="w-2.5 h-2.5 text-red-600" />

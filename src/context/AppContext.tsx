@@ -312,7 +312,7 @@ const STORAGE_KEYS = {
   GALLERY_ITEMS: 'bds_uet_gallery_items_v1',
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
   GALLERY_SUBMISSIONS: 'bds_uet_gallery_submissions_v1',
-  CORE_TEAM: 'bds_uet_core_team_v13',
+  CORE_TEAM: 'bds_uet_core_team_v14',
 };
 
 const mergeGallerySubmissions = (
@@ -889,7 +889,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
     try {
       const parsed: Campaign[] = JSON.parse(saved);
-      const initialMap = new Map(INITIAL_CAMPAIGNS.map((c) => [c.id, c]));
       const sanitized = parsed
         .filter((c) => {
           // Drop any old demo campaign ids or deprecated slugs
@@ -918,21 +917,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           return true;
         })
         .map((c) => {
-          // Sync canonical events with up-to-date definitions
-          if (initialMap.has(c.id)) {
-            return initialMap.get(c.id)!;
-          }
           if (c.featuredImage?.includes('unsplash.com')) {
             return { ...c, featuredImage: '/images/events/blood-drive-cs-dept-2026.jpeg' };
           }
           return c;
         });
 
-      const existingIds = new Set(sanitized.map((c) => c.id));
-      const missingInitial = INITIAL_CAMPAIGNS.filter((c) => !existingIds.has(c.id));
-      const finalCampaigns = missingInitial.length > 0 ? [...sanitized, ...missingInitial] : sanitized;
-      localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(finalCampaigns));
-      return finalCampaigns;
+      localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(sanitized));
+      return sanitized;
     } catch {
       localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(INITIAL_CAMPAIGNS));
       return INITIAL_CAMPAIGNS;
@@ -1215,12 +1207,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
 
   const [coreTeamMembers, setCoreTeamMembers] = useState<CoreTeamMember[]>(() => {
-    const savedV13 = localStorage.getItem(STORAGE_KEYS.CORE_TEAM);
-    if (savedV13) {
+    const savedV14 = localStorage.getItem(STORAGE_KEYS.CORE_TEAM);
+    if (savedV14) {
       try {
-        const parsed = JSON.parse(savedV13);
+        const parsed = JSON.parse(savedV14);
         if (Array.isArray(parsed)) {
-          return parsed.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string');
+          const valid = parsed.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string');
+          if (valid.length > 0) {
+            const defaultPhotoById = new Map(
+              INITIAL_CORE_TEAM_MEMBERS.filter((m) => m.photo).map((m) => [m.id, m.photo])
+            );
+            return valid.map((m) => ({
+              ...m,
+              photo: m.photo || defaultPhotoById.get(m.id) || '',
+            }));
+          }
         }
       } catch {
         return INITIAL_CORE_TEAM_MEMBERS;
@@ -1228,6 +1229,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     const legacyRaw =
+      localStorage.getItem('bds_uet_core_team_v13') ||
       localStorage.getItem('bds_uet_core_team_v12') ||
       localStorage.getItem('bds_uet_core_team_v11') ||
       localStorage.getItem('bds_uet_core_team_v10') ||
@@ -1251,134 +1253,51 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           'mahnoor-asif': 'umer-amjad',
           'farhan-ali': 'muhammad-hamza',
         };
-        const initialById = new Map(INITIAL_CORE_TEAM_MEMBERS.map((m) => [m.id, m]));
+        const placeholderWingIds = new Set([
+          'wing1-member-1',
+          'wing1-member-2',
+          'wing1-member-3',
+          'wing2-member-1',
+          'wing2-member-2',
+          'wing2-member-3',
+          'wing3-member-1',
+          'wing3-member-2',
+          'wing3-member-3',
+          'zainab-fatima',
+          'usama-raza',
+        ]);
 
-        const migrated = parsed
-          .filter(
-            (m) =>
-              m &&
-              typeof m.id === 'string' &&
-              typeof m.name === 'string' &&
-              m.id !== 'zainab-fatima' &&
-              m.id !== 'usama-raza'
-          )
-          .map((m: CoreTeamMember) => {
-            if (m.id === 'narien-amina') {
-              return {
-                ...m,
-                name: m.name === 'Narien Amina' ? 'Narien Amna' : m.name,
-                department:
-                  !m.department || m.department === 'BDS UET Narowal'
-                    ? 'Bio-Medical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'BDS Executive Leadership' ? 'Session 2024' : m.session,
-              };
-            }
-            if (m.id === 'rana-arham') {
-              return {
-                ...m,
-                photo: m.photo || '/assets/aistudio/Rana_Arham_59c2d5b2.jpg',
-                department:
-                  !m.department || m.department === 'BDS UET Narowal'
-                    ? 'Mechanical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'BDS Executive Leadership' ? 'Session 2024' : m.session,
-              };
-            }
-            if (m.id === 'ehsan-elahi') {
-              return {
-                ...m,
-                photo: m.photo || '/assets/aistudio/Ehsan_Elahi_3e070818.jpg',
-                department:
-                  !m.department || m.department === 'BDS UET Narowal'
-                    ? 'Computer Science'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'BDS Executive Leadership' ? 'Session 2024' : m.session,
-              };
-            }
-            if (m.id === 'ayesha-tariq' && m.name === 'Ayesha Tariq') {
-              return { ...m, name: 'Areeb Jawad' };
-            }
-            if (m.id === 'mian-hamid-zahid') {
-              return {
-                ...m,
-                department:
-                  !m.department || m.department === 'Department of Electrical Engineering'
-                    ? 'Bio-Medical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'Session 2022-2026' ? 'Session 2024' : m.session,
-              };
-            }
-            if (m.id === 'ali-sher') {
-              return {
-                ...m,
-                department:
-                  !m.department || m.department === 'Department of Mechanical Engineering'
-                    ? 'Mechanical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'Session 2022-2026' ? 'Session 2023' : m.session,
-              };
-            }
-            if (m.id === 'bilal-ahmed') {
-              return {
-                ...m,
-                photo: m.photo || '/assets/aistudio/Ali_Raza_3a329409.jpg',
-                department:
-                  !m.department || m.department === 'Department of Civil Engineering'
-                    ? 'Mechanical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'Session 2022-2026' ? 'Session 2024' : m.session,
-              };
-            }
-            if (m.id === 'rai-ehsan-ali' || m.id === 'faizan-abbas') {
-              return {
-                ...m,
-                photo:
-                  m.id === 'rai-ehsan-ali'
-                    ? m.photo || '/assets/aistudio/Rai_Ehsan_Ali_5d11567a.jpg'
-                    : m.photo || '/assets/aistudio/Faizan_Abbas_10ef060a.jpg',
-                department:
-                  !m.department || m.department === 'BDS UET Narowal'
-                    ? 'Mechanical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'BDS Executive Cabinet' ? 'Session 2024' : m.session,
-              };
-            }
-            if (m.id === 'umer-amjad' || m.id === 'muhammad-hamza') {
-              return {
-                ...m,
-                photo:
-                  m.id === 'umer-amjad'
-                    ? m.photo || '/assets/aistudio/Umer_Amjad_a6ea4798.jpg'
-                    : m.photo || '/assets/aistudio/Muhammad_Hamza_22e4e8cb.jpg',
-                department:
-                  !m.department || m.department === 'BDS UET Narowal'
-                    ? 'Mechanical Engineering'
-                    : m.department,
-                session:
-                  !m.session || m.session === 'BDS BMT Directorate' ? 'Session 2025' : m.session,
-              };
-            }
-            const targetId = slotRemap[m.id];
-            if (targetId && initialById.has(targetId)) {
-              const target = initialById.get(targetId)!;
-              return { ...target, photo: m.photo || target.photo };
-            }
-            return m;
-          });
+        const storedById = new Map<string, CoreTeamMember>();
+        const customExtras: CoreTeamMember[] = [];
+        const canonicalIds = new Set(INITIAL_CORE_TEAM_MEMBERS.map((m) => m.id));
 
-        const existingIds = new Set(migrated.map((m) => m.id));
-        const missingNewWing = INITIAL_CORE_TEAM_MEMBERS.filter(
-          (m) => (m.section === 'operations' || m.section === 'outreach') && !existingIds.has(m.id)
-        );
-        return [...migrated, ...missingNewWing];
+        for (const rawItem of parsed) {
+          if (!rawItem || typeof rawItem.id !== 'string' || typeof rawItem.name !== 'string') continue;
+          if (placeholderWingIds.has(rawItem.id)) continue;
+          const mappedId = slotRemap[rawItem.id] || rawItem.id;
+          if (canonicalIds.has(mappedId)) {
+            storedById.set(mappedId, rawItem);
+          } else {
+            customExtras.push(rawItem);
+          }
+        }
+
+        const migratedCanonical = INITIAL_CORE_TEAM_MEMBERS.map((canonical) => {
+          const prev = storedById.get(canonical.id);
+          if (!prev) return canonical;
+          return {
+            ...canonical,
+            photo: prev.photo || canonical.photo,
+            bio: prev.bio || canonical.bio,
+            email: prev.email || canonical.email,
+            phone: prev.phone || canonical.phone,
+            linkedin: prev.linkedin || canonical.linkedin,
+            instagram: prev.instagram || canonical.instagram,
+            twitter: prev.twitter || canonical.twitter,
+          };
+        });
+
+        return [...migratedCanonical, ...customExtras];
       }
       return INITIAL_CORE_TEAM_MEMBERS;
     } catch {
@@ -2137,25 +2056,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             }
           }
 
-          // Push canonical updates to Supabase
-          for (const canonical of INITIAL_CAMPAIGNS) {
-            SupabaseDataService.saveCampaign(canonical).catch(() => {});
-          }
-
-          const validRemoteNonCanonical = remoteCampaigns
-            .filter(
-              (c) =>
-                !deprecatedIds.has(c.id) &&
-                !deprecatedSlugs.has(c.slug) &&
-                !canonicalMap.has(c.id)
-            )
+          const syncedCampaigns = remoteCampaigns
+            .filter((c) => !deprecatedIds.has(c.id) && !deprecatedSlugs.has(c.slug))
             .map((c) =>
               c.featuredImage?.includes('unsplash.com')
                 ? { ...c, featuredImage: '/images/events/blood-drive-cs-dept-2026.jpeg' }
                 : c
             );
 
-          const syncedCampaigns = [...INITIAL_CAMPAIGNS, ...validRemoteNonCanonical];
           setCampaigns(syncedCampaigns);
           localStorage.setItem(STORAGE_KEYS.CAMPAIGNS, JSON.stringify(syncedCampaigns));
         } else if (remoteCampaigns) {

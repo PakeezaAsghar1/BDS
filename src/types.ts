@@ -352,7 +352,15 @@ export interface AuditLog {
   ipAddress?: string;
 }
 
-export type CoreTeamSection = 'leadership' | 'core' | 'secretariat' | 'operations' | 'outreach';
+export type CoreTeamSection =
+  | 'leadership'
+  | 'core'
+  | 'secretariat'
+  | 'operations'
+  | 'outreach'
+  | 'wing-1'
+  | 'wing-2'
+  | 'wing-3';
 
 export interface CoreTeamMember {
   id: string;

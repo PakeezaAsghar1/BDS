@@ -563,6 +563,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
   // Active navigation tab
   const [activeTab, setActiveTab] = useState<TeamTab>('overview');
+  const [settingsSection, setSettingsSection] = useState<'all' | 'profile' | 'supabase' | 'preferences'>('all');
+  const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
@@ -2002,6 +2004,12 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
         ? 'Media Secretary'
         : defaultSection === 'outreach'
         ? 'Director BMT'
+        : defaultSection === 'wing-1'
+        ? 'Operations Lead'
+        : defaultSection === 'wing-2'
+        ? 'Emergency Lead'
+        : defaultSection === 'wing-3'
+        ? 'Outreach Lead'
         : 'Director Operations'
     );
     setCoreSection(defaultSection);
@@ -2416,132 +2424,399 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     const bg = requestInfo?.bloodGroup || 'Blood';
     const hosp = requestInfo?.hospital || 'DHQ Hospital Narowal';
     const units = requestInfo?.units || 1;
-    const message = `Assalam-o-Alaikum! BDS UET Narowal Emergency Dispatch Desk here. Critical requirement for ${bg} blood at ${hosp} (${units} units). Are you available to donate today? Please reply ASAP or call our emergency desk at +92 312 9901842. Case ID: ${requestInfo?.code || 'BDS-EMERGENCY'}`;
+    const message = `Assalam-o-Alaikum! BDS UET Narowal Emergency Dispatch Desk here. Critical requirement for ${bg} blood at ${hosp} (${units} units). Are you available to donate today? Please reply ASAP or call our emergency desk at +92 340 3300032. Case ID: ${requestInfo?.code || 'BDS-EMERGENCY'}`;
     return `https://wa.me/${cleanPhone.startsWith('92') ? cleanPhone : '92' + cleanPhone.replace(/^0/, '')}?text=${encodeURIComponent(
       message
     )}`;
   };
 
-  // Exact 14 navigation items requested by the user
-  const navItems = [
-    { id: 'overview' as TeamTab, label: 'Overview', icon: LayoutDashboard },
+  const toggleNavGroup = (groupId: string) => {
+    setExpandedNavGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
+  };
+
+  const unreadNotifCountsByTab = useMemo(() => {
+    const counts: Partial<Record<TeamTab, number>> = {};
+    for (const n of notifications || []) {
+      if (n.read) continue;
+      const meta = getNotificationMeta(n);
+      counts[meta.tab] = (counts[meta.tab] || 0) + 1;
+    }
+    return counts;
+  }, [notifications]);
+
+  interface SidebarNavItem {
+    id: TeamTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+    badgeColor?: string;
+    hasNotification?: boolean;
+  }
+
+  interface SidebarNavGroup {
+    id: string;
+    title: string;
+    icon: React.ComponentType<{ className?: string }>;
+    items: SidebarNavItem[];
+  }
+
+  const topNavItems: SidebarNavItem[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  ];
+
+  const navGroups: SidebarNavGroup[] = [
     {
-      id: 'donor-management' as TeamTab,
-      label: 'Donor management',
-      icon: SlidersHorizontal,
-      badge: donors.length > 0 ? donors.length : undefined,
+      id: 'donors-registry',
+      title: 'Donors & Registry',
+      icon: Users,
+      items: [
+        {
+          id: 'donor-management',
+          label: 'Donor management',
+          icon: SlidersHorizontal,
+          badge: donors.length > 0 ? donors.length : undefined,
+          hasNotification: (unreadNotifCountsByTab['donor-management'] || 0) > 0,
+        },
+        {
+          id: 'donor-verification',
+          label: 'Donor verification',
+          icon: UserCheck,
+          badge:
+            pendingDonors.length > 0
+              ? pendingDonors.length
+              : unreadNotifCountsByTab['donor-verification'] || undefined,
+          badgeColor: 'bg-amber-500 text-white',
+          hasNotification:
+            pendingDonors.length > 0 || (unreadNotifCountsByTab['donor-verification'] || 0) > 0,
+        },
+        {
+          id: 'donors-directory',
+          label: 'Donors Directory',
+          icon: Users,
+          badge: unreadNotifCountsByTab['donors-directory'] || undefined,
+          hasNotification: (unreadNotifCountsByTab['donors-directory'] || 0) > 0,
+        },
+      ],
     },
     {
-      id: 'donor-verification' as TeamTab,
-      label: 'Donor verification',
-      icon: UserCheck,
-      badge: pendingDonors.length > 0 ? pendingDonors.length : undefined,
-      badgeColor: 'bg-amber-500 text-white',
-    },
-    {
-      id: 'requests' as TeamTab,
-      label: 'Blood Requests',
+      id: 'requests-dispatch',
+      title: 'Requests & Dispatch',
       icon: Droplet,
-      badge: activeRequests.length > 0 ? activeRequests.length : undefined,
-      badgeColor: criticalRequests.length > 0 ? 'bg-red-600 text-white' : undefined,
+      items: [
+        {
+          id: 'requests',
+          label: 'Blood Requests',
+          icon: Droplet,
+          badge:
+            activeRequests.length > 0
+              ? activeRequests.length
+              : unreadNotifCountsByTab['requests'] || undefined,
+          badgeColor:
+            criticalRequests.length > 0
+              ? 'bg-red-600 text-white'
+              : activeRequests.length > 0
+              ? 'bg-rose-600 text-white'
+              : undefined,
+          hasNotification:
+            activeRequests.length > 0 || (unreadNotifCountsByTab['requests'] || 0) > 0,
+        },
+        {
+          id: 'emergency-matching',
+          label: 'Emergency Matching',
+          icon: Activity,
+          badge:
+            criticalRequests.length > 0
+              ? criticalRequests.length
+              : unreadNotifCountsByTab['emergency-matching'] || undefined,
+          badgeColor: 'bg-red-600 text-white',
+          hasNotification:
+            criticalRequests.length > 0 ||
+            (unreadNotifCountsByTab['emergency-matching'] || 0) > 0,
+        },
+        {
+          id: 'donation-record',
+          label: 'Donation record',
+          icon: History,
+          badge: donationRecords.length > 0 ? donationRecords.length : undefined,
+          hasNotification: (unreadNotifCountsByTab['donation-record'] || 0) > 0,
+        },
+      ],
     },
     {
-      id: 'emergency-matching' as TeamTab,
-      label: 'Emergency Matching',
-      icon: Activity,
-    },
-    {
-      id: 'donors-directory' as TeamTab,
-      label: 'Donors Directory',
-      icon: Users,
-    },
-    {
-      id: 'donation-record' as TeamTab,
-      label: 'Donation record',
-      icon: History,
-      badge: donationRecords.length > 0 ? donationRecords.length : undefined,
-    },
-    {
-      id: 'drives' as TeamTab,
-      label: 'Blood Drives & Events',
+      id: 'drives-content',
+      title: 'Drives, Gallery & Guides',
       icon: Megaphone,
-      badge: campaigns.length > 0 ? campaigns.length : undefined,
+      items: [
+        {
+          id: 'drives',
+          label: 'Blood Drives & Events',
+          icon: Megaphone,
+          badge: campaigns.length > 0 ? campaigns.length : undefined,
+          hasNotification: (unreadNotifCountsByTab['drives'] || 0) > 0,
+        },
+        {
+          id: 'gallery-management',
+          label: 'Gallery Management',
+          icon: ImageIcon,
+          badge:
+            pendingGallerySubmissions.length > 0
+              ? pendingGallerySubmissions.length
+              : unreadNotifCountsByTab['gallery-management']
+              ? unreadNotifCountsByTab['gallery-management']
+              : galleryItems.length > 0
+              ? galleryItems.length
+              : undefined,
+          badgeColor:
+            pendingGallerySubmissions.length > 0 ||
+            (unreadNotifCountsByTab['gallery-management'] || 0) > 0
+              ? 'bg-amber-500 text-white'
+              : undefined,
+          hasNotification:
+            pendingGallerySubmissions.length > 0 ||
+            (unreadNotifCountsByTab['gallery-management'] || 0) > 0,
+        },
+        {
+          id: 'guide-approvals',
+          label: 'Guide (article) approval',
+          icon: BookOpen,
+          badge:
+            pendingArticles.length > 0
+              ? pendingArticles.length
+              : unreadNotifCountsByTab['guide-approvals'] || undefined,
+          badgeColor: 'bg-amber-500 text-white',
+          hasNotification:
+            pendingArticles.length > 0 || (unreadNotifCountsByTab['guide-approvals'] || 0) > 0,
+        },
+      ],
     },
     {
-      id: 'gallery-management' as TeamTab,
-      label: 'Gallery Management',
-      icon: ImageIcon,
-      badge:
-        pendingGallerySubmissions.length > 0
-          ? pendingGallerySubmissions.length
-          : galleryItems.length > 0
-          ? galleryItems.length
-          : undefined,
-      badgeColor:
-        pendingGallerySubmissions.length > 0 ? 'bg-amber-500 text-white' : undefined,
+      id: 'verifications-community',
+      title: 'Verifications & Community',
+      icon: HeartHandshake,
+      items: [
+        {
+          id: 'donation-verifications',
+          label: 'Donation Verifications',
+          icon: FileCheck,
+          badge:
+            pendingDonationRecords.length > 0
+              ? pendingDonationRecords.length
+              : unreadNotifCountsByTab['donation-verifications'] || undefined,
+          badgeColor: 'bg-amber-500 text-white',
+          hasNotification:
+            pendingDonationRecords.length > 0 ||
+            (unreadNotifCountsByTab['donation-verifications'] || 0) > 0,
+        },
+        {
+          id: 'volunteers',
+          label: 'Volunteer Team',
+          icon: HeartHandshake,
+          badge:
+            volunteerPendingCount > 0
+              ? volunteerPendingCount
+              : unreadNotifCountsByTab['volunteers'] || undefined,
+          badgeColor: 'bg-purple-600 text-white',
+          hasNotification:
+            volunteerPendingCount > 0 || (unreadNotifCountsByTab['volunteers'] || 0) > 0,
+        },
+        {
+          id: 'contact-inquiries',
+          label: 'Contact inquiries',
+          icon: Mail,
+          badge:
+            newContactMessagesCount > 0
+              ? newContactMessagesCount
+              : unreadNotifCountsByTab['contact-inquiries'] || undefined,
+          badgeColor: 'bg-red-600 text-white',
+          hasNotification:
+            newContactMessagesCount > 0 ||
+            (unreadNotifCountsByTab['contact-inquiries'] || 0) > 0,
+        },
+      ],
     },
     {
-      id: 'donation-verifications' as TeamTab,
-      label: 'Donation Verifications',
-      icon: FileCheck,
-      badge: pendingDonationRecords.length > 0 ? pendingDonationRecords.length : undefined,
-      badgeColor: 'bg-amber-500 text-white',
+      id: 'team-administration',
+      title: 'Team & Administration',
+      icon: Shield,
+      items: [
+        {
+          id: 'team-management',
+          label: 'Team management',
+          icon: Users,
+          badge:
+            isAdmin && pendingTeamAccounts.length > 0
+              ? pendingTeamAccounts.length
+              : unreadNotifCountsByTab['team-management']
+              ? unreadNotifCountsByTab['team-management']
+              : teamMembers.length > 0
+              ? teamMembers.length
+              : undefined,
+          badgeColor:
+            (isAdmin && pendingTeamAccounts.length > 0) ||
+            (unreadNotifCountsByTab['team-management'] || 0) > 0
+              ? 'bg-amber-500 text-white'
+              : undefined,
+          hasNotification:
+            (isAdmin && pendingTeamAccounts.length > 0) ||
+            (unreadNotifCountsByTab['team-management'] || 0) > 0,
+        },
+        ...(isAdmin
+          ? [
+              {
+                id: 'admin-management' as TeamTab,
+                label: 'Admin Management',
+                icon: Shield,
+                badge: admins.length > 0 ? admins.length : undefined,
+                hasNotification: (unreadNotifCountsByTab['admin-management'] || 0) > 0,
+              },
+            ]
+          : []),
+      ],
     },
-    { id: 'volunteers' as TeamTab, label: 'Volunteer Team', icon: HeartHandshake },
+  ];
+
+  const bottomNavItems: SidebarNavItem[] = [
     {
-      id: 'team-management' as TeamTab,
-      label: 'Team management',
-      icon: Users,
-      badge:
-        isAdmin && pendingTeamAccounts.length > 0
-          ? pendingTeamAccounts.length
-          : teamMembers.length > 0
-          ? teamMembers.length
-          : undefined,
-      badgeColor: isAdmin && pendingTeamAccounts.length > 0 ? 'bg-amber-500 text-white' : undefined,
-    },
-    ...(isAdmin
-      ? [
-          {
-            id: 'admin-management' as TeamTab,
-            label: 'Admin Management',
-            icon: Shield,
-            badge: admins.length > 0 ? admins.length : undefined,
-          },
-        ]
-      : []),
-    {
-      id: 'guide-approvals' as TeamTab,
-      label: 'Guide (article) approval',
-      icon: BookOpen,
-      badge: pendingArticles.length > 0 ? pendingArticles.length : undefined,
-      badgeColor: 'bg-amber-500 text-white',
-    },
-    {
-      id: 'contact-inquiries' as TeamTab,
-      label: 'Contact inquiries',
-      icon: Mail,
-      badge: newContactMessagesCount > 0 ? newContactMessagesCount : undefined,
-      badgeColor: 'bg-red-600 text-white',
-    },
-    {
-      id: 'notifications' as TeamTab,
+      id: 'notifications',
       label: 'Notifications',
       icon: Bell,
       badge: unreadNotificationCount > 0 ? unreadNotificationCount : undefined,
+      badgeColor: unreadNotificationCount > 0 ? 'bg-red-600 text-white' : undefined,
     },
-    {
-      id: 'profile' as TeamTab,
-      label: 'My Profile',
-      icon: User,
-    },
-    {
-      id: 'supabase-database' as TeamTab,
-      label: 'Supabase database',
-      icon: Database,
-    },
-    { id: 'settings' as TeamTab, label: 'Settings', icon: Settings },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
+
+  const renderSidebarNavContent = (isMobileDrawer = false) => {
+    const renderItemButton = (item: SidebarNavItem, nested = false, keyPrefix = '') => {
+      const Icon = item.icon;
+      const isActive = activeTab === item.id;
+      return (
+        <button
+          key={`${keyPrefix}${item.id}`}
+          type="button"
+          onClick={() => {
+            setActiveTab(item.id);
+            if (isMobileDrawer) setMobileMenuOpen(false);
+          }}
+          className={`w-full flex items-center justify-between ${
+            nested ? 'px-2.5 py-2 text-[11.5px]' : 'px-3 py-2.5 text-xs'
+          } rounded-xl font-bold transition-all text-left cursor-pointer ${
+            isActive
+              ? 'bg-red-50 text-[#C62828] border-r-4 border-[#C62828] shadow-2xs font-extrabold'
+              : item.hasNotification && !nested
+              ? 'bg-amber-50/70 text-slate-900 hover:bg-amber-100/70 border border-amber-200/70'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+          id={
+            isMobileDrawer
+              ? `team-mobile-nav-${keyPrefix}${item.id}`
+              : `team-sidebar-nav-${keyPrefix}${item.id}`
+          }
+        >
+          <div className="flex items-center gap-2.5 truncate mr-2 pointer-events-none">
+            <Icon
+              className={`w-4 h-4 shrink-0 ${
+                isActive
+                  ? 'text-[#C62828]'
+                  : item.hasNotification && !nested
+                  ? 'text-[#C62828]'
+                  : 'text-slate-400'
+              }`}
+            />
+            <span className="truncate">{item.label}</span>
+          </div>
+          {item.badge !== undefined && (
+            <span
+              className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full shrink-0 pointer-events-none ${
+                item.badgeColor || (isActive ? 'bg-[#C62828] text-white' : 'bg-red-100 text-[#7F1D1D]')
+              }`}
+            >
+              {item.badge}
+            </span>
+          )}
+        </button>
+      );
+    };
+
+    const surfacedNotificationItems = navGroups.flatMap((group) =>
+      group.items.filter((item) => item.hasNotification)
+    );
+
+    return (
+      <>
+        {topNavItems.map((item) => renderItemButton(item))}
+
+        {surfacedNotificationItems.length > 0 && (
+          <div className="pt-1 pb-1.5 space-y-1 border-b border-slate-100">
+            <div className="px-3 pt-1 pb-0.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+              <span>Active Notifications</span>
+              <span>{surfacedNotificationItems.length}</span>
+            </div>
+            {surfacedNotificationItems.map((item) => renderItemButton(item, false, 'alert-'))}
+          </div>
+        )}
+
+        <div className="space-y-1 pt-0.5">
+          {navGroups.map((group) => {
+            const GroupIcon = group.icon;
+            if (group.items.length === 1) {
+              return <div key={group.id}>{renderItemButton(group.items[0], false)}</div>;
+            }
+            const isExpanded = Boolean(expandedNavGroups[group.id]);
+            const hasActiveChild = group.items.some((item) => item.id === activeTab);
+
+            return (
+              <div key={group.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleNavGroup(group.id)}
+                  aria-expanded={isExpanded}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left cursor-pointer ${
+                    hasActiveChild
+                      ? 'bg-slate-100 text-slate-900 font-extrabold'
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                  id={isMobileDrawer ? `team-mobile-group-${group.id}` : `team-sidebar-group-${group.id}`}
+                >
+                  <div className="flex items-center gap-2.5 truncate mr-2 pointer-events-none">
+                    <GroupIcon
+                      className={`w-4 h-4 shrink-0 ${
+                        hasActiveChild ? 'text-[#C62828]' : 'text-slate-400'
+                      }`}
+                    />
+                    <span className="truncate">{group.title}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 pointer-events-none">
+                    <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded-md">
+                      {group.items.length}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                        isExpanded ? 'rotate-0 text-slate-700' : '-rotate-90'
+                      }`}
+                    />
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="pl-2.5 ml-3 border-l-2 border-slate-200/80 space-y-0.5 py-0.5">
+                    {group.items.map((item) => renderItemButton(item, true))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pt-1 border-t border-slate-100 space-y-1">
+          {bottomNavItems.map((item) => renderItemButton(item))}
+        </div>
+      </>
+    );
+  };
 
   // Enforce Admin verification & issued Team Coordinator ID before granting Team Portal access
   const matchedCoordinatorAccount =
@@ -2694,38 +2969,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
           </div>
         </div>
 
-        {/* 14 Navigation Items List */}
+        {/* Collapsible Grouped Navigation List */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Team coordinator navigation">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                  isActive
-                    ? 'bg-red-50 text-[#C62828] border-r-4 border-[#C62828] shadow-2xs font-extrabold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-                id={`team-sidebar-nav-${item.id}`}
-              >
-                <div className="flex items-center gap-2.5 truncate mr-2">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#C62828]' : 'text-slate-400'}`} />
-                  <span className="truncate">{item.label}</span>
-                </div>
-                {item.badge !== undefined && (
-                  <span
-                    className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full shrink-0 ${
-                      item.badgeColor || (isActive ? 'bg-[#C62828] text-white' : 'bg-red-100 text-[#7F1D1D]')
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {renderSidebarNavContent(false)}
         </nav>
 
         {/* Bottom Coordinator Profile Card & Logout */}
@@ -2787,34 +3033,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
             </div>
 
             <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                      isActive
-                        ? 'bg-red-50 text-[#C62828] border-r-4 border-[#C62828]'
-                        : 'text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 truncate mr-2">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#C62828]' : 'text-slate-400'}`} />
-                      <span className="truncate">{item.label}</span>
-                    </div>
-                    {item.badge !== undefined && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-red-100 text-[#7F1D1D] shrink-0">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+              {renderSidebarNavContent(true)}
             </nav>
 
             <div className="p-4 border-t border-slate-100 bg-slate-50">
@@ -3226,7 +3445,8 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   </div>
                   <button
                     onClick={() => {
-                      setActiveTab('profile');
+                      setActiveTab('settings');
+                      setSettingsSection('profile');
                       setUserDropdownOpen(false);
                     }}
                     className="w-full px-4 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
@@ -3237,6 +3457,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                   <button
                     onClick={() => {
                       setActiveTab('settings');
+                      setSettingsSection('all');
                       setUserDropdownOpen(false);
                     }}
                     className="w-full px-4 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
@@ -5934,6 +6155,18 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                         id: 'outreach' as const,
                         label: `BMT Directorate (${coreTeamMembers.filter((m) => m.section === 'outreach').length})`,
                       },
+                      {
+                        id: 'wing-1' as const,
+                        label: `Campus Ops Wing (${coreTeamMembers.filter((m) => m.section === 'wing-1').length})`,
+                      },
+                      {
+                        id: 'wing-2' as const,
+                        label: `Secretariat Wing (${coreTeamMembers.filter((m) => m.section === 'wing-2').length})`,
+                      },
+                      {
+                        id: 'wing-3' as const,
+                        label: `Donor Outreach (${coreTeamMembers.filter((m) => m.section === 'wing-3').length})`,
+                      },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -5990,6 +6223,12 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           ? { label: 'Media & Advisory', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
                           : member.section === 'outreach'
                           ? { label: 'BMT Directorate', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                          : member.section === 'wing-1'
+                          ? { label: 'Campus Ops Wing', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+                          : member.section === 'wing-2'
+                          ? { label: 'Secretariat Wing', cls: 'bg-purple-50 text-purple-700 border-purple-200' }
+                          : member.section === 'wing-3'
+                          ? { label: 'Donor Outreach', cls: 'bg-teal-50 text-teal-700 border-teal-200' }
                           : { label: 'Core Team', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
 
                       return (
@@ -8226,356 +8465,398 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
         )}
 
         {/* ========================================================
-            TAB 12: MY PROFILE (AUTHORITY TO UPDATE)
+            TAB 12: SETTINGS (MY PROFILE, SUPABASE DATABASE & PREFERENCES)
         ======================================================== */}
-        {activeTab === 'profile' && (
-          <div className="p-4 sm:p-8 space-y-6 max-w-4xl mx-auto w-full">
-            <div>
-              <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                <User className="w-6 h-6 text-[#C62828]" />
-                <span>My Profile</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Official coordinator identity, emergency hotline contact numbers, and campus dispatch station
-              </p>
+        {(activeTab === 'settings' || activeTab === 'profile' || activeTab === 'supabase-database') && (
+          <div className="p-4 sm:p-8 space-y-8 max-w-6xl mx-auto w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+              <div>
+                <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+                  <Settings className="w-6 h-6 text-[#C62828]" />
+                  <span>Settings</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Manage coordinator profile details, Supabase cloud database sync, and portal dispatch preferences
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all' as const, label: 'All Settings' },
+                  { id: 'profile' as const, label: 'My Profile' },
+                  { id: 'supabase' as const, label: 'Supabase Database' },
+                  { id: 'preferences' as const, label: 'Portal Preferences' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('settings');
+                      setSettingsSection(opt.id);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      settingsSection === opt.id
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <form onSubmit={handleSaveProfile} className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-[#C62828] text-white font-black text-2xl flex items-center justify-center shadow-md shadow-red-500/20">
-                    {profileName.charAt(0)}
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-extrabold text-slate-900">{profileName}</h3>
-                    <p className="text-xs font-bold text-[#C62828]">
-                      {isAdmin ? 'BDS Administrator / Executive Patron' : 'BDS Senior Emergency Coordinator'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2 mt-1 text-slate-500 text-xs">
-                      <span className="flex items-center gap-1 font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
-                        <MapPin className="w-3.5 h-3.5 text-[#C62828]" />
-                        <span>{profileCity || 'Narowal'}</span>
-                      </span>
-                      {profileDepartment && (
-                        <span className="text-slate-600">
-                          • {profileDepartment}
-                        </span>
-                      )}
+            {/* Section 1: My Profile */}
+            {(settingsSection === 'all' || settingsSection === 'profile') && (
+              <section id="settings-profile-section" className="space-y-4">
+                <div>
+                  <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                    <User className="w-5 h-5 text-[#C62828]" />
+                    <span>My Profile</span>
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                    Official coordinator identity, emergency hotline contact numbers, and campus dispatch station
+                  </p>
+                </div>
+
+                <form onSubmit={handleSaveProfile} className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
+                    <div className="flex items-center gap-4">
+                      <div className="w-16 h-16 rounded-2xl bg-[#C62828] text-white font-black text-2xl flex items-center justify-center shadow-md shadow-red-500/20">
+                        {profileName.charAt(0)}
+                      </div>
+                      <div>
+                        <h4 className="text-xl font-extrabold text-slate-900">{profileName}</h4>
+                        <p className="text-xs font-bold text-[#C62828]">
+                          {isAdmin ? 'BDS Administrator / Executive Patron' : 'BDS Senior Emergency Coordinator'}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-1 text-slate-500 text-xs">
+                          <span className="flex items-center gap-1 font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                            <MapPin className="w-3.5 h-3.5 text-[#C62828]" />
+                            <span>{profileCity || 'Narowal'}</span>
+                          </span>
+                          {profileDepartment && (
+                            <span className="text-slate-600">
+                              • {profileDepartment}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                {profileSocialLink && (
-                  <a
-                    href={profileSocialLink.startsWith('http') ? profileSocialLink : `https://${profileSocialLink}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-[#C62828] font-bold text-xs transition-colors self-start sm:self-center border border-slate-200/80"
-                    title="Visit social account"
-                  >
-                    <Globe className="w-3.5 h-3.5 text-[#C62828]" />
-                    <span>Social Profile</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" />
-                  </a>
-                )}
-              </div>
-
-              {/* Row 1: Name and Email */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Coordinator Full Name <span className="text-[#C62828]">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Official Email Address <span className="text-[#C62828]">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={profileEmail}
-                    onChange={(e) => setProfileEmail(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Social Media Account Link after Email & Compulsory Location (City) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                    <span>Social Media Account Link</span>
-                    <span className="text-[11px] font-normal text-slate-400">LinkedIn, X, Instagram, Facebook</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="url"
-                      placeholder="https://linkedin.com/in/... or social link"
-                      value={profileSocialLink}
-                      onChange={(e) => setProfileSocialLink(e.target.value)}
-                      className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-medium focus:ring-2 focus:ring-[#C62828] outline-none"
-                    />
-                    <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                     {profileSocialLink && (
                       <a
                         href={profileSocialLink.startsWith('http') ? profileSocialLink : `https://${profileSocialLink}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-[#C62828] rounded-md transition-colors"
-                        title="Open link"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-[#C62828] font-bold text-xs transition-colors self-start sm:self-center border border-slate-200/80"
+                        title="Visit social account"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <Globe className="w-3.5 h-3.5 text-[#C62828]" />
+                        <span>Social Profile</span>
+                        <ExternalLink className="w-3 h-3 text-slate-400" />
                       </a>
                     )}
                   </div>
-                </div>
 
+                  {/* Row 1: Name and Email */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Coordinator Full Name <span className="text-[#C62828]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={profileName}
+                        onChange={(e) => setProfileName(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Official Email Address <span className="text-[#C62828]">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={profileEmail}
+                        onChange={(e) => setProfileEmail(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 2: Social Media Account Link after Email & Compulsory Location (City) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
+                        <span>Social Media Account Link</span>
+                        <span className="text-[11px] font-normal text-slate-400">LinkedIn, X, Instagram, Facebook</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="url"
+                          placeholder="https://linkedin.com/in/... or social link"
+                          value={profileSocialLink}
+                          onChange={(e) => setProfileSocialLink(e.target.value)}
+                          className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-medium focus:ring-2 focus:ring-[#C62828] outline-none"
+                        />
+                        <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                        {profileSocialLink && (
+                          <a
+                            href={profileSocialLink.startsWith('http') ? profileSocialLink : `https://${profileSocialLink}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-[#C62828] rounded-md transition-colors"
+                            title="Open link"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
+                        <span>
+                          Location (City) <span className="text-[#C62828]">*</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#C62828]">Compulsory</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Narowal, Lahore, Sialkot"
+                          value={profileCity}
+                          onChange={(e) => setProfileCity(e.target.value)}
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
+                        />
+                        <MapPin className="w-4 h-4 text-[#C62828] absolute left-3 top-3 pointer-events-none" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Emergency Hotline Phone & Alternate Phone */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Emergency Hotline Phone <span className="text-[#C62828]">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={profilePhone}
+                        onChange={(e) => setProfilePhone(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Alternate / WhatsApp Hotline</label>
+                      <input
+                        type="tel"
+                        value={profileAltPhone}
+                        onChange={(e) => setProfileAltPhone(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 4: University Department (Optional) & Campus Dispatch Station */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
+                        <span>University Department</span>
+                        <span className="text-[11px] font-semibold text-slate-400">Optional</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Department of Computer Science (Optional)"
+                        value={profileDepartment}
+                        onChange={(e) => setProfileDepartment(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-medium focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Campus Dispatch Station</label>
+                      <input
+                        type="text"
+                        value={profileStation}
+                        onChange={(e) => setProfileStation(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="font-bold text-slate-900">Active Shift Dispatch Status</h4>
+                        <p className="text-slate-500">Flag yourself as actively answering emergency blood calls right now</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setProfileIsOnDuty(!profileIsOnDuty)}
+                        className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition-colors ${
+                          profileIsOnDuty ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{profileIsOnDuty ? 'On-Duty Dispatcher' : 'Off-Duty'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-end gap-3">
+                    <button
+                      type="submit"
+                      disabled={isSavingProfile}
+                      className="px-6 py-2.5 rounded-xl bg-[#C62828] hover:bg-[#7F1D1D] text-white font-bold flex items-center gap-2 shadow-sm"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{isSavingProfile ? 'Saving...' : 'Save & Update Profile Authority'}</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {/* Section 2: Supabase Database */}
+            {(settingsSection === 'all' || settingsSection === 'supabase') && (
+              <section id="settings-supabase-section" className="space-y-4">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                    <span>
-                      Location (City) <span className="text-[#C62828]">*</span>
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#C62828]">Compulsory</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Narowal, Lahore, Sialkot"
-                      value={profileCity}
-                      onChange={(e) => setProfileCity(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
-                    />
-                    <MapPin className="w-4 h-4 text-[#C62828] absolute left-3 top-3 pointer-events-none" />
+                  <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                    <Database className="w-5 h-5 text-[#C62828]" />
+                    <span>Supabase Cloud Database Console</span>
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                    Inspect PostgreSQL schema tables, audit synchronization, and monitor database health
+                  </p>
+                </div>
+
+                {/* Connection Banner */}
+                <div className="bg-gradient-to-r from-slate-900 to-slate-950 text-white rounded-2xl p-6 sm:p-8 border border-slate-800 shadow-md space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="text-xs uppercase font-extrabold tracking-widest text-emerald-400">
+                          Cloud Database Connected
+                        </span>
+                      </div>
+                      <h4 className="text-xl font-black">Project: {SUPABASE_PROJECT_ID}</h4>
+                      <p className="text-xs text-slate-400 font-mono">{SUPABASE_URL}</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      disabled={isRefreshing}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shrink-0 shadow-sm cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                      <span>Sync Live Records</span>
+                    </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Row 3: Emergency Hotline Phone & Alternate Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Tables Metric Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 text-xs">
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">donor_users</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{donorAccounts.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Donor User Accounts</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">team_users</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{teamAccounts.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Team User Accounts</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">admin_users</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{admins.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Admin User Accounts</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">donors</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{donors.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">blood_requests</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{requests.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">donation_records</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{donationRecords.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">campaigns</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{campaigns.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">volunteers</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{volunteers.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-slate-200">
+                    <span className="text-slate-400 font-bold block uppercase text-[10px]">audit_logs</span>
+                    <span className="text-xl font-black text-slate-900 mt-1 block">{auditLogs.length}</span>
+                    <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Section 3: Coordinator Portal Preferences */}
+            {(settingsSection === 'all' || settingsSection === 'preferences') && (
+              <section id="settings-preferences-section" className="space-y-4">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Emergency Hotline Phone <span className="text-[#C62828]">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={profilePhone}
-                    onChange={(e) => setProfilePhone(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
-                  />
+                  <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                    <SlidersHorizontal className="w-5 h-5 text-[#C62828]" />
+                    <span>Coordinator Portal Settings</span>
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                    Manage emergency dispatch threshold, notifications, and campus coverage
+                  </p>
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Alternate / WhatsApp Hotline</label>
-                  <input
-                    type="tel"
-                    value={profileAltPhone}
-                    onChange={(e) => setProfileAltPhone(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
-                  />
-                </div>
-              </div>
+                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-xs">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Emergency SMS &amp; WhatsApp Alerts</h4>
+                        <p className="text-slate-500">Receive instant push notification when Critical requests are logged</p>
+                      </div>
+                      <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#C62828]" />
+                    </div>
 
-              {/* Row 4: University Department (Optional) & Campus Dispatch Station */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                    <span>University Department</span>
-                    <span className="text-[11px] font-semibold text-slate-400">Optional</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Department of Computer Science (Optional)"
-                    value={profileDepartment}
-                    onChange={(e) => setProfileDepartment(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-medium focus:ring-2 focus:ring-[#C62828] outline-none"
-                  />
-                </div>
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Automated Donor Recommendation</h4>
+                        <p className="text-slate-500">Automatically filter and suggest available compatible campus donors</p>
+                      </div>
+                      <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#C62828]" />
+                    </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Campus Dispatch Station</label>
-                  <input
-                    type="text"
-                    value={profileStation}
-                    onChange={(e) => setProfileStation(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-bold text-slate-900">Active Shift Dispatch Status</h4>
-                    <p className="text-slate-500">Flag yourself as actively answering emergency blood calls right now</p>
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Hospital Transfusion Sync</h4>
+                        <p className="text-slate-500">Sync with DHQ Hospital and Red Crescent Narowal databases</p>
+                      </div>
+                      <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#C62828]" />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setProfileIsOnDuty(!profileIsOnDuty)}
-                    className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition-colors ${
-                      profileIsOnDuty ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>{profileIsOnDuty ? 'On-Duty Dispatcher' : 'Off-Duty'}</span>
-                  </button>
                 </div>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="submit"
-                  disabled={isSavingProfile}
-                  className="px-6 py-2.5 rounded-xl bg-[#C62828] hover:bg-[#7F1D1D] text-white font-bold flex items-center gap-2 shadow-sm"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>{isSavingProfile ? 'Saving...' : 'Save & Update Profile Authority'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* ========================================================
-            TAB 13: SUPABASE DATABASE
-        ======================================================== */}
-        {activeTab === 'supabase-database' && (
-          <div className="p-4 sm:p-8 space-y-6 max-w-7xl mx-auto w-full">
-            <div>
-              <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                <Database className="w-6 h-6 text-[#C62828]" />
-                <span>Supabase Cloud Database Console</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Inspect PostgreSQL schema tables, audit synchronization, and monitor database health
-              </p>
-            </div>
-
-            {/* Connection Banner */}
-            <div className="bg-gradient-to-r from-slate-900 to-slate-950 text-white rounded-2xl p-6 sm:p-8 border border-slate-800 shadow-md space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-xs uppercase font-extrabold tracking-widest text-emerald-400">
-                      Cloud Database Connected
-                    </span>
-                  </div>
-                  <h3 className="text-xl font-black">Project: {SUPABASE_PROJECT_ID}</h3>
-                  <p className="text-xs text-slate-400 font-mono">{SUPABASE_URL}</p>
-                </div>
-
-                <button
-                  onClick={handleRefresh}
-                  disabled={isRefreshing}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shrink-0 shadow-sm"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  <span>Sync Live Records</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Tables Metric Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 text-xs">
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">donor_users</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{donorAccounts.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Donor User Accounts</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">team_users</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{teamAccounts.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Team User Accounts</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">admin_users</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{admins.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Admin User Accounts</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">donors</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{donors.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">blood_requests</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{requests.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">donation_records</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{donationRecords.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">campaigns</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{campaigns.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">volunteers</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{volunteers.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
-              </div>
-              <div className="bg-white p-4 rounded-xl border border-slate-200">
-                <span className="text-slate-400 font-bold block uppercase text-[10px]">audit_logs</span>
-                <span className="text-xl font-black text-slate-900 mt-1 block">{auditLogs.length}</span>
-                <span className="text-[10px] text-emerald-600 font-bold">Records Synced</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================
-            TAB 14: SETTINGS
-        ======================================================== */}
-        {activeTab === 'settings' && (
-          <div className="p-4 sm:p-8 space-y-6 max-w-4xl mx-auto w-full">
-            <div>
-              <h2 className="text-2xl font-black text-slate-900">Coordinator Portal Settings</h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Manage emergency dispatch threshold, notifications, and campus coverage
-              </p>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-xs">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">Emergency SMS & WhatsApp Alerts</h4>
-                    <p className="text-slate-500">Receive instant push notification when Critical requests are logged</p>
-                  </div>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#C62828]" />
-                </div>
-
-                <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">Automated Donor Recommendation</h4>
-                    <p className="text-slate-500">Automatically filter and suggest available compatible campus donors</p>
-                  </div>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#C62828]" />
-                </div>
-
-                <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">Hospital Transfusion Sync</h4>
-                    <p className="text-slate-500">Sync with DHQ Hospital and Red Crescent Narowal databases</p>
-                  </div>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#C62828]" />
-                </div>
-              </div>
-            </div>
+              </section>
+            )}
           </div>
         )}
       </main>
@@ -10173,6 +10454,9 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     <option value="secretariat">Executive Cabinet / Secretariat</option>
                     <option value="operations">Media &amp; Advisory Wing</option>
                     <option value="outreach">BMT Directorate Wing</option>
+                    <option value="wing-1">Campus Operations Wing (Mobile Card 1)</option>
+                    <option value="wing-2">Secretariat (Mobile Card 2)</option>
+                    <option value="wing-3">Donor Outreach Wing (Mobile Card 3)</option>
                   </select>
                 </div>
 

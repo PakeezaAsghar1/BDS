@@ -151,10 +151,10 @@ export const ContactPage: React.FC = () => {
                 <div className="space-y-0.5 pt-0.5">
                   <h3 className="text-sm font-bold text-slate-900">Email</h3>
                   <a
-                    href="mailto:bdsuet@uet.edu.pk"
+                    href="mailto:bdssuet@gmail.com"
                     className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] transition-colors block"
                   >
-                    bdsuet@uet.edu.pk
+                    bdssuet@gmail.com
                   </a>
                   <span className="text-[11px] text-slate-500 block">
                     (For general inquiries)
@@ -167,14 +167,28 @@ export const ContactPage: React.FC = () => {
                 <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200/80 flex items-center justify-center text-[#B4232C] shrink-0 shadow-2xs">
                   <PhoneCall className="w-5 h-5 stroke-[2.2]" />
                 </div>
-                <div className="space-y-0.5 pt-0.5">
+                <div className="space-y-1 pt-0.5">
                   <h3 className="text-sm font-bold text-slate-900">Phone</h3>
-                  <a
-                    href="tel:+923008472910"
-                    className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
-                  >
-                    +92 300 8472910
-                  </a>
+                  <div className="space-y-0.5">
+                    <a
+                      href="tel:+923403300032"
+                      className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
+                    >
+                      +92 340 3300032
+                    </a>
+                    <a
+                      href="tel:+923134129250"
+                      className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
+                    >
+                      +92 313 4129250
+                    </a>
+                    <a
+                      href="tel:+923259782399"
+                      className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
+                    >
+                      +92 325 9782399
+                    </a>
+                  </div>
                   <span className="text-[11px] text-slate-500 block">
                     (WhatsApp / Calls)
                   </span>
