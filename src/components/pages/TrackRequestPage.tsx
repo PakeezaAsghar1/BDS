@@ -28,7 +28,7 @@ const STATUS_STEPS: RequestStatus[] = [
 ];
 
 export const TrackRequestPage: React.FC = () => {
-  const { requests, selectedRequestId, navigate, showToast } = useApp();
+  const { requests, selectedRequestId, navigate, showToast, siteContact } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeRequest, setActiveRequest] = useState<BloodRequest | null>(null);
 
@@ -270,11 +270,11 @@ export const TrackRequestPage: React.FC = () => {
                   </div>
                   <div className="text-emerald-700 font-semibold">Active Dispatcher</div>
                   <a
-                    href="tel:+923403300032"
+                    href={`tel:${siteContact.primaryPhone.replace(/[^+\d]/g, '')}`}
                     className="inline-flex items-center gap-1 text-[#B4232C] hover:underline font-bold mt-1"
                   >
                     <PhoneCall className="w-3.5 h-3.5" />
-                    <span>+92 340 3300032</span>
+                    <span>{siteContact.primaryPhone}</span>
                   </a>
                 </div>
               </div>

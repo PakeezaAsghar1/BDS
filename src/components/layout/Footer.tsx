@@ -4,9 +4,14 @@ import { Mail, MapPin, PhoneCall, ArrowRight, Facebook, Instagram, Linkedin, Che
 import bdsLogoImg from '../../assets/images/bds_logo.webp';
 
 export const Footer: React.FC = () => {
-  const { navigate } = useApp();
+  const { navigate, siteContact } = useApp();
   const [quickLinksOpen, setQuickLinksOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
+  const hotlinePhones = [
+    siteContact.primaryPhone,
+    siteContact.secondaryPhone,
+    siteContact.tertiaryPhone,
+  ].filter((p): p is string => Boolean(p && p.trim()));
 
   return (
     <footer className="bg-[#171717] text-slate-300 pt-14 pb-10 border-t border-slate-800" id="main-site-footer">
@@ -35,26 +40,26 @@ export const Footer: React.FC = () => {
             <div className="pt-2 text-xs text-slate-400 space-y-2">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[#B4232C] shrink-0" />
-                <span>UET Narowal Campus, Adda Siraj, Muridke-Narowal Road, Narowal</span>
+                <span>{siteContact.campusLocation}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#B4232C] shrink-0" />
-                <a href="mailto:bdssuet@gmail.com" className="hover:text-white transition-colors">
-                  bdssuet@gmail.com
+                <a href={`mailto:${siteContact.officialEmail}`} className="hover:text-white transition-colors">
+                  {siteContact.officialEmail}
                 </a>
               </div>
               <div className="flex items-start gap-2">
                 <PhoneCall className="w-4 h-4 text-[#B4232C] shrink-0 mt-0.5" />
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
-                  <a href="tel:+923403300032" className="hover:text-white transition-colors">
-                    +92 340 3300032
-                  </a>
-                  <a href="tel:+923134129250" className="hover:text-white transition-colors">
-                    +92 313 4129250
-                  </a>
-                  <a href="tel:+923259782399" className="hover:text-white transition-colors">
-                    +92 325 9782399
-                  </a>
+                  {hotlinePhones.map((phone, idx) => (
+                    <a
+                      key={`${phone}-${idx}`}
+                      href={`tel:${phone.replace(/[^+\d]/g, '')}`}
+                      className="hover:text-white transition-colors"
+                    >
+                      {phone}
+                    </a>
+                  ))}
                 </div>
               </div>
 
@@ -91,9 +96,9 @@ export const Footer: React.FC = () => {
                   <Linkedin className="w-4 h-4 fill-white" />
                 </a>
                 <a
-                  href="mailto:bdssuet@gmail.com"
+                  href={`mailto:${siteContact.officialEmail}`}
                   aria-label="Email"
-                  title="Email"
+                  title={siteContact.officialEmail}
                   className="w-8 h-8 rounded-full bg-[#EA4335] text-white flex items-center justify-center transition-transform duration-200 hover:scale-110 shadow-md shadow-[#EA4335]/30"
                 >
                   <Mail className="w-4 h-4" />

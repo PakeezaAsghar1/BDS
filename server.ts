@@ -287,6 +287,130 @@ app.patch('/api/gallery-submissions/:id', (req, res) => {
 });
 
 // =============================================================================
+// REAL-TIME SITE CONTACT & CORE TEAM SYNC ACROSS SESSIONS
+// =============================================================================
+interface ServerSiteContact {
+  officialEmail: string;
+  primaryPhone: string;
+  secondaryPhone: string;
+  tertiaryPhone: string;
+  campusLocation: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+let serverSiteContact: ServerSiteContact | null = null;
+let serverCoreTeamSnapshot: { members: any[]; updatedAt: string } | null = null;
+
+app.get('/api/site-contact', (_req, res) => {
+  res.json({ siteContact: serverSiteContact });
+});
+
+app.post('/api/site-contact', (req, res) => {
+  const body = req.body || {};
+  const officialEmail =
+    typeof body.officialEmail === 'string' && body.officialEmail.trim()
+      ? body.officialEmail.trim()
+      : serverSiteContact?.officialEmail || 'bdssuet@gmail.com';
+  const primaryPhone =
+    typeof body.primaryPhone === 'string' && body.primaryPhone.trim()
+      ? body.primaryPhone.trim()
+      : serverSiteContact?.primaryPhone || '+92 340 3300032';
+  const secondaryPhone =
+    typeof body.secondaryPhone === 'string'
+      ? body.secondaryPhone.trim()
+      : serverSiteContact?.secondaryPhone ?? '+92 313 4129250';
+  const tertiaryPhone =
+    typeof body.tertiaryPhone === 'string'
+      ? body.tertiaryPhone.trim()
+      : serverSiteContact?.tertiaryPhone ?? '+92 325 9782399';
+  const campusLocation =
+    typeof body.campusLocation === 'string' && body.campusLocation.trim()
+      ? body.campusLocation.trim()
+      : serverSiteContact?.campusLocation ||
+        'UET Narowal Campus, Adda Siraj, Muridke-Narowal Road, Narowal';
+
+  serverSiteContact = {
+    officialEmail,
+    primaryPhone,
+    secondaryPhone,
+    tertiaryPhone,
+    campusLocation,
+    updatedAt: typeof body.updatedAt === 'string' ? body.updatedAt : new Date().toISOString(),
+    updatedBy: typeof body.updatedBy === 'string' ? body.updatedBy : undefined,
+  };
+
+  broadcastWsEvent('site-contact:updated', serverSiteContact);
+  return res.json({ siteContact: serverSiteContact });
+});
+
+app.get('/api/core-team', (_req, res) => {
+  res.json(serverCoreTeamSnapshot || { members: null, updatedAt: null });
+});
+
+app.post('/api/core-team', (req, res) => {
+  const { members, updatedAt } = req.body || {};
+  if (!Array.isArray(members)) {
+    return res.status(400).json({ error: 'members array is required' });
+  }
+  serverCoreTeamSnapshot = {
+    members,
+    updatedAt: typeof updatedAt === 'string' ? updatedAt : new Date().toISOString(),
+  };
+  broadcastWsEvent('core-team:updated', serverCoreTeamSnapshot);
+  return res.json(serverCoreTeamSnapshot);
+});
+
+// =============================================================================
+// REAL-TIME BLOOD REQUESTS & DONATION RECORDS LEDGER SYNC ACROSS SESSIONS
+// =============================================================================
+const MAX_SERVER_LEDGER = 250;
+const serverBloodRequests: any[] = [];
+const serverDonationRecords: any[] = [];
+
+function upsertServerItem(list: any[], item: any) {
+  if (!item || typeof item.id !== 'string' || !item.id.trim()) return null;
+  const idx = list.findIndex((existing) => existing.id === item.id);
+  if (idx >= 0) {
+    const merged = { ...list[idx], ...item };
+    list[idx] = merged;
+    return merged;
+  }
+  list.unshift(item);
+  if (list.length > MAX_SERVER_LEDGER) {
+    list.pop();
+  }
+  return item;
+}
+
+app.get('/api/blood-ledger', (_req, res) => {
+  res.json({
+    requests: serverBloodRequests,
+    donationRecords: serverDonationRecords,
+  });
+});
+
+app.post('/api/blood-requests/sync', (req, res) => {
+  const incoming = req.body?.request || req.body;
+  if (!incoming || typeof incoming.id !== 'string' || !incoming.id.trim()) {
+    return res.status(400).json({ error: 'Valid blood request payload with id is required' });
+  }
+  const saved = upsertServerItem(serverBloodRequests, incoming);
+  broadcastWsEvent('blood-request:synced', { request: saved });
+  return res.json({ request: saved });
+});
+
+app.post('/api/donation-records/sync', (req, res) => {
+  const incoming = req.body?.record || req.body;
+  if (!incoming || typeof incoming.id !== 'string' || !incoming.id.trim()) {
+    return res.status(400).json({ error: 'Valid donation record payload with id is required' });
+  }
+  const saved = upsertServerItem(serverDonationRecords, incoming);
+  broadcastWsEvent('donation-record:synced', { record: saved });
+  return res.json({ record: saved });
+});
+
+// =============================================================================
 // TRANSACTIONAL EMAIL DELIVERY (SMTP / Resend)
 // =============================================================================
 function escapeHtml(input: string): string {
@@ -1125,6 +1249,33 @@ wss.on('connection', (socket) => {
         },
       })
     );
+    if (serverSiteContact) {
+      socket.send(
+        JSON.stringify({
+          event: 'site-contact:init',
+          payload: serverSiteContact,
+        })
+      );
+    }
+    if (serverCoreTeamSnapshot) {
+      socket.send(
+        JSON.stringify({
+          event: 'core-team:init',
+          payload: serverCoreTeamSnapshot,
+        })
+      );
+    }
+    if (serverBloodRequests.length > 0 || serverDonationRecords.length > 0) {
+      socket.send(
+        JSON.stringify({
+          event: 'blood-ledger:init',
+          payload: {
+            requests: serverBloodRequests,
+            donationRecords: serverDonationRecords,
+          },
+        })
+      );
+    }
   } catch {
     // ignore initial send error
   }

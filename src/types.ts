@@ -47,7 +47,21 @@ export interface User {
   emailVerified?: boolean;
   emailVerifiedAt?: string;
   batch?: string;
+  city?: string;
+  altPhone?: string;
+  socialLink?: string;
+  station?: string;
   createdAt: string;
+}
+
+export interface SiteContactSettings {
+  officialEmail: string;
+  primaryPhone: string;
+  secondaryPhone: string;
+  tertiaryPhone: string;
+  campusLocation: string;
+  updatedAt: string;
+  updatedBy?: string;
 }
 
 export interface DonationRecord {

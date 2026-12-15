@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { PhoneCall, AlertTriangle, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export const EmergencyBanner: React.FC = () => {
-  const { navigate, stats, requests } = useApp();
+  const { navigate, stats, requests, siteContact } = useApp();
 
   // Find most critical active request if any
   const criticalRequest = requests.find(
@@ -33,12 +33,12 @@ export const EmergencyBanner: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <a
-            href="tel:+923403300032"
+            href={`tel:${siteContact.primaryPhone.replace(/[^+\d]/g, '')}`}
             className="inline-flex items-center gap-1 text-white hover:text-amber-200 font-semibold transition-colors"
             id="emergency-phone-link"
           >
             <PhoneCall className="w-3.5 h-3.5" />
-            <span>+92 340 3300032</span>
+            <span>{siteContact.primaryPhone}</span>
           </a>
           <button
             onClick={() => navigate('emergency-request')}

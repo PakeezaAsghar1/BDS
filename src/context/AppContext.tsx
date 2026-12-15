@@ -18,6 +18,7 @@ import {
   VerificationStatus,
   DonationRecord,
   CoreTeamMember,
+  SiteContactSettings,
 } from '../types';
 import {
   INITIAL_USERS,
@@ -273,6 +274,13 @@ interface AppContextType {
   deleteCoreTeamMember: (memberId: string) => void;
   resetCoreTeamToDefaults: () => void;
 
+  siteContact: SiteContactSettings;
+  updateSiteContact: (updates: Partial<SiteContactSettings>) => Promise<void>;
+  resetSiteContactToDefaults: () => Promise<void>;
+  updateCurrentUserProfile: (
+    updates: Partial<User> & { syncToSiteContact?: boolean; secondaryPhone?: string; tertiaryPhone?: string }
+  ) => Promise<void>;
+
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   addNotification: (notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => void;
@@ -313,6 +321,16 @@ const STORAGE_KEYS = {
   GALLERY_ALBUMS: 'bds_uet_gallery_albums_v1',
   GALLERY_SUBMISSIONS: 'bds_uet_gallery_submissions_v1',
   CORE_TEAM: 'bds_uet_core_team_v14',
+  SITE_CONTACT: 'bds_uet_site_contact_v1',
+};
+
+export const DEFAULT_SITE_CONTACT: SiteContactSettings = {
+  officialEmail: 'bdssuet@gmail.com',
+  primaryPhone: '+92 340 3300032',
+  secondaryPhone: '+92 313 4129250',
+  tertiaryPhone: '+92 325 9782399',
+  campusLocation: 'UET Narowal Campus, Adda Siraj, Muridke-Narowal Road, Narowal',
+  updatedAt: '1970-01-01T00:00:00.000Z',
 };
 
 const mergeGallerySubmissions = (
@@ -743,6 +761,71 @@ const mergeNotifications = (
   return Array.from(byId.values())
     .sort((a, b) => parseNotificationTimestampMs(b.timestamp) - parseNotificationTimestampMs(a.timestamp))
     .slice(0, 150);
+};
+
+const mergeBloodRequests = (
+  existing: BloodRequest[],
+  incoming: BloodRequest[]
+): BloodRequest[] => {
+  const byId = new Map<string, BloodRequest>();
+  for (const req of existing) {
+    if (req && req.id) byId.set(req.id, req);
+  }
+  for (const inc of incoming) {
+    if (!inc || !inc.id) continue;
+    const prev = byId.get(inc.id);
+    if (!prev) {
+      byId.set(inc.id, inc);
+    } else {
+      const prevMs = Date.parse(prev.updatedAt || prev.createdAt || '') || 0;
+      const incMs = Date.parse(inc.updatedAt || inc.createdAt || '') || 0;
+      const newer = incMs >= prevMs ? inc : prev;
+      const older = incMs >= prevMs ? prev : inc;
+      byId.set(inc.id, {
+        ...older,
+        ...newer,
+        requesterEmail: newer.requesterEmail || older.requesterEmail,
+        attendantBloodGroup: newer.attendantBloodGroup || older.attendantBloodGroup,
+        pickAndDropFacility: newer.pickAndDropFacility || older.pickAndDropFacility,
+        alternativePhone: newer.alternativePhone || older.alternativePhone,
+        hospitalCampusArea: newer.hospitalCampusArea || older.hospitalCampusArea,
+        caseDescription: newer.caseDescription || older.caseDescription,
+        statusUpdates:
+          (newer.statusUpdates?.length || 0) >= (older.statusUpdates?.length || 0)
+            ? newer.statusUpdates
+            : older.statusUpdates,
+      });
+    }
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0)
+  );
+};
+
+const mergeDonationRecords = (
+  existing: DonationRecord[],
+  incoming: DonationRecord[]
+): DonationRecord[] => {
+  const byId = new Map<string, DonationRecord>();
+  for (const rec of existing) {
+    if (rec && rec.id) byId.set(rec.id, rec);
+  }
+  for (const inc of incoming) {
+    if (!inc || !inc.id) continue;
+    const prev = byId.get(inc.id);
+    if (!prev) {
+      byId.set(inc.id, inc);
+    } else {
+      const prevMs = Date.parse(prev.verifiedAt || prev.createdAt || '') || 0;
+      const incMs = Date.parse(inc.verifiedAt || inc.createdAt || '') || 0;
+      byId.set(inc.id, incMs >= prevMs ? { ...prev, ...inc } : { ...inc, ...prev });
+    }
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) =>
+      (Date.parse(b.createdAt || b.donationDate || '') || 0) -
+      (Date.parse(a.createdAt || a.donationDate || '') || 0)
+  );
 };
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -1214,13 +1297,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (Array.isArray(parsed)) {
           const valid = parsed.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string');
           if (valid.length > 0) {
-            const defaultPhotoById = new Map(
-              INITIAL_CORE_TEAM_MEMBERS.filter((m) => m.photo).map((m) => [m.id, m.photo])
+            const canonicalById = new Map(
+              INITIAL_CORE_TEAM_MEMBERS.map((m) => [m.id, m])
             );
-            return valid.map((m) => ({
-              ...m,
-              photo: m.photo || defaultPhotoById.get(m.id) || '',
-            }));
+            const isLegacyPlaceholderEmail = (email?: string) =>
+              !email || email.endsWith('@narowal.uet.edu.pk') || email === 'bdssuet@gmail.com';
+            return valid.map((m) => {
+              const canonical = canonicalById.get(m.id);
+              return {
+                ...m,
+                photo: m.photo || canonical?.photo || '',
+                email:
+                  canonical && isLegacyPlaceholderEmail(m.email)
+                    ? canonical.email
+                    : m.email,
+              };
+            });
           }
         }
       } catch {
@@ -1282,6 +1374,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
         }
 
+        const isLegacyPlaceholderEmail = (email?: string) =>
+          !email || email.endsWith('@narowal.uet.edu.pk') || email === 'bdssuet@gmail.com';
+
         const migratedCanonical = INITIAL_CORE_TEAM_MEMBERS.map((canonical) => {
           const prev = storedById.get(canonical.id);
           if (!prev) return canonical;
@@ -1289,7 +1384,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             ...canonical,
             photo: prev.photo || canonical.photo,
             bio: prev.bio || canonical.bio,
-            email: prev.email || canonical.email,
+            email: isLegacyPlaceholderEmail(prev.email) ? canonical.email : prev.email,
             phone: prev.phone || canonical.phone,
             linkedin: prev.linkedin || canonical.linkedin,
             instagram: prev.instagram || canonical.instagram,
@@ -1303,6 +1398,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } catch {
       return INITIAL_CORE_TEAM_MEMBERS;
     }
+  });
+
+  const [siteContact, setSiteContact] = useState<SiteContactSettings>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.SITE_CONTACT);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            officialEmail:
+              typeof parsed.officialEmail === 'string' && parsed.officialEmail.trim()
+                ? parsed.officialEmail.trim()
+                : DEFAULT_SITE_CONTACT.officialEmail,
+            primaryPhone:
+              typeof parsed.primaryPhone === 'string' && parsed.primaryPhone.trim()
+                ? parsed.primaryPhone.trim()
+                : DEFAULT_SITE_CONTACT.primaryPhone,
+            secondaryPhone:
+              typeof parsed.secondaryPhone === 'string'
+                ? parsed.secondaryPhone.trim()
+                : DEFAULT_SITE_CONTACT.secondaryPhone,
+            tertiaryPhone:
+              typeof parsed.tertiaryPhone === 'string'
+                ? parsed.tertiaryPhone.trim()
+                : DEFAULT_SITE_CONTACT.tertiaryPhone,
+            campusLocation:
+              typeof parsed.campusLocation === 'string' && parsed.campusLocation.trim()
+                ? parsed.campusLocation.trim()
+                : DEFAULT_SITE_CONTACT.campusLocation,
+            updatedAt:
+              typeof parsed.updatedAt === 'string'
+                ? parsed.updatedAt
+                : DEFAULT_SITE_CONTACT.updatedAt,
+            updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : undefined,
+          };
+        }
+      }
+    } catch {
+      // ignore storage error
+    }
+    return DEFAULT_SITE_CONTACT;
   });
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -1426,6 +1562,63 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       );
     }
   }, [coreTeamMembers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SITE_CONTACT, JSON.stringify(siteContact));
+    } catch {
+      // ignore storage error
+    }
+  }, [siteContact]);
+
+  // Cross-tab real-time synchronization via localStorage storage events
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (!e.key || !e.newValue) return;
+      try {
+        if (e.key === STORAGE_KEYS.SITE_CONTACT) {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed && typeof parsed === 'object' && parsed.officialEmail) {
+            setSiteContact(parsed as SiteContactSettings);
+          }
+        } else if (e.key === STORAGE_KEYS.CORE_TEAM) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setCoreTeamMembers(parsed as CoreTeamMember[]);
+          }
+        } else if (e.key === STORAGE_KEYS.ADMINS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setAdmins(parsed as User[]);
+          }
+        } else if (e.key === STORAGE_KEYS.CURRENT_USER) {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed && typeof parsed === 'object') {
+            setCurrentUser(parsed as User);
+          }
+        } else if (e.key === STORAGE_KEYS.REQUESTS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setRequests((prev) => mergeBloodRequests(prev, parsed as BloodRequest[]));
+          }
+        } else if (e.key === STORAGE_KEYS.DONATIONS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setDonationRecords((prev) => mergeDonationRecords(prev, parsed as DonationRecord[]));
+          }
+        } else if (e.key === STORAGE_KEYS.DONORS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setDonors(parsed as Donor[]);
+          }
+        }
+      } catch {
+        // ignore malformed storage sync payload
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
 
   // Toast system
   const dismissToast = useCallback((id: string) => {
@@ -1662,7 +1855,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (adm.status === 'Suspended') continue;
         enqueue(adm.email, adm.name, adm.designation || 'BDS Administrator');
       }
-      enqueue('bdssuet@gmail.com', 'BDS UET Narowal Desk', 'Executive Dispatch Inbox');
+      enqueue(siteContact.officialEmail || 'bdssuet@gmail.com', 'BDS UET Narowal Desk', 'Executive Dispatch Inbox');
 
       if (queue.length === 0) return 0;
       const results = await Promise.allSettled(
@@ -1670,7 +1863,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       );
       return results.filter((r) => r.status === 'fulfilled' && r.value.sent).length;
     },
-    [admins, dispatchAccountEmail]
+    [admins, dispatchAccountEmail, siteContact.officialEmail]
   );
 
   const visibleNotifications = useMemo(() => {
@@ -1875,10 +2068,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setDonors(syncedDonorsSnapshot);
         }
         if (remoteRequests && remoteRequests.length > 0) {
-          setRequests(remoteRequests);
+          setRequests((prev) => mergeBloodRequests(prev, remoteRequests));
         }
         if (remoteDonations && remoteDonations.length > 0) {
-          setDonationRecords(remoteDonations);
+          setDonationRecords((prev) => mergeDonationRecords(prev, remoteDonations));
         }
         if (remoteVolunteers && remoteVolunteers.length > 0) {
           setVolunteers(remoteVolunteers);
@@ -2292,6 +2485,44 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
         })
         .catch(() => {});
+
+      fetch('/api/site-contact')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const incoming = data?.siteContact as SiteContactSettings | null | undefined;
+          if (isMounted && incoming && incoming.officialEmail) {
+            setSiteContact((prev) => {
+              const prevMs = Date.parse(prev.updatedAt || '') || 0;
+              const incMs = Date.parse(incoming.updatedAt || '') || 0;
+              return incMs >= prevMs ? incoming : prev;
+            });
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/core-team')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (isMounted && data && Array.isArray(data.members) && data.members.length > 0) {
+            setCoreTeamMembers(data.members as CoreTeamMember[]);
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/blood-ledger')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!isMounted || !data) return;
+          if (Array.isArray(data.requests) && data.requests.length > 0) {
+            setRequests((prev) => mergeBloodRequests(prev, data.requests as BloodRequest[]));
+          }
+          if (Array.isArray(data.donationRecords) && data.donationRecords.length > 0) {
+            setDonationRecords((prev) =>
+              mergeDonationRecords(prev, data.donationRecords as DonationRecord[])
+            );
+          }
+        })
+        .catch(() => {});
     };
 
     syncFromServerHistory();
@@ -2378,6 +2609,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                     : [publishedItem as GalleryItem, ...prev]
                 );
               }
+            } else if (
+              (parsed.event === 'site-contact:init' || parsed.event === 'site-contact:updated') &&
+              parsed.payload &&
+              typeof parsed.payload.officialEmail === 'string'
+            ) {
+              const incoming = parsed.payload as SiteContactSettings;
+              setSiteContact((prev) => {
+                const prevMs = Date.parse(prev.updatedAt || '') || 0;
+                const incMs = Date.parse(incoming.updatedAt || '') || 0;
+                return incMs >= prevMs ? incoming : prev;
+              });
+            } else if (
+              (parsed.event === 'core-team:init' || parsed.event === 'core-team:updated') &&
+              parsed.payload &&
+              Array.isArray(parsed.payload.members)
+            ) {
+              setCoreTeamMembers(parsed.payload.members as CoreTeamMember[]);
+            } else if (parsed.event === 'blood-ledger:init' && parsed.payload) {
+              const { requests: incReqs, donationRecords: incRecs } = parsed.payload;
+              if (Array.isArray(incReqs) && incReqs.length > 0) {
+                setRequests((prev) => mergeBloodRequests(prev, incReqs as BloodRequest[]));
+              }
+              if (Array.isArray(incRecs) && incRecs.length > 0) {
+                setDonationRecords((prev) =>
+                  mergeDonationRecords(prev, incRecs as DonationRecord[])
+                );
+              }
+            } else if (parsed.event === 'blood-request:synced' && parsed.payload?.request) {
+              setRequests((prev) =>
+                mergeBloodRequests(prev, [parsed.payload.request as BloodRequest])
+              );
+            } else if (parsed.event === 'donation-record:synced' && parsed.payload?.record) {
+              setDonationRecords((prev) =>
+                mergeDonationRecords(prev, [parsed.payload.record as DonationRecord])
+              );
             }
           } catch {
             // ignore malformed socket frame
@@ -3519,8 +3785,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     setAdmins((prev) => prev.map((a) => (a.id === adminId ? updatedAdmin : a)));
 
-    if (currentUser && currentUser.id === adminId) {
-      setCurrentUser(updatedAdmin);
+    if (
+      currentUser &&
+      (currentUser.id === adminId ||
+        (existing.email && currentUser.email?.toLowerCase() === existing.email.toLowerCase()))
+    ) {
+      setCurrentUser((prev) => (prev ? { ...prev, ...updatedAdmin } : updatedAdmin));
     }
 
     await SupabaseDataService.upsertAdminUser(updatedAdmin);
@@ -4102,6 +4372,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     setRequests((prev) => [savedReq, ...prev]);
 
+    fetch('/api/blood-requests/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: savedReq }),
+    }).catch(() => {});
+
     // Record audit and notification
     recordAudit(
       'BLOOD_REQUEST_SUBMITTED',
@@ -4184,7 +4460,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
 
       enqueueEmail(
-        'bdssuet@gmail.com',
+        siteContact.officialEmail || 'bdssuet@gmail.com',
         {
           subject: `[${urgencyTag}] BDS Blood Request ${savedReq.requestCode} — ${savedReq.bloodGroup}`,
           recipientName: 'BDS UET Narowal Desk',
@@ -4287,49 +4563,49 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Update request status
   const updateRequestStatus = (requestId: string, newStatus: RequestStatus, note: string) => {
-    let updatedRequest: BloodRequest | null = null;
-    setRequests((prev) =>
-      prev.map((r) => {
-        if (r.id === requestId) {
-          const updated: BloodRequest = {
-            ...r,
-            status: newStatus,
-            updatedAt: new Date().toISOString(),
-            statusUpdates: [
-              {
-                id: `su-${Date.now()}`,
-                status: newStatus,
-                timestamp: new Date().toISOString(),
-                note,
-                updatedBy: currentUser ? `${currentUser.name} (${currentRole})` : 'Coordinator',
-              },
-              ...r.statusUpdates,
-            ],
-          };
-          updatedRequest = updated;
-          return updated;
+    const existingReq = requests.find((r) => r.id === requestId);
+    const updatedRequest: BloodRequest | null = existingReq
+      ? {
+          ...existingReq,
+          status: newStatus,
+          updatedAt: new Date().toISOString(),
+          statusUpdates: [
+            {
+              id: `su-${Date.now()}`,
+              status: newStatus,
+              timestamp: new Date().toISOString(),
+              note,
+              updatedBy: currentUser ? `${currentUser.name} (${currentRole})` : 'Coordinator',
+            },
+            ...(existingReq.statusUpdates || []),
+          ],
         }
-        return r;
-      })
+      : null;
+
+    setRequests((prev) =>
+      prev.map((r) => (r.id === requestId && updatedRequest ? updatedRequest : r))
     );
 
     if (updatedRequest) {
       SupabaseDataService.updateBloodRequest(requestId, {
         status: newStatus,
-        statusUpdates: (updatedRequest as BloodRequest).statusUpdates,
+        statusUpdates: updatedRequest.statusUpdates,
       });
+      fetch('/api/blood-requests/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request: updatedRequest }),
+      }).catch(() => {});
     }
 
     // Real-time sync: when blood is arranged (Donation Confirmed or Completed), add to Donation Records
     if (newStatus === 'Donation Confirmed' || newStatus === 'Completed') {
-      const targetReq = requests.find((r) => r.id === requestId);
+      const targetReq = updatedRequest || existingReq;
       if (targetReq) {
-        setDonationRecords((prev) => {
-          const alreadyExists = prev.some(
-            (rec) => rec.requestId === requestId || (rec.requestCode && rec.requestCode === targetReq.requestCode)
-          );
-          if (alreadyExists) return prev;
-
+        const alreadyExists = donationRecords.some(
+          (rec) => rec.requestId === requestId || (rec.requestCode && rec.requestCode === targetReq.requestCode)
+        );
+        if (!alreadyExists) {
           const donorId = targetReq.confirmedDonorId || targetReq.matchedDonorIds?.[0] || 'donor-101';
           const targetDonor = donors.find((d) => d.id === donorId || d.donorId === donorId);
           const certId = `BDS-CERT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -4352,11 +4628,29 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             verifiedBy: currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Medical Coordinator',
             verifiedAt: new Date().toISOString(),
             certificateId: certId,
-            notes: note || `Blood arranged & confirmed for patient ${targetReq.patientName} (${targetReq.requestCode}) at ${targetReq.hospitalName}.`,
+            notes:
+              note ||
+              `Blood arranged & confirmed for patient ${targetReq.patientName} (${targetReq.requestCode}) at ${targetReq.hospitalName}.`,
             createdAt: new Date().toISOString(),
           };
 
+          setDonationRecords((prev) =>
+            prev.some(
+              (rec) =>
+                rec.requestId === requestId ||
+                (rec.requestCode && rec.requestCode === targetReq.requestCode)
+            )
+              ? prev
+              : [newDonationRecord, ...prev]
+          );
+
           SupabaseDataService.saveDonationRecord(newDonationRecord);
+          fetch('/api/donation-records/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ record: newDonationRecord }),
+          }).catch(() => {});
+
           recordAudit(
             'REALTIME_DONATION_LOGGED',
             `Real-time donation record ${newDonationRecord.certificateId} created for arranged blood request ${targetReq.requestCode} (${targetReq.patientName})`,
@@ -4379,9 +4673,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               newDonationRecord.id
             );
           }
-
-          return [newDonationRecord, ...prev];
-        });
+        }
       }
     }
 
@@ -4450,17 +4742,28 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Assign coordinator
   const assignCoordinator = (requestId: string, coordinatorId: string, coordinatorName: string) => {
     const targetReq = requests.find((r) => r.id === requestId);
+    const updatedTarget = targetReq
+      ? {
+          ...targetReq,
+          assignedCoordinatorId: coordinatorId,
+          assignedCoordinatorName: coordinatorName,
+          updatedAt: new Date().toISOString(),
+        }
+      : null;
     setRequests((prev) =>
-      prev.map((r) =>
-        r.id === requestId
-          ? { ...r, assignedCoordinatorId: coordinatorId, assignedCoordinatorName: coordinatorName }
-          : r
-      )
+      prev.map((r) => (r.id === requestId && updatedTarget ? updatedTarget : r))
     );
     SupabaseDataService.updateBloodRequest(requestId, {
       assignedCoordinatorId: coordinatorId,
       assignedCoordinatorName: coordinatorName,
     });
+    if (updatedTarget) {
+      fetch('/api/blood-requests/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request: updatedTarget }),
+      }).catch(() => {});
+    }
     recordAudit('COORDINATOR_ASSIGNED', `Assigned ${coordinatorName} to request ${requestId}`, requestId);
 
     addNotification({
@@ -4503,20 +4806,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Match donors
   const matchDonorsToRequest = (requestId: string, donorIds: string[]) => {
     const targetReq = requests.find((r) => r.id === requestId);
-    let newMatched: string[] = [];
-    setRequests((prev) =>
-      prev.map((r) => {
-        if (r.id === requestId) {
-          newMatched = Array.from(new Set([...r.matchedDonorIds, ...donorIds]));
-          return { ...r, matchedDonorIds: newMatched, status: 'Donor Search Active' };
+    const newMatched: string[] = targetReq
+      ? Array.from(new Set([...(targetReq.matchedDonorIds || []), ...donorIds]))
+      : Array.from(new Set(donorIds));
+    const updatedMatchedReq = targetReq
+      ? {
+          ...targetReq,
+          matchedDonorIds: newMatched,
+          status: 'Donor Search Active' as RequestStatus,
+          updatedAt: new Date().toISOString(),
         }
-        return r;
-      })
+      : null;
+
+    setRequests((prev) =>
+      prev.map((r) => (r.id === requestId && updatedMatchedReq ? updatedMatchedReq : r))
     );
     SupabaseDataService.updateBloodRequest(requestId, {
       matchedDonorIds: newMatched,
       status: 'Donor Search Active',
     });
+    if (updatedMatchedReq) {
+      fetch('/api/blood-requests/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request: updatedMatchedReq }),
+      }).catch(() => {});
+    }
     recordAudit('DONORS_DISPATCHED', `Dispatched notification to ${donorIds.length} eligible donors for request ${requestId}`, requestId);
 
     addNotification({
@@ -4592,38 +4907,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Confirm donation
   const confirmDonation = (requestId: string, donorId: string, note?: string) => {
-    let updatedReq: BloodRequest | null = null;
-    setRequests((prev) =>
-      prev.map((r) => {
-        if (r.id === requestId) {
-          const upd: BloodRequest = {
-            ...r,
-            status: 'Completed',
-            confirmedDonorId: donorId,
-            statusUpdates: [
-              {
-                id: `su-${Date.now()}`,
-                status: 'Completed',
-                timestamp: new Date().toISOString(),
-                note: note || `Donation successfully completed by verified donor.`,
-                updatedBy: currentUser ? currentUser.name : 'Coordinator',
-              },
-              ...r.statusUpdates,
-            ],
-          };
-          updatedReq = upd;
-          return upd;
+    const existingTargetReq = requests.find((r) => r.id === requestId);
+    const updatedReq: BloodRequest | null = existingTargetReq
+      ? {
+          ...existingTargetReq,
+          status: 'Completed',
+          confirmedDonorId: donorId,
+          updatedAt: new Date().toISOString(),
+          statusUpdates: [
+            {
+              id: `su-${Date.now()}`,
+              status: 'Completed',
+              timestamp: new Date().toISOString(),
+              note: note || `Donation successfully completed by verified donor.`,
+              updatedBy: currentUser ? `${currentUser.name} (${currentRole})` : 'Coordinator',
+            },
+            ...(existingTargetReq.statusUpdates || []),
+          ],
         }
-        return r;
-      })
+      : null;
+
+    setRequests((prev) =>
+      prev.map((r) => (r.id === requestId && updatedReq ? updatedReq : r))
     );
 
     if (updatedReq) {
       SupabaseDataService.updateBloodRequest(requestId, {
         status: 'Completed',
         confirmedDonorId: donorId,
-        statusUpdates: (updatedReq as BloodRequest).statusUpdates,
+        statusUpdates: updatedReq.statusUpdates,
       });
+      fetch('/api/blood-requests/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request: updatedReq }),
+      }).catch(() => {});
     }
 
     // Update donor donation count & last donation date
@@ -4688,6 +5006,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
 
     SupabaseDataService.saveDonationRecord(confirmedRecord);
+    fetch('/api/donation-records/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ record: confirmedRecord }),
+    }).catch(() => {});
 
     recordAudit('DONATION_CONFIRMED', `Donation completed for request ${requestId} by donor ${donorId}. Certificate ${certNum} generated.`, requestId);
 
@@ -5030,6 +5353,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setDonors((prev) =>
       prev.map((d) => (d.id === donorId ? { ...d, ...resolvedUpdates, updatedAt: new Date().toISOString() } : d))
     );
+    if (
+      currentUser &&
+      (currentUser.donorProfileId === donorId ||
+        (targetDonor?.email && currentUser.email?.toLowerCase() === targetDonor.email.toLowerCase()))
+    ) {
+      setCurrentUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...(resolvedUpdates.name ? { name: resolvedUpdates.name } : {}),
+              ...(resolvedUpdates.email ? { email: resolvedUpdates.email } : {}),
+              ...(resolvedUpdates.phone ? { phone: resolvedUpdates.phone } : {}),
+              ...(resolvedUpdates.campus ? { campus: resolvedUpdates.campus } : {}),
+              ...(resolvedUpdates.department ? { department: resolvedUpdates.department } : {}),
+            }
+          : prev
+      );
+    }
     await SupabaseDataService.updateDonor(donorId, resolvedUpdates);
     recordAudit('DONOR_PROFILE_UPDATED', `Donor ${donorId} updated their contact and profile information.`, donorId);
 
@@ -5087,6 +5428,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const exists = prev.some((r) => r.id === saved.id);
       return exists ? prev.map((r) => (r.id === saved.id ? saved : r)) : [saved, ...prev];
     });
+    fetch('/api/donation-records/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ record: saved }),
+    }).catch(() => {});
 
     const matchedDonor = donors.find(
       (d) =>
@@ -7640,6 +7986,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return true;
   };
 
+  const broadcastCoreTeamSnapshot = (nextMembers: CoreTeamMember[]) => {
+    fetch('/api/core-team', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ members: nextMembers, updatedAt: new Date().toISOString() }),
+    }).catch(() => {});
+  };
+
   const addCoreTeamMember = (memberData: Omit<CoreTeamMember, 'id'>): CoreTeamMember | null => {
     if (!ensureCoreTeamAuthority()) return null;
     const slugBase = memberData.name
@@ -7652,7 +8006,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       doodleType: memberData.doodleType || 'rays',
       haloColor: memberData.haloColor || 'bg-red-200/80',
     };
-    setCoreTeamMembers((prev) => [...prev, newMember]);
+    const nextMembers = [...coreTeamMembers, newMember];
+    setCoreTeamMembers(nextMembers);
+    broadcastCoreTeamSnapshot(nextMembers);
     recordAudit(
       'CORE_TEAM_MEMBER_ADDED',
       `Added "${newMember.name}" (${newMember.role}) to public Core Team (${newMember.section}).`,
@@ -7677,9 +8033,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const existing = coreTeamMembers.find((m) => m.id === memberId);
     if (!existing) return;
     const nextName = updates.name || existing.name;
-    setCoreTeamMembers((prev) =>
-      prev.map((m) => (m.id === memberId ? { ...m, ...updates } : m))
-    );
+    const nextMembers = coreTeamMembers.map((m) => (m.id === memberId ? { ...m, ...updates } : m));
+    setCoreTeamMembers(nextMembers);
+    broadcastCoreTeamSnapshot(nextMembers);
     recordAudit(
       'CORE_TEAM_MEMBER_UPDATED',
       `Updated Core Team profile/portrait for "${nextName}".`,
@@ -7702,7 +8058,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (!ensureCoreTeamAuthority()) return;
     const existing = coreTeamMembers.find((m) => m.id === memberId);
     if (!existing) return;
-    setCoreTeamMembers((prev) => prev.filter((m) => m.id !== memberId));
+    const nextMembers = coreTeamMembers.filter((m) => m.id !== memberId);
+    setCoreTeamMembers(nextMembers);
+    broadcastCoreTeamSnapshot(nextMembers);
     recordAudit(
       'CORE_TEAM_MEMBER_DELETED',
       `Removed "${existing.name}" (${existing.role}) from the public Core Team.`,
@@ -7714,11 +8072,171 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const resetCoreTeamToDefaults = () => {
     if (!ensureCoreTeamAuthority()) return;
     setCoreTeamMembers(INITIAL_CORE_TEAM_MEMBERS);
+    broadcastCoreTeamSnapshot(INITIAL_CORE_TEAM_MEMBERS);
     recordAudit(
       'CORE_TEAM_RESET_DEFAULTS',
       'Restored default BDS UET Narowal Executive Leadership, Core Team, and Secretariat roster.'
     );
     showToast('Core Team Restored', 'Default leadership & core team roster restored.', 'info');
+  };
+
+  const updateSiteContact = async (updates: Partial<SiteContactSettings>): Promise<void> => {
+    const nextContact: SiteContactSettings = {
+      ...siteContact,
+      ...(updates.officialEmail !== undefined
+        ? { officialEmail: updates.officialEmail.trim() || DEFAULT_SITE_CONTACT.officialEmail }
+        : {}),
+      ...(updates.primaryPhone !== undefined
+        ? { primaryPhone: updates.primaryPhone.trim() || DEFAULT_SITE_CONTACT.primaryPhone }
+        : {}),
+      ...(updates.secondaryPhone !== undefined ? { secondaryPhone: updates.secondaryPhone.trim() } : {}),
+      ...(updates.tertiaryPhone !== undefined ? { tertiaryPhone: updates.tertiaryPhone.trim() } : {}),
+      ...(updates.campusLocation !== undefined
+        ? { campusLocation: updates.campusLocation.trim() || DEFAULT_SITE_CONTACT.campusLocation }
+        : {}),
+      updatedAt: new Date().toISOString(),
+      updatedBy: currentUser?.name || 'BDS Admin',
+    };
+
+    setSiteContact(nextContact);
+    try {
+      localStorage.setItem(STORAGE_KEYS.SITE_CONTACT, JSON.stringify(nextContact));
+    } catch {
+      // ignore storage error
+    }
+
+    try {
+      await fetch('/api/site-contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nextContact),
+      });
+    } catch {
+      // non-blocking network fallback
+    }
+
+    recordAudit(
+      'SITE_CONTACT_UPDATED',
+      `Updated public website contact details (Email: ${nextContact.officialEmail}, Primary Hotline: ${nextContact.primaryPhone}).`
+    );
+    showToast(
+      'Website Contact Updated Live',
+      `Email (${nextContact.officialEmail}) & hotline (${nextContact.primaryPhone}) are now live across the website.`,
+      'success'
+    );
+  };
+
+  const resetSiteContactToDefaults = async (): Promise<void> => {
+    await updateSiteContact({
+      officialEmail: DEFAULT_SITE_CONTACT.officialEmail,
+      primaryPhone: DEFAULT_SITE_CONTACT.primaryPhone,
+      secondaryPhone: DEFAULT_SITE_CONTACT.secondaryPhone,
+      tertiaryPhone: DEFAULT_SITE_CONTACT.tertiaryPhone,
+      campusLocation: DEFAULT_SITE_CONTACT.campusLocation,
+    });
+  };
+
+  const updateCurrentUserProfile = async (
+    updates: Partial<User> & {
+      syncToSiteContact?: boolean;
+      secondaryPhone?: string;
+      tertiaryPhone?: string;
+    }
+  ): Promise<void> => {
+    const { syncToSiteContact, secondaryPhone, tertiaryPhone, ...userUpdates } = updates;
+    const prevUser = currentUser;
+    const nextEmail = userUpdates.email ? userUpdates.email.trim().toLowerCase() : prevUser?.email || '';
+    const nextPhone = userUpdates.phone ? userUpdates.phone.trim() : prevUser?.phone || '';
+    const nextName = userUpdates.name ? userUpdates.name.trim() : prevUser?.name || '';
+
+    const mergedUser: User | null = prevUser
+      ? {
+          ...prevUser,
+          ...userUpdates,
+          name: nextName || prevUser.name,
+          email: nextEmail || prevUser.email,
+          phone: nextPhone || prevUser.phone,
+        }
+      : null;
+
+    if (mergedUser) {
+      setCurrentUser(mergedUser);
+      try {
+        localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(mergedUser));
+      } catch {
+        // ignore storage error
+      }
+
+      if (mergedUser.role === 'admin' || currentRole === 'admin') {
+        const matchedAdmin =
+          admins.find(
+            (a) =>
+              a.id === mergedUser.id ||
+              (prevUser?.email && a.email.toLowerCase() === prevUser.email.toLowerCase())
+          ) || admins[0];
+        if (matchedAdmin) {
+          const updatedAdmin: User = {
+            ...matchedAdmin,
+            name: mergedUser.name,
+            email: mergedUser.email,
+            phone: mergedUser.phone,
+            campus: mergedUser.campus || matchedAdmin.campus,
+            department: mergedUser.department || matchedAdmin.department,
+            city: mergedUser.city || matchedAdmin.city,
+            altPhone: mergedUser.altPhone || matchedAdmin.altPhone,
+            socialLink: mergedUser.socialLink || matchedAdmin.socialLink,
+            station: mergedUser.station || matchedAdmin.station,
+          };
+          setAdmins((prev) => prev.map((a) => (a.id === matchedAdmin.id ? updatedAdmin : a)));
+          await SupabaseDataService.upsertAdminUser(updatedAdmin);
+        }
+      } else if (mergedUser.role === 'coordinator' || currentRole === 'coordinator') {
+        const matchedTeam = teamAccounts.find(
+          (t) =>
+            t.id === mergedUser.id ||
+            (prevUser?.email && t.email.toLowerCase() === prevUser.email.toLowerCase())
+        );
+        if (matchedTeam) {
+          const updatedTeam: User = {
+            ...matchedTeam,
+            name: mergedUser.name,
+            email: mergedUser.email,
+            phone: mergedUser.phone,
+            campus: mergedUser.campus || matchedTeam.campus,
+            department: mergedUser.department || matchedTeam.department,
+            city: mergedUser.city || matchedTeam.city,
+            altPhone: mergedUser.altPhone || matchedTeam.altPhone,
+            socialLink: mergedUser.socialLink || matchedTeam.socialLink,
+            station: mergedUser.station || matchedTeam.station,
+          };
+          setTeamAccounts((prev) => prev.map((t) => (t.id === matchedTeam.id ? updatedTeam : t)));
+          await SupabaseDataService.upsertTeamUser(updatedTeam);
+        }
+      }
+    }
+
+    if (syncToSiteContact) {
+      await updateSiteContact({
+        ...(nextEmail ? { officialEmail: nextEmail } : {}),
+        ...(nextPhone ? { primaryPhone: nextPhone } : {}),
+        ...(secondaryPhone !== undefined
+          ? { secondaryPhone }
+          : userUpdates.altPhone !== undefined
+          ? { secondaryPhone: userUpdates.altPhone }
+          : {}),
+        ...(tertiaryPhone !== undefined ? { tertiaryPhone } : {}),
+      });
+    } else {
+      recordAudit(
+        'PROFILE_UPDATED',
+        `Updated portal profile details (${nextName || 'Coordinator'} • ${nextEmail} • ${nextPhone}).`
+      );
+      showToast(
+        'Profile Updated',
+        `Profile details saved for ${nextName || 'your account'} (${nextEmail}).`,
+        'success'
+      );
+    }
   };
 
   // Get compatible donors for a blood request
@@ -7858,6 +8376,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateCoreTeamMember,
         deleteCoreTeamMember,
         resetCoreTeamToDefaults,
+        siteContact,
+        updateSiteContact,
+        resetSiteContactToDefaults,
+        updateCurrentUserProfile,
         markNotificationRead,
         markAllNotificationsRead,
         addNotification,

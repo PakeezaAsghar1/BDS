@@ -13,7 +13,12 @@ import { ScrollReveal } from '../common/ScrollReveal';
 import contactHeroImg from '../../assets/images/miniature_lifesaving_blood_donation.webp';
 
 export const ContactPage: React.FC = () => {
-  const { showToast, submitContactMessage } = useApp();
+  const { showToast, submitContactMessage, siteContact } = useApp();
+  const hotlinePhones = [
+    siteContact.primaryPhone,
+    siteContact.secondaryPhone,
+    siteContact.tertiaryPhone,
+  ].filter((p): p is string => Boolean(p && p.trim()));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('Hospital Blood Drive Partnership');
@@ -136,9 +141,7 @@ export const ContactPage: React.FC = () => {
                 <div className="space-y-0.5 pt-0.5">
                   <h3 className="text-sm font-bold text-slate-900">Location</h3>
                   <p className="text-xs sm:text-sm text-slate-600 leading-snug">
-                    UET, Narowal Campus
-                    <br />
-                    Narowal, Punjab, Pakistan
+                    {siteContact.campusLocation}
                   </p>
                 </div>
               </div>
@@ -151,10 +154,10 @@ export const ContactPage: React.FC = () => {
                 <div className="space-y-0.5 pt-0.5">
                   <h3 className="text-sm font-bold text-slate-900">Email</h3>
                   <a
-                    href="mailto:bdssuet@gmail.com"
+                    href={`mailto:${siteContact.officialEmail}`}
                     className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] transition-colors block"
                   >
-                    bdssuet@gmail.com
+                    {siteContact.officialEmail}
                   </a>
                   <span className="text-[11px] text-slate-500 block">
                     (For general inquiries)
@@ -170,24 +173,15 @@ export const ContactPage: React.FC = () => {
                 <div className="space-y-1 pt-0.5">
                   <h3 className="text-sm font-bold text-slate-900">Phone</h3>
                   <div className="space-y-0.5">
-                    <a
-                      href="tel:+923403300032"
-                      className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
-                    >
-                      +92 340 3300032
-                    </a>
-                    <a
-                      href="tel:+923134129250"
-                      className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
-                    >
-                      +92 313 4129250
-                    </a>
-                    <a
-                      href="tel:+923259782399"
-                      className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
-                    >
-                      +92 325 9782399
-                    </a>
+                    {hotlinePhones.map((phone, idx) => (
+                      <a
+                        key={`${phone}-${idx}`}
+                        href={`tel:${phone.replace(/[^+\d]/g, '')}`}
+                        className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#B4232C] font-mono transition-colors block"
+                      >
+                        {phone}
+                      </a>
+                    ))}
                   </div>
                   <span className="text-[11px] text-slate-500 block">
                     (WhatsApp / Calls)

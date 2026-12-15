@@ -555,6 +555,10 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     toggleDonorAvailability,
     toggleDonorEmergency,
     updateDonorProfile,
+    siteContact,
+    updateSiteContact,
+    resetSiteContactToDefaults,
+    updateCurrentUserProfile,
     showToast,
     refreshFromSupabase,
     logout,
@@ -563,7 +567,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
 
   // Active navigation tab
   const [activeTab, setActiveTab] = useState<TeamTab>('overview');
-  const [settingsSection, setSettingsSection] = useState<'all' | 'profile' | 'supabase' | 'preferences'>('all');
+  const [settingsSection, setSettingsSection] = useState<'all' | 'website' | 'profile' | 'supabase' | 'preferences'>('all');
   const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -605,22 +609,56 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [profileEmail, setProfileEmail] = useState(
     currentUser?.email || (isAdmin ? defaultAdminEmail : defaultCoordEmail)
   );
-  const [profileSocialLink, setProfileSocialLink] = useState('https://linkedin.com/company/bds-uet-narowal');
+  const [profileSocialLink, setProfileSocialLink] = useState(
+    currentUser?.socialLink || 'https://linkedin.com/company/bds-uet-narowal'
+  );
   const [profileCity, setProfileCity] = useState(currentUser?.city || 'Narowal');
   const [profilePhone, setProfilePhone] = useState(
     currentUser?.phone || (isAdmin ? defaultAdminPhone : defaultCoordPhone)
   );
-  const [profileAltPhone, setProfileAltPhone] = useState('+92 300 9876543');
+  const [profileAltPhone, setProfileAltPhone] = useState(
+    currentUser?.altPhone || siteContact.secondaryPhone || '+92 313 4129250'
+  );
   const [profileCampus, setProfileCampus] = useState(currentUser?.campus || 'UET Narowal Campus');
   const [profileDepartment, setProfileDepartment] = useState(
     currentUser?.department || (isAdmin ? defaultAdminDept : defaultCoordDept)
   );
   const [profileStation, setProfileStation] = useState(
-    isAdmin ? defaultAdminStation : defaultCoordStation
+    currentUser?.station || (isAdmin ? defaultAdminStation : defaultCoordStation)
   );
   const [profileIsOnDuty, setProfileIsOnDuty] = useState(true);
   const [profileHotlineActive, setProfileHotlineActive] = useState(true);
+  const [syncProfileToWebsite, setSyncProfileToWebsite] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  // Public Website Contact Email & Emergency Hotlines state (live synced)
+  const [siteOfficialEmail, setSiteOfficialEmail] = useState(siteContact.officialEmail);
+  const [sitePrimaryPhone, setSitePrimaryPhone] = useState(siteContact.primaryPhone);
+  const [siteSecondaryPhone, setSiteSecondaryPhone] = useState(siteContact.secondaryPhone);
+  const [siteTertiaryPhone, setSiteTertiaryPhone] = useState(siteContact.tertiaryPhone);
+  const [siteCampusLocation, setSiteCampusLocation] = useState(siteContact.campusLocation);
+  const [isSavingSiteContact, setIsSavingSiteContact] = useState(false);
+
+  useEffect(() => {
+    setSiteOfficialEmail(siteContact.officialEmail);
+    setSitePrimaryPhone(siteContact.primaryPhone);
+    setSiteSecondaryPhone(siteContact.secondaryPhone);
+    setSiteTertiaryPhone(siteContact.tertiaryPhone);
+    setSiteCampusLocation(siteContact.campusLocation);
+  }, [siteContact]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    if (currentUser.name) setProfileName(currentUser.name);
+    if (currentUser.email) setProfileEmail(currentUser.email);
+    if (currentUser.phone) setProfilePhone(currentUser.phone);
+    if (currentUser.city) setProfileCity(currentUser.city);
+    if (currentUser.campus) setProfileCampus(currentUser.campus);
+    if (currentUser.department) setProfileDepartment(currentUser.department);
+    if (currentUser.altPhone) setProfileAltPhone(currentUser.altPhone);
+    if (currentUser.socialLink) setProfileSocialLink(currentUser.socialLink);
+    if (currentUser.station) setProfileStation(currentUser.station);
+  }, [currentUser]);
 
   // Fallback Coordinator/Admin data
   const coordinatorInfo = useMemo(() => {
@@ -732,7 +770,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   // Filters for Donation Records tab
   const [recordSearch, setRecordSearch] = useState('');
   const [recordHospitalFilter, setRecordHospitalFilter] = useState('All');
-  const [recordStatusFilter, setRecordStatusFilter] = useState<'All' | 'Verified' | 'Pending'>('All');
+  const [recordStatusFilter, setRecordStatusFilter] = useState<'All' | 'ArrangedCompleted' | 'ActivePending'>('All');
 
   // State for Emergency Matching tab
   const [matchingSelectedRequest, setMatchingSelectedRequest] = useState<string>('custom');
@@ -1475,108 +1513,263 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     });
   }, [donors, verificationSearch, verificationStatusFilter]);
 
-  // Donation Records list
-  const filteredDonationRecords = useMemo(() => {
-    return (donationRecords || []).filter((rec) => {
-      const dId = (rec.donorId || '').toLowerCase();
-      const cert = (rec.certificateId || '').toLowerCase();
-      const hosp = (rec.hospitalOrVenue || '').toLowerCase();
-      const patient = (rec.patientName || '').toLowerCase();
-      const reqCode = (rec.requestCode || '').toLowerCase();
-      const dName = (rec.donorName || '').toLowerCase();
-      const notes = (rec.notes || '').toLowerCase();
-      const query = (recordSearch || '').toLowerCase().trim();
+  // Unified Real-Time Ledger: combines all Blood Requests (with full intake details) & standalone Donation Records
+  const unifiedDonationLedger = useMemo(() => {
+    const matchedRecordIds = new Set<string>();
 
-      const matchSearch =
-        !query ||
-        dId.includes(query) ||
-        cert.includes(query) ||
-        hosp.includes(query) ||
-        patient.includes(query) ||
-        reqCode.includes(query) ||
-        dName.includes(query) ||
-        notes.includes(query);
+    const requestRows = (requests || []).map((req) => {
+      const matchedRec = (donationRecords || []).find(
+        (rec) =>
+          rec.requestId === req.id ||
+          (rec.requestCode && req.requestCode && rec.requestCode.toLowerCase() === req.requestCode.toLowerCase())
+      );
+      if (matchedRec) matchedRecordIds.add(matchedRec.id);
 
-      const matchHosp =
-        recordHospitalFilter === 'All' ? true : rec.hospitalOrVenue.toLowerCase().includes(recordHospitalFilter.toLowerCase());
+      const lookupDonorId = req.confirmedDonorId || matchedRec?.donorId || req.matchedDonorIds?.[0];
+      const matchedDonor = lookupDonorId
+        ? donors.find((d) => d.id === lookupDonorId || d.donorId === lookupDonorId)
+        : undefined;
 
-      const matchStatus =
-        recordStatusFilter === 'All'
-          ? true
-          : recordStatusFilter === 'Verified'
-          ? rec.verificationStatus === 'Verified'
-          : rec.verificationStatus !== 'Verified';
+      const isAdminArrangedOrCompleted =
+        req.status === 'Completed' || req.status === 'Donation Confirmed';
+      const arrangementStatusLabel = isAdminArrangedOrCompleted
+        ? 'arranged/completed'
+        : req.status;
 
-      return matchSearch && matchHosp && matchStatus;
-    });
-  }, [donationRecords, recordSearch, recordHospitalFilter, recordStatusFilter]);
-
-  // Download Donation Records in Excel Sheet Form (.xlsx)
-  const exportDonationRecordsToExcel = () => {
-    if (!filteredDonationRecords || filteredDonationRecords.length === 0) {
-      showToast('No Records Found', 'There are no donation records to export with the current filter.', 'warning');
-      return;
-    }
-
-    const excelRows = filteredDonationRecords.map((rec, index) => {
-      const matchedDonor = donors.find((d) => d.donorId === rec.donorId || d.id === rec.donorId);
-      const matchedReq = requests.find((r) => r.id === rec.requestId || (rec.requestCode && r.requestCode === rec.requestCode));
+      const latestUpdate = req.statusUpdates?.[0];
 
       return {
-        'Sr #': index + 1,
-        'Donation Date': rec.donationDate,
-        'Donor ID': (matchedDonor?.donorId || rec.donorId || 'N/A').toUpperCase(),
-        'Donor Full Name': rec.donorName || matchedDonor?.name || 'Verified BDS Donor',
-        'Blood Group': rec.donorBloodGroup || matchedDonor?.bloodGroup || 'N/A',
-        'Donor Phone': rec.donorPhone || matchedDonor?.phone || 'N/A',
-        'Donor Department / Campus': matchedDonor?.department || matchedDonor?.campus || 'UET Narowal',
-        'Patient Full Name': rec.patientName || matchedReq?.patientName || 'Emergency Transfusion Patient',
-        'Blood Request Code': rec.requestCode || matchedReq?.requestCode || 'Arranged On-Call',
-        'Hospital / Transfusion Center': rec.hospitalOrVenue,
-        'Hospital City': rec.hospitalCity || matchedReq?.hospitalCity || matchedDonor?.city || 'Narowal',
-        'Donation Component': rec.donationType || 'Whole Blood',
-        'Units Donated (Bags)': rec.units || 1,
-        'Clinical Status': rec.verificationStatus || 'Verified',
-        'Verified By': rec.verifiedBy || 'BDS Medical Coordinator',
-        'Verification Date': rec.verifiedAt ? new Date(rec.verifiedAt).toLocaleDateString() : rec.donationDate,
-        'Clinical Case Notes': rec.notes || 'Blood arranged and fulfilled according to BDS clinical standards.',
-        'Record Logged Timestamp': rec.createdAt ? new Date(rec.createdAt).toLocaleString() : ''
+        id: `ledger-req-${req.id}`,
+        kind: 'request' as const,
+        sortTime: Date.parse(req.createdAt || req.updatedAt || '') || 0,
+        requestId: req.id,
+        requestCode: req.requestCode,
+        submittedAt: req.createdAt,
+        urgency: req.urgency,
+        patientName: req.patientName || 'Not Provided',
+        patientAge: req.patientAge,
+        bloodGroup: req.bloodGroup,
+        unitsRequired: req.unitsRequired || 1,
+        hospitalName: req.hospitalName,
+        hospitalCity: req.hospitalCity || 'Narowal',
+        hospitalCampusArea: req.hospitalCampusArea || '',
+        requiredDate: req.requiredDate || '',
+        requiredTime: req.requiredTime || '',
+        requesterName: req.requesterName || '',
+        relationshipToPatient: req.relationshipToPatient || '',
+        requesterPhone: req.requesterPhone || '',
+        alternativePhone: req.alternativePhone || '',
+        requesterEmail: req.requesterEmail || '',
+        attendantBloodGroup: req.attendantBloodGroup || '',
+        pickAndDropFacility: req.pickAndDropFacility || '',
+        caseDescription: req.caseDescription || '',
+        assignedCoordinatorName: req.assignedCoordinatorName || '',
+        latestUpdatedBy: latestUpdate?.updatedBy || '',
+        donationDate: matchedRec?.donationDate || '',
+        donorId: (matchedDonor?.donorId || matchedRec?.donorId || req.confirmedDonorId || '').toUpperCase(),
+        donorName: matchedRec?.donorName || matchedDonor?.name || '',
+        donorBloodGroup: matchedRec?.donorBloodGroup || matchedDonor?.bloodGroup || '',
+        donorPhone: matchedRec?.donorPhone || matchedDonor?.phone || '',
+        donorCampusDept: matchedDonor?.department || matchedDonor?.campus || '',
+        donationType: matchedRec?.donationType || (isAdminArrangedOrCompleted ? 'Whole Blood' : ''),
+        unitsDonated: matchedRec?.units ?? (isAdminArrangedOrCompleted ? req.unitsRequired || 1 : 0),
+        certificateId: matchedRec?.certificateId || '',
+        verifiedBy:
+          matchedRec?.verifiedBy ||
+          (isAdminArrangedOrCompleted ? latestUpdate?.updatedBy || 'BDS Admin' : ''),
+        rawRequestStatus: req.status,
+        isArrangedOrCompleted: isAdminArrangedOrCompleted,
+        arrangementStatusLabel,
       };
     });
 
+    const standaloneRows = (donationRecords || [])
+      .filter((rec) => !matchedRecordIds.has(rec.id))
+      .map((rec) => {
+        const matchedDonor = donors.find((d) => d.donorId === rec.donorId || d.id === rec.donorId);
+        const isCompleted = rec.verificationStatus === 'Verified';
+        const arrangementStatusLabel = isCompleted
+          ? 'arranged/completed'
+          : rec.verificationStatus || 'Pending';
+
+        return {
+          id: `ledger-rec-${rec.id}`,
+          kind: 'donation' as const,
+          sortTime: Date.parse(rec.createdAt || rec.donationDate || '') || 0,
+          requestId: rec.requestId || '',
+          requestCode: rec.requestCode || 'Campus Drive',
+          submittedAt: rec.createdAt || rec.donationDate || '',
+          urgency: 'Scheduled' as UrgencyLevel,
+          patientName: rec.patientName || 'Campus Drive Collection',
+          patientAge: undefined as number | undefined,
+          bloodGroup: (rec.donorBloodGroup || matchedDonor?.bloodGroup || 'O+') as BloodGroup,
+          unitsRequired: rec.units || 1,
+          hospitalName: rec.hospitalOrVenue,
+          hospitalCity: rec.hospitalCity || matchedDonor?.city || 'Narowal',
+          hospitalCampusArea: matchedDonor?.campus || '',
+          requiredDate: rec.donationDate,
+          requiredTime: '',
+          requesterName: 'Campus Drive / BDS Desk',
+          relationshipToPatient: 'Society Drive',
+          requesterPhone: rec.donorPhone || matchedDonor?.phone || '',
+          alternativePhone: '',
+          requesterEmail: matchedDonor?.email || '',
+          attendantBloodGroup: '',
+          pickAndDropFacility: '',
+          caseDescription: rec.notes || 'Campus blood drive / verified donor log.',
+          assignedCoordinatorName: rec.verifiedBy || '',
+          latestUpdatedBy: rec.verifiedBy || '',
+          donationDate: rec.donationDate,
+          donorId: (matchedDonor?.donorId || rec.donorId || '').toUpperCase(),
+          donorName: rec.donorName || matchedDonor?.name || 'Verified BDS Donor',
+          donorBloodGroup: rec.donorBloodGroup || matchedDonor?.bloodGroup || '',
+          donorPhone: rec.donorPhone || matchedDonor?.phone || '',
+          donorCampusDept: matchedDonor?.department || matchedDonor?.campus || 'UET Narowal',
+          donationType: rec.donationType || 'Whole Blood',
+          unitsDonated: rec.units || 1,
+          certificateId: rec.certificateId || '',
+          verifiedBy: rec.verifiedBy || '',
+          rawRequestStatus: rec.verificationStatus || 'Pending',
+          isArrangedOrCompleted: isCompleted,
+          arrangementStatusLabel,
+        };
+      });
+
+    return [...requestRows, ...standaloneRows].sort((a, b) => b.sortTime - a.sortTime);
+  }, [requests, donationRecords, donors]);
+
+  const filteredDonationLedger = useMemo(() => {
+    const query = (recordSearch || '').toLowerCase().trim();
+    return unifiedDonationLedger.filter((row) => {
+      const searchable = [
+        row.requestCode,
+        row.patientName,
+        row.bloodGroup,
+        row.urgency,
+        row.hospitalName,
+        row.hospitalCity,
+        row.hospitalCampusArea,
+        row.requesterName,
+        row.relationshipToPatient,
+        row.requesterPhone,
+        row.alternativePhone,
+        row.requesterEmail,
+        row.attendantBloodGroup,
+        row.pickAndDropFacility,
+        row.caseDescription,
+        row.assignedCoordinatorName,
+        row.donorId,
+        row.donorName,
+        row.certificateId,
+        row.arrangementStatusLabel,
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      const matchSearch = !query || searchable.includes(query);
+      const matchHosp =
+        recordHospitalFilter === 'All'
+          ? true
+          : row.hospitalName.toLowerCase().includes(recordHospitalFilter.toLowerCase());
+      const matchStatus =
+        recordStatusFilter === 'All'
+          ? true
+          : recordStatusFilter === 'ArrangedCompleted'
+          ? row.isArrangedOrCompleted
+          : !row.isArrangedOrCompleted;
+
+      return matchSearch && matchHosp && matchStatus;
+    });
+  }, [unifiedDonationLedger, recordSearch, recordHospitalFilter, recordStatusFilter]);
+
+  // Download Complete Blood Requests & Donation Records in Excel Sheet Form (.xlsx)
+  const exportDonationRecordsToExcel = () => {
+    if (!filteredDonationLedger || filteredDonationLedger.length === 0) {
+      showToast('No Records Found', 'There are no records to export with the current filter.', 'warning');
+      return;
+    }
+
+    const excelRows = filteredDonationLedger.map((row, index) => ({
+      'Sr #': index + 1,
+      'Request / Record Code': row.requestCode || 'N/A',
+      'Submitted Date & Time': row.submittedAt ? new Date(row.submittedAt).toLocaleString() : 'N/A',
+      'Urgency Level': row.urgency || 'Urgent',
+      'Patient Full Name': row.patientName || 'Not Provided',
+      'Patient Age': row.patientAge ? `${row.patientAge}` : 'Not Provided',
+      'Blood Group Needed': row.bloodGroup || 'N/A',
+      'Units Required (Bags)': row.unitsRequired || 1,
+      'Hospital / Transfusion Center': row.hospitalName || 'N/A',
+      'Hospital City': row.hospitalCity || 'Narowal',
+      'Ward / Campus Area': row.hospitalCampusArea || 'Not Provided',
+      'Required Date': row.requiredDate || 'N/A',
+      'Required Time / Window': row.requiredTime || 'As soon as possible',
+      'Attendant / Contact Name': row.requesterName || 'N/A',
+      'Relationship to Patient': row.relationshipToPatient || 'Not Provided',
+      'Primary Phone (WhatsApp)': row.requesterPhone || 'N/A',
+      'Alternative Contact Number': row.alternativePhone || 'Not Provided',
+      'Attendant Email': row.requesterEmail || 'Not Provided',
+      'Attendant Blood Group': row.attendantBloodGroup || 'Not Known',
+      'Pick & Drop / Other Facility': row.pickAndDropFacility || 'None Specified',
+      'Medical Case Summary / Cross-Match': row.caseDescription || 'Not Provided',
+      'Assigned Coordinator': row.assignedCoordinatorName || 'Unassigned',
+      'Donation Date': row.donationDate || (row.isArrangedOrCompleted ? row.requiredDate : 'Pending'),
+      'Donor ID': row.donorId || 'Pending Match',
+      'Donor Full Name': row.donorName || 'Pending Match',
+      'Donor Blood Group': row.donorBloodGroup || '—',
+      'Donor Phone': row.donorPhone || '—',
+      'Donation Component': row.donationType || 'Whole Blood',
+      'Units Donated (Bags)': row.unitsDonated || (row.isArrangedOrCompleted ? row.unitsRequired : 0),
+      'Certificate ID': row.certificateId || '—',
+      'Verified By': row.verifiedBy || '—',
+      'Request / Arrangement Status': row.arrangementStatusLabel,
+    }));
+
     const worksheet = XLSX.utils.json_to_sheet(excelRows);
 
-    // Exact, clean column widths so columns fit nicely in Microsoft Excel
     worksheet['!cols'] = [
       { wch: 6 },  // Sr #
+      { wch: 20 }, // Request / Record Code
+      { wch: 22 }, // Submitted Date & Time
+      { wch: 14 }, // Urgency Level
+      { wch: 24 }, // Patient Full Name
+      { wch: 13 }, // Patient Age
+      { wch: 18 }, // Blood Group Needed
+      { wch: 19 }, // Units Required (Bags)
+      { wch: 34 }, // Hospital / Transfusion Center
+      { wch: 15 }, // Hospital City
+      { wch: 24 }, // Ward / Campus Area
+      { wch: 14 }, // Required Date
+      { wch: 24 }, // Required Time / Window
+      { wch: 24 }, // Attendant / Contact Name
+      { wch: 20 }, // Relationship to Patient
+      { wch: 18 }, // Primary Phone (WhatsApp)
+      { wch: 20 }, // Alternative Contact Number
+      { wch: 26 }, // Attendant Email
+      { wch: 20 }, // Attendant Blood Group
+      { wch: 28 }, // Pick & Drop / Other Facility
+      { wch: 42 }, // Medical Case Summary / Cross-Match
+      { wch: 24 }, // Assigned Coordinator
       { wch: 14 }, // Donation Date
       { wch: 15 }, // Donor ID
       { wch: 22 }, // Donor Full Name
-      { wch: 13 }, // Blood Group
+      { wch: 16 }, // Donor Blood Group
       { wch: 17 }, // Donor Phone
-      { wch: 28 }, // Donor Department / Campus
-      { wch: 26 }, // Patient Full Name
-      { wch: 20 }, // Blood Request Code
-      { wch: 34 }, // Hospital / Venue
-      { wch: 15 }, // Hospital City
-      { wch: 20 }, // Donation Component
+      { wch: 18 }, // Donation Component
       { wch: 18 }, // Units Donated (Bags)
-      { wch: 16 }, // Clinical Status
-      { wch: 28 }, // Verified By
-      { wch: 17 }, // Verification Date
-      { wch: 40 }, // Clinical Case Notes
-      { wch: 24 }, // Record Logged Timestamp
+      { wch: 20 }, // Certificate ID
+      { wch: 26 }, // Verified By
+      { wch: 26 }, // Request / Arrangement Status (LAST COLUMN)
     ];
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Donation History');
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Requests & Donation Ledger');
 
     const todayStr = new Date().toISOString().split('T')[0];
-    XLSX.writeFile(workbook, `BDS_UET_Narowal_Donation_Records_${todayStr}.xlsx`);
+    XLSX.writeFile(workbook, `BDS_UET_Narowal_Blood_Requests_&_Donations_${todayStr}.xlsx`);
 
     showToast(
-      'Excel Sheet Downloaded',
-      `Exported ${excelRows.length} complete donation records cleanly without data loss.`,
+      'Real-Time Excel Sheet Downloaded',
+      `Exported ${excelRows.length} live records with all blood request details and arrangement statuses.`,
       'success'
     );
   };
@@ -2400,22 +2593,59 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     }
   };
 
-  // Handle Saving Coordinator Profile with Authority to Update
-  const handleSaveProfile = (e: React.FormEvent) => {
+  // Handle Saving Coordinator / Admin Profile with Real-Time Persistence
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileCity.trim()) {
       showToast('Validation Error', 'Location (City) is compulsory.', 'warning');
       return;
     }
+    if (!profileEmail.trim() || !profilePhone.trim()) {
+      showToast('Validation Error', 'Official Email Address and Hotline Phone are required.', 'warning');
+      return;
+    }
     setIsSavingProfile(true);
-    setTimeout(() => {
+    try {
+      await updateCurrentUserProfile({
+        name: profileName.trim(),
+        email: profileEmail.trim(),
+        phone: profilePhone.trim(),
+        altPhone: profileAltPhone.trim(),
+        city: profileCity.trim(),
+        campus: profileCampus.trim(),
+        department: profileDepartment.trim(),
+        socialLink: profileSocialLink.trim(),
+        station: profileStation.trim(),
+        syncToSiteContact: syncProfileToWebsite,
+      });
+    } finally {
       setIsSavingProfile(false);
+    }
+  };
+
+  // Handle Saving Public Website Contact Email & Hotlines (Live across Contact Page, Footer, Banner, Map)
+  const handleSaveSiteContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!siteOfficialEmail.trim() || !sitePrimaryPhone.trim()) {
       showToast(
-        'Profile Updated',
-        `Profile details, location (${profileCity}), social links, and hotline saved successfully.`,
-        'success'
+        'Validation Error',
+        'Official Website Email and Primary 24/7 Hotline Phone are required.',
+        'warning'
       );
-    }, 400);
+      return;
+    }
+    setIsSavingSiteContact(true);
+    try {
+      await updateSiteContact({
+        officialEmail: siteOfficialEmail.trim(),
+        primaryPhone: sitePrimaryPhone.trim(),
+        secondaryPhone: siteSecondaryPhone.trim(),
+        tertiaryPhone: siteTertiaryPhone.trim(),
+        campusLocation: siteCampusLocation.trim(),
+      });
+    } finally {
+      setIsSavingSiteContact(false);
+    }
   };
 
   // Generate WhatsApp message for donor dispatch
@@ -2424,7 +2654,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     const bg = requestInfo?.bloodGroup || 'Blood';
     const hosp = requestInfo?.hospital || 'DHQ Hospital Narowal';
     const units = requestInfo?.units || 1;
-    const message = `Assalam-o-Alaikum! BDS UET Narowal Emergency Dispatch Desk here. Critical requirement for ${bg} blood at ${hosp} (${units} units). Are you available to donate today? Please reply ASAP or call our emergency desk at +92 340 3300032. Case ID: ${requestInfo?.code || 'BDS-EMERGENCY'}`;
+    const message = `Assalam-o-Alaikum! BDS UET Narowal Emergency Dispatch Desk here. Critical requirement for ${bg} blood at ${hosp} (${units} units). Are you available to donate today? Please reply ASAP or call our emergency desk at ${siteContact.primaryPhone}. Case ID: ${requestInfo?.code || 'BDS-EMERGENCY'}`;
     return `https://wa.me/${cleanPhone.startsWith('92') ? cleanPhone : '92' + cleanPhone.replace(/^0/, '')}?text=${encodeURIComponent(
       message
     )}`;
@@ -4948,57 +5178,65 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
         {activeTab === 'donation-record' && (
           <div className="p-4 sm:p-8 space-y-6 max-w-7xl mx-auto w-full">
             {/* Header */}
-            <div>
-              <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                <History className="w-6 h-6 text-[#C62828]" />
-                <span>Donation Records Log & History</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Complete audit trail of all blood donations arranged through emergency requests, on-call matches, and campus drives.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+                  <History className="w-6 h-6 text-[#C62828]" />
+                  <span>Donation Records Log &amp; History</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Real-time unified ledger of every blood request intake, patient &amp; attendant details, donor fulfillment, and live arrangement status synced to Excel.
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Real-Time Excel Sync ({filteredDonationLedger.length} Rows)</span>
+              </div>
             </div>
 
             {/* Quick Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-                <span className="text-slate-400 text-xs font-bold uppercase">Total Units Donated</span>
+                <span className="text-slate-400 text-xs font-bold uppercase">Total Logged Cases</span>
                 <p className="text-2xl font-black text-slate-900 mt-1">
-                  {donationRecords.reduce((sum, r) => sum + (r.units || 1), 0)} Units
+                  {unifiedDonationLedger.length} Records
                 </p>
-                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Whole blood & components</span>
+                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">All requests &amp; campus drives</span>
               </div>
 
               <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-                <span className="text-slate-400 text-xs font-bold uppercase">Arranged via Requests</span>
+                <span className="text-slate-400 text-xs font-bold uppercase">Total Units Tracked</span>
                 <p className="text-2xl font-black text-[#C62828] mt-1">
-                  {donationRecords.filter((r) => r.patientName || r.requestCode).length} Cases
+                  {unifiedDonationLedger.reduce((sum, r) => sum + (r.unitsRequired || 1), 0)} Units
                 </p>
-                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Real-time fulfilled requests</span>
+                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Requested &amp; collected bags</span>
               </div>
 
               <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-                <span className="text-slate-400 text-xs font-bold uppercase">Verified Donations</span>
+                <span className="text-slate-400 text-xs font-bold uppercase">arranged/completed</span>
                 <p className="text-2xl font-black text-emerald-600 mt-1">
-                  {donationRecords.filter((r) => r.verificationStatus === 'Verified').length} Verified
+                  {unifiedDonationLedger.filter((r) => r.isArrangedOrCompleted).length} Completed
                 </p>
-                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Clinically authenticated</span>
+                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Confirmed by admin/coordinator</span>
               </div>
 
               <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-                <span className="text-slate-400 text-xs font-bold uppercase">Awaiting Clinical Review</span>
-                <p className="text-2xl font-black text-amber-600 mt-1">{pendingDonationRecords.length} Pending</p>
-                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Hospital counter verification</span>
+                <span className="text-slate-400 text-xs font-bold uppercase">Active / Pending</span>
+                <p className="text-2xl font-black text-amber-600 mt-1">
+                  {unifiedDonationLedger.filter((r) => !r.isArrangedOrCompleted).length} Open
+                </p>
+                <span className="text-[11px] text-slate-500 mt-0.5 block font-medium">Awaiting arrangement / search</span>
               </div>
             </div>
 
-            {/* Records Search & Filter Bar - Search BEFORE filters, wrapped on screen */}
+            {/* Records Search & Filter Bar */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-sm space-y-3">
               {/* Search Bar */}
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Search by Donor Name, ID, Patient, Request Code (e.g. BDS-2026-EM09), or Hospital..."
+                  placeholder="Search by Request Code, Patient, Attendant, Phone, Email, Facility, Hospital, Donor, or Status..."
                   value={recordSearch}
                   onChange={(e) => setRecordSearch(e.target.value)}
                   className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-[#C62828] bg-slate-50/50"
@@ -5022,16 +5260,16 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     <span>Filter:</span>
                   </span>
                   {[
-                    { label: 'All Records', value: 'All', count: (donationRecords || []).length },
+                    { label: 'All Records', value: 'All', count: unifiedDonationLedger.length },
                     {
-                      label: 'Clinically Verified',
-                      value: 'Verified',
-                      count: (donationRecords || []).filter((r) => r.verificationStatus === 'Verified').length,
+                      label: 'arranged/completed',
+                      value: 'ArrangedCompleted',
+                      count: unifiedDonationLedger.filter((r) => r.isArrangedOrCompleted).length,
                     },
                     {
-                      label: 'Awaiting Review',
-                      value: 'Pending',
-                      count: (donationRecords || []).filter((r) => r.verificationStatus !== 'Verified').length,
+                      label: 'Active / Pending',
+                      value: 'ActivePending',
+                      count: unifiedDonationLedger.filter((r) => !r.isArrangedOrCompleted).length,
                     },
                   ].map((filterTab) => (
                     <button
@@ -5075,7 +5313,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     type="button"
                     onClick={exportDonationRecordsToExcel}
                     className="py-1.5 px-3 rounded-xl font-bold text-xs bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="Download complete registry in Microsoft Excel (.xlsx) format"
+                    title="Download complete real-time blood requests & donation ledger in Microsoft Excel (.xlsx) format"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-200" />
                     <span>Download Excel Sheet (.xlsx)</span>
@@ -5084,18 +5322,18 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               </div>
             </div>
 
-            {/* Records Table */}
+            {/* Records Table (div:nth-of-type(4)) — All Blood Request Intake Details + Arrangement Status Last Column */}
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-              {filteredDonationRecords.length === 0 ? (
+              {filteredDonationLedger.length === 0 ? (
                 <div className="p-12 text-center space-y-3">
                   <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
                     <History className="w-6 h-6" />
                   </div>
-                  <h4 className="font-extrabold text-sm text-slate-800">No Donation Records Found</h4>
+                  <h4 className="font-extrabold text-sm text-slate-800">No Records Found</h4>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
                     {recordSearch
                       ? `No records matched "${recordSearch}". Try searching by another keyword or reset your filters.`
-                      : 'No donation records logged under this filter.'}
+                      : 'No blood requests or donation records logged under this filter.'}
                   </p>
                   {(recordSearch || recordHospitalFilter !== 'All' || recordStatusFilter !== 'All') && (
                     <button
@@ -5113,113 +5351,205 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-600">
+                  <table className="w-full text-left text-xs text-slate-600 min-w-[1480px]">
                     <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 font-bold border-b border-slate-100">
                       <tr>
-                        <th className="py-3 px-4">Donation Date</th>
-                        <th className="py-3 px-4">Donor Information</th>
-                        <th className="py-3 px-4">Arranged Case & Patient</th>
-                        <th className="py-3 px-4">Hospital / Transfusion Center</th>
-                        <th className="py-3 px-4">Component & Units</th>
-                        <th className="py-3 px-4">Clinical Status</th>
+                        <th className="py-3 px-4">Request Code &amp; Urgency</th>
+                        <th className="py-3 px-4">Patient &amp; Blood Need</th>
+                        <th className="py-3 px-4">Hospital, Ward &amp; Schedule</th>
+                        <th className="py-3 px-4">Attendant &amp; Contacts</th>
+                        <th className="py-3 px-4">Attendant Group &amp; Facility</th>
+                        <th className="py-3 px-4">Medical Case Summary</th>
+                        <th className="py-3 px-4">Donor &amp; Verification Log</th>
+                        <th className="py-3 px-4">Request / Arrangement Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredDonationRecords.map((rec) => {
-                        const matchedDonor = donors.find((d) => d.donorId === rec.donorId || d.id === rec.donorId);
-                        const matchedReq = requests.find(
-                          (r) => r.id === rec.requestId || (rec.requestCode && r.requestCode === rec.requestCode)
-                        );
-                        const donorName = rec.donorName || matchedDonor?.name || 'Verified BDS Donor';
-                        const bloodGroup = rec.donorBloodGroup || matchedDonor?.bloodGroup || 'O+';
-                        const patientName = rec.patientName || matchedReq?.patientName;
-                        const reqCode = rec.requestCode || matchedReq?.requestCode;
-
-                        return (
-                          <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
-                            {/* Donation Date */}
-                            <td className="py-3.5 px-4">
-                              <p className="font-mono font-bold text-slate-900">{rec.donationDate}</p>
-                            </td>
-
-                            {/* Donor Details */}
-                            <td className="py-3.5 px-4">
-                              <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded-md font-black text-[11px] bg-red-100 text-[#C62828] border border-red-200">
-                                  {bloodGroup}
-                                </span>
-                                <div>
-                                  <p className="font-bold text-slate-900">{donorName}</p>
-                                  <span className="text-[11px] text-slate-500 font-mono">
-                                    ID: {(matchedDonor?.donorId || rec.donorId).toUpperCase()}
-                                  </span>
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* Arranged Patient & Request */}
-                            <td className="py-3.5 px-4">
-                              {patientName || reqCode ? (
-                                <div className="space-y-0.5">
-                                  <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                                    <Heart className="w-3.5 h-3.5 text-[#C62828] shrink-0" />
-                                    <span>{patientName || 'Emergency Patient'}</span>
-                                  </p>
-                                  {reqCode && (
-                                    <span className="inline-block text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
-                                      {reqCode}
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-[11px] text-slate-500 italic">
-                                  Campus Drive Collection
-                                </span>
-                              )}
-                            </td>
-
-                            {/* Hospital & City */}
-                            <td className="py-3.5 px-4">
-                              <p className="font-medium text-slate-800">{rec.hospitalOrVenue}</p>
-                              <span className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                                <MapPin className="w-3 h-3 text-slate-400" />
-                                <span>{rec.hospitalCity || matchedReq?.hospitalCity || 'Narowal'}</span>
-                              </span>
-                            </td>
-
-                            {/* Component & Units */}
-                            <td className="py-3.5 px-4">
-                              <span className="font-black text-[#C62828]">{rec.units || 1} Unit(s)</span>
-                              <span className="text-[11px] text-slate-500 block">
-                                {rec.donationType || 'Whole Blood'}
-                              </span>
-                            </td>
-
-                            {/* Verification Status */}
-                            <td className="py-3.5 px-4">
+                      {filteredDonationLedger.map((row) => (
+                        <tr key={row.id} className="hover:bg-slate-50/70 transition-colors align-top">
+                          {/* 1. Request Code, Submitted Timestamp & Urgency */}
+                          <td className="py-3.5 px-4 space-y-1.5 whitespace-nowrap">
+                            <span className="inline-block text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+                              {row.requestCode}
+                            </span>
+                            <div>
                               <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                  rec.verificationStatus === 'Verified'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                  row.urgency === 'Critical'
+                                    ? 'bg-red-100 text-red-800 border border-red-200'
+                                    : row.urgency === 'Urgent'
+                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    : 'bg-slate-100 text-slate-700 border border-slate-200'
                                 }`}
                               >
-                                {rec.verificationStatus === 'Verified' ? (
-                                  <CheckCircle className="w-3 h-3" />
-                                ) : (
-                                  <Clock className="w-3 h-3" />
-                                )}
-                                <span>{rec.verificationStatus}</span>
+                                {row.urgency}
                               </span>
-                              {rec.verifiedBy && (
-                                <span className="text-[10px] text-slate-500 block mt-0.5 truncate max-w-[150px]">
-                                  {rec.verifiedBy}
+                            </div>
+                            <p className="text-[10px] text-slate-500 font-mono">
+                              {row.submittedAt ? new Date(row.submittedAt).toLocaleString() : '—'}
+                            </p>
+                          </td>
+
+                          {/* 2. Patient Full Name, Age, Blood Group & Units Required */}
+                          <td className="py-3.5 px-4 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-md font-black text-[11px] bg-red-100 text-[#C62828] border border-red-200 shrink-0">
+                                {row.bloodGroup}
+                              </span>
+                              <div>
+                                <p className="font-bold text-slate-900 flex items-center gap-1">
+                                  <Heart className="w-3 h-3 text-[#C62828] shrink-0" />
+                                  <span>{row.patientName}</span>
+                                </p>
+                                <span className="text-[10px] text-slate-500 block">
+                                  {row.patientAge ? `Age: ${row.patientAge} yrs • ` : ''}
+                                  <strong className="text-[#C62828]">{row.unitsRequired} Unit(s) Required</strong>
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* 3. Hospital, City, Ward/Area, Required Date & Time */}
+                          <td className="py-3.5 px-4 space-y-1 max-w-[230px]">
+                            <p className="font-bold text-slate-800">{row.hospitalName}</p>
+                            <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>
+                                {row.hospitalCity}
+                                {row.hospitalCampusArea ? ` • ${row.hospitalCampusArea}` : ''}
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-slate-600 flex items-center gap-1 font-medium">
+                              <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>
+                                {row.requiredDate || 'N/A'}
+                                {row.requiredTime ? ` (${row.requiredTime})` : ''}
+                              </span>
+                            </p>
+                          </td>
+
+                          {/* 4. Attendant Name, Relationship, Primary Phone, Alt Phone, Email */}
+                          <td className="py-3.5 px-4 space-y-1 max-w-[220px]">
+                            <p className="font-bold text-slate-900">
+                              {row.requesterName || '—'}
+                              {row.relationshipToPatient && (
+                                <span className="ml-1 text-[10px] font-semibold text-slate-500">
+                                  ({row.relationshipToPatient})
                                 </span>
                               )}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                            </p>
+                            {row.requesterPhone && (
+                              <a
+                                href={`tel:${row.requesterPhone}`}
+                                className="text-[11px] text-[#C62828] hover:underline font-mono font-semibold flex items-center gap-1"
+                              >
+                                <Phone className="w-3 h-3 shrink-0" />
+                                <span>{row.requesterPhone}</span>
+                              </a>
+                            )}
+                            {row.alternativePhone && (
+                              <p className="text-[10px] text-slate-500 font-mono">
+                                Alt: {row.alternativePhone}
+                              </p>
+                            )}
+                            {row.requesterEmail && (
+                              <p className="text-[10px] text-slate-500 flex items-center gap-1 break-all">
+                                <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span>{row.requesterEmail}</span>
+                              </p>
+                            )}
+                          </td>
+
+                          {/* 5. Attendant Blood Group & Pick/Drop Facility */}
+                          <td className="py-3.5 px-4 space-y-1 max-w-[190px]">
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                                Attendant Group
+                              </span>
+                              <span className="font-mono font-bold text-slate-800">
+                                {row.attendantBloodGroup || 'Not Known'}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                                Pick &amp; Drop / Facility
+                              </span>
+                              <span className="text-[11px] text-slate-700">
+                                {row.pickAndDropFacility || 'None specified'}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* 6. Medical Case Summary & Coordinator */}
+                          <td className="py-3.5 px-4 space-y-1 max-w-[240px]">
+                            <p className="text-[11px] text-slate-700 leading-relaxed">
+                              {row.caseDescription || 'No extra medical note provided.'}
+                            </p>
+                            {row.assignedCoordinatorName && (
+                              <p className="text-[10px] text-slate-500 font-semibold pt-0.5">
+                                Coordinator: {row.assignedCoordinatorName}
+                              </p>
+                            )}
+                          </td>
+
+                          {/* 7. Donor & Verification Log */}
+                          <td className="py-3.5 px-4 space-y-1 max-w-[210px]">
+                            {row.donorName || row.donorId ? (
+                              <>
+                                <p className="font-bold text-slate-900">
+                                  {row.donorName || 'Verified Donor'}
+                                  {row.donorBloodGroup ? ` (${row.donorBloodGroup})` : ''}
+                                </p>
+                                {row.donorId && (
+                                  <span className="text-[10px] text-slate-500 font-mono block">
+                                    ID: {row.donorId}
+                                  </span>
+                                )}
+                                {row.donationDate && (
+                                  <span className="text-[10px] text-slate-500 font-mono block">
+                                    Date: {row.donationDate} • {row.unitsDonated || row.unitsRequired} Unit(s) ({row.donationType || 'Whole Blood'})
+                                  </span>
+                                )}
+                                {row.certificateId && (
+                                  <span className="text-[10px] text-emerald-700 font-mono font-semibold block">
+                                    Cert: {row.certificateId}
+                                  </span>
+                                )}
+                                {row.verifiedBy && (
+                                  <span className="text-[10px] text-slate-500 block truncate max-w-[190px]">
+                                    Verified by: {row.verifiedBy}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">
+                                Awaiting donor assignment
+                              </span>
+                            )}
+                          </td>
+
+                          {/* 8. LAST COLUMN: Request / Arrangement Status */}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
+                                row.isArrangedOrCompleted
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : row.arrangementStatusLabel === 'Cancelled' ||
+                                    row.arrangementStatusLabel === 'Expired'
+                                  ? 'bg-red-50 text-red-700 border border-red-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              }`}
+                            >
+                              {row.isArrangedOrCompleted ? (
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <Clock className="w-3.5 h-3.5" />
+                              )}
+                              <span>{row.arrangementStatusLabel}</span>
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -8483,6 +8813,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: 'all' as const, label: 'All Settings' },
+                  { id: 'website' as const, label: 'Website Email & Phones' },
                   { id: 'profile' as const, label: 'My Profile' },
                   { id: 'supabase' as const, label: 'Supabase Database' },
                   { id: 'preferences' as const, label: 'Portal Preferences' },
@@ -8505,6 +8836,124 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 ))}
               </div>
             </div>
+
+            {/* Section 0: Public Website Contact Email & Hotlines (Live Real-Time Sync) */}
+            {(settingsSection === 'all' || settingsSection === 'website') && (
+              <section id="settings-website-contact-section" className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                      <Globe className="w-5 h-5 text-[#C62828]" />
+                      <span>Public Website Email &amp; Emergency Helplines</span>
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                      Changes saved here reflect immediately across the Contact Page, Footer, Top Emergency Banner, Campus Map, Track Request, and Donor Portal.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold self-start sm:self-center">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    Real-Time Website Sync
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={handleSaveSiteContact}
+                  className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-5 text-xs"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Official Website Email <span className="text-[#C62828]">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={siteOfficialEmail}
+                        onChange={(e) => setSiteOfficialEmail(e.target.value)}
+                        placeholder="bdssuet@gmail.com"
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-semibold focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Primary 24/7 Emergency Hotline <span className="text-[#C62828]">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={sitePrimaryPhone}
+                        onChange={(e) => setSitePrimaryPhone(e.target.value)}
+                        placeholder="+92 340 3300032"
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Secondary Hotline / WhatsApp
+                      </label>
+                      <input
+                        type="tel"
+                        value={siteSecondaryPhone}
+                        onChange={(e) => setSiteSecondaryPhone(e.target.value)}
+                        placeholder="+92 313 4129250"
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Third Hotline / Campus Desk Phone
+                      </label>
+                      <input
+                        type="tel"
+                        value={siteTertiaryPhone}
+                        onChange={(e) => setSiteTertiaryPhone(e.target.value)}
+                        placeholder="+92 325 9782399"
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#C62828] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Campus Office Address (Footer &amp; Map Strip)
+                    </label>
+                    <input
+                      type="text"
+                      value={siteCampusLocation}
+                      onChange={(e) => setSiteCampusLocation(e.target.value)}
+                      placeholder="UET Narowal Campus, Adda Siraj, Muridke-Narowal Road, Narowal"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-medium focus:ring-2 focus:ring-[#C62828] outline-none"
+                    />
+                  </div>
+
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => void resetSiteContactToDefaults()}
+                      className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Restore Default Contact Info</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={isSavingSiteContact}
+                      id="save-site-contact-btn"
+                      className="px-6 py-2.5 rounded-xl bg-[#C62828] hover:bg-[#7F1D1D] text-white font-bold flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{isSavingSiteContact ? 'Publishing Live...' : 'Save & Publish Live to Website'}</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
 
             {/* Section 1: My Profile */}
             {(settingsSection === 'all' || settingsSection === 'profile') && (
@@ -8711,11 +9160,20 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                     </div>
                   </div>
 
-                  <div className="pt-2 flex items-center justify-end gap-3">
+                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={syncProfileToWebsite}
+                        onChange={(e) => setSyncProfileToWebsite(e.target.checked)}
+                        className="w-4 h-4 accent-[#C62828] rounded"
+                      />
+                      <span>Also update public website Official Email &amp; Emergency Hotline with these details</span>
+                    </label>
                     <button
                       type="submit"
                       disabled={isSavingProfile}
-                      className="px-6 py-2.5 rounded-xl bg-[#C62828] hover:bg-[#7F1D1D] text-white font-bold flex items-center gap-2 shadow-sm"
+                      className="px-6 py-2.5 rounded-xl bg-[#C62828] hover:bg-[#7F1D1D] text-white font-bold flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-60 self-end sm:self-auto"
                     >
                       <Save className="w-4 h-4" />
                       <span>{isSavingProfile ? 'Saving...' : 'Save & Update Profile Authority'}</span>
@@ -9836,6 +10294,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 e.preventDefault();
                 try {
                   await updateDonorProfile(editingDonor.id, {
+                    email: editingDonor.email,
                     phone: editingDonor.phone,
                     campus: editingDonor.campus,
                     department: editingDonor.department,
@@ -9851,6 +10310,17 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               }}
               className="space-y-4 text-xs"
             >
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Email Address</label>
+                <input
+                  type="email"
+                  required
+                  value={editingDonor.email}
+                  onChange={(e) => setEditingDonor({ ...editingDonor, email: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-medium"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Phone Number</label>

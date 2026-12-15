@@ -129,6 +129,7 @@ export function mapRequestFromDb(row: any): BloodRequest {
   let cleanDesc = rawDesc;
   let attendantBloodGroup: string | undefined = row.attendant_blood_group || undefined;
   let pickAndDropFacility: string | undefined = row.pick_and_drop_facility || undefined;
+  let requesterEmail: string | undefined = row.requester_email || undefined;
 
   const metaMatch = rawDesc.match(/\n?\[BDS_EXTRA:([^\]]+)\]$/);
   if (metaMatch) {
@@ -141,6 +142,9 @@ export function mapRequestFromDb(row: any): BloodRequest {
       if (parsed.pickAndDropFacility && !pickAndDropFacility) {
         pickAndDropFacility = parsed.pickAndDropFacility;
       }
+      if (parsed.requesterEmail && !requesterEmail) {
+        requesterEmail = parsed.requesterEmail;
+      }
     } catch {
       // Ignore malformed tag
     }
@@ -152,6 +156,7 @@ export function mapRequestFromDb(row: any): BloodRequest {
     requesterId: row.requester_id || undefined,
     requesterName: row.requester_name,
     requesterPhone: row.requester_phone,
+    requesterEmail,
     alternativePhone: row.alternative_phone || undefined,
     relationshipToPatient: row.relationship_to_patient || 'Family Member',
     attendantBloodGroup,
@@ -183,6 +188,7 @@ export function mapRequestToDb(r: Partial<BloodRequest>): any {
   const extra: Record<string, string> = {};
   if (r.attendantBloodGroup?.trim()) extra.attendantBloodGroup = r.attendantBloodGroup.trim();
   if (r.pickAndDropFacility?.trim()) extra.pickAndDropFacility = r.pickAndDropFacility.trim();
+  if (r.requesterEmail?.trim()) extra.requesterEmail = r.requesterEmail.trim();
   if (Object.keys(extra).length > 0) {
     encodedCaseDesc = `${encodedCaseDesc}${encodedCaseDesc ? '\n' : ''}[BDS_EXTRA:${JSON.stringify(extra)}]`;
   }
@@ -987,6 +993,8 @@ export const SupabaseDataService = {
     try {
       const dbUpdates: any = {};
       if (updates.donorId) dbUpdates.donor_id = updates.donorId;
+      if (updates.name) dbUpdates.name = updates.name;
+      if (updates.email) dbUpdates.email = updates.email;
       if (updates.availabilityStatus) dbUpdates.availability_status = updates.availabilityStatus;
       if (updates.emergencyAvailable !== undefined) dbUpdates.emergency_available = updates.emergencyAvailable;
       if (updates.verificationStatus) dbUpdates.verification_status = updates.verificationStatus;
@@ -997,6 +1005,7 @@ export const SupabaseDataService = {
       if (updates.lastDonationDate) dbUpdates.last_donation_date = updates.lastDonationDate;
       if (updates.phone) dbUpdates.phone = updates.phone;
       if (updates.campus) dbUpdates.campus = updates.campus;
+      if (updates.department !== undefined) dbUpdates.department = updates.department;
       if (updates.city) dbUpdates.city = updates.city;
       if (updates.area) dbUpdates.area = updates.area;
       if (updates.studentBatch) dbUpdates.student_batch = updates.studentBatch;
@@ -1117,6 +1126,7 @@ export const SupabaseDataService = {
       requesterId: req.requesterId,
       requesterName: req.requesterName || 'Emergency Requester',
       requesterPhone: req.requesterPhone || '+92 300 0000000',
+      requesterEmail: req.requesterEmail?.trim() || undefined,
       alternativePhone: req.alternativePhone,
       relationshipToPatient: req.relationshipToPatient || 'Family Member',
       attendantBloodGroup: req.attendantBloodGroup,

@@ -334,7 +334,7 @@ const CATEGORIES = [
 ];
 
 export const Chatbot: React.FC = () => {
-  const { navigate, showToast, currentPage, campaigns } = useApp();
+  const { navigate, showToast, currentPage, campaigns, siteContact } = useApp();
 
   // Do not render AI chatbot on donor, team, or admin dashboard pages
   const isDashboardPage =
@@ -396,15 +396,51 @@ export const Chatbot: React.FC = () => {
     });
   }, [liveCampaigns]);
 
-  const curatedQuestions = useMemo(
-    () =>
-      CURATED_QUESTIONS.map((q) =>
-        q.id === 'upcoming-events'
-          ? { ...q, answerMarkdown: buildUpcomingEventsMarkdown(liveCampaigns) }
-          : q
-      ),
-    [liveCampaigns]
-  );
+  const curatedQuestions = useMemo(() => {
+    const phones = [
+      siteContact.primaryPhone,
+      siteContact.secondaryPhone,
+      siteContact.tertiaryPhone,
+    ].filter((p): p is string => Boolean(p && p.trim()));
+    const formattedPhonesBold = phones.map((p) => `**${p}**`).join(' / ') || '**+92 340 3300032**';
+
+    return CURATED_QUESTIONS.map((q) => {
+      if (q.id === 'upcoming-events') {
+        return { ...q, answerMarkdown: buildUpcomingEventsMarkdown(liveCampaigns) };
+      }
+      if (q.id === 'emergency-request') {
+        return {
+          ...q,
+          answerMarkdown: `**Emergency Blood Request Protocol in Narowal**
+
+If a patient urgently requires blood at DHQ Narowal, Alshifa Hospital, Sahara Medical Complex, or any nearby clinic:
+
+- **Fast Dispatch**: BDS coordinators alert registered campus and city donors within **15 to 30 minutes**
+- **24/7 BDS Volunteer Hotline**: ${formattedPhonesBold}
+- **Life-Threatening Trauma**: Please dial **Rescue 1122** immediately alongside your request
+- **Information Needed**: Patient name, hospital name & ward number, exact blood group, required units, and attendant phone number
+
+Please submit an **Emergency Request** immediately so our coordinators can broadcast the requirement.`,
+        };
+      }
+      if (q.id === 'contact-helpline') {
+        return {
+          ...q,
+          answerMarkdown: `**Contact Blood Donor Society UET Narowal**
+
+Our volunteer coordinators are on standby 24 hours a day, 7 days a week:
+
+- **Campus Office**: Student Affairs Center / BDS Desk, ${siteContact.campusLocation}.
+- **24/7 Helpline & WhatsApp**: ${formattedPhonesBold}
+- **Official Email**: \`${siteContact.officialEmail}\`
+- **Working & Emergency Hours**: Monday to Sunday (Whole Week), **24 hours** — active 24/7 for urgent hospital blood requests and general inquiries in Narowal district.
+
+You can also send a direct inquiry or view our campus location on our **Contact** page.`,
+        };
+      }
+      return q;
+    });
+  }, [liveCampaigns, siteContact]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -919,7 +955,7 @@ export const Chatbot: React.FC = () => {
                     <span>Freeform typing restricted for clinical accuracy</span>
                   </span>
                   <a
-                    href="tel:+923403300032"
+                    href={`tel:${siteContact.primaryPhone.replace(/[^+\d]/g, '')}`}
                     className="hover:text-red-600 font-medium flex items-center gap-1 text-slate-500 transition-colors"
                   >
                     <PhoneCall className="w-2.5 h-2.5 text-red-600" />

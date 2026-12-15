@@ -17,6 +17,7 @@ import {
   Clock,
   ShieldCheck
 } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
 
 const UET_NAROWAL_COORDINATES = { lat: 32.09188, lng: 74.76393 };
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -48,7 +49,16 @@ const MapController: React.FC = () => {
 };
 
 export const UETNarowalMap: React.FC = () => {
+  const { siteContact } = useApp();
   const [showInfoWindow, setShowInfoWindow] = useState(true);
+  const contactSummary = [
+    siteContact.officialEmail,
+    siteContact.primaryPhone,
+    siteContact.secondaryPhone,
+    siteContact.tertiaryPhone,
+  ]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .join(' • ');
 
   const googleMapsDirectionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${UET_NAROWAL_COORDINATES.lat},${UET_NAROWAL_COORDINATES.lng}`;
 
@@ -125,7 +135,7 @@ export const UETNarowalMap: React.FC = () => {
             <div>
               <div className="font-bold text-slate-800">Narowal Coordinator</div>
               <div className="text-slate-500 text-[11px] mt-0.5 leading-relaxed">
-                bdssuet@gmail.com • +92 340 3300032 • +92 313 4129250 • +92 325 9782399
+                {contactSummary}
               </div>
             </div>
           </div>
@@ -235,7 +245,7 @@ export const UETNarowalMap: React.FC = () => {
                     </a>
                     <span className="text-slate-300">•</span>
                     <a
-                      href="tel:+923403300032"
+                      href={`tel:${siteContact.primaryPhone.replace(/[^+\d]/g, '')}`}
                       className="text-xs font-bold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1"
                     >
                       <PhoneCall className="w-3 h-3 text-red-600" />
@@ -280,7 +290,7 @@ export const UETNarowalMap: React.FC = () => {
           <div>
             <div className="font-bold text-slate-800">Narowal Coordinator</div>
             <div className="text-slate-500 text-[11px] mt-0.5 leading-relaxed">
-              bdssuet@gmail.com • +92 340 3300032 • +92 313 4129250 • +92 325 9782399
+              {contactSummary}
             </div>
           </div>
         </div>
