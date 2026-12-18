@@ -23,6 +23,46 @@ import { ScrollReveal } from '../common/ScrollReveal';
 
 const ALL_BLOOD_GROUPS: BloodGroup[] = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
 
+const LEGACY_SEED_DONATION_COUNTS: Record<string, { legacy: number; updated: number }> = {
+  'donor-real-01': { legacy: 5, updated: 2 },
+  'donor-real-05': { legacy: 6, updated: 2 },
+  'donor-real-07': { legacy: 7, updated: 3 },
+  'donor-real-09': { legacy: 5, updated: 2 },
+  'donor-real-11': { legacy: 6, updated: 2 },
+  'donor-real-12': { legacy: 8, updated: 4 },
+  'donor-real-14': { legacy: 5, updated: 3 },
+};
+
+const CLAMPED_EXISTING_DONOR_IDS = new Set([
+  'donor-101',
+  'donor-real-01',
+  'donor-real-02',
+  'donor-real-03',
+  'donor-real-04',
+  'donor-real-05',
+  'donor-real-06',
+  'donor-real-07',
+  'donor-real-08',
+  'donor-real-09',
+  'donor-real-10',
+  'donor-real-11',
+  'donor-real-12',
+  'donor-real-13',
+  'donor-real-14',
+  'donor-1797177943354',
+]);
+
+const getDisplayDonationCount = (donor: Donor): number => {
+  const rawCount = Math.max(0, Number(donor.donationCount) || 0);
+  if (CLAMPED_EXISTING_DONOR_IDS.has(donor.id)) {
+    const legacySeed = LEGACY_SEED_DONATION_COUNTS[donor.id];
+    const normalized =
+      legacySeed && rawCount === legacySeed.legacy ? legacySeed.updated : rawCount || 2;
+    return Math.min(4, Math.max(2, normalized));
+  }
+  return rawCount;
+};
+
 export const FindDonorPage: React.FC = () => {
   const { donors, requests, navigate, addBloodRequest, showToast } = useApp();
 
@@ -195,7 +235,7 @@ export const FindDonorPage: React.FC = () => {
             <form onSubmit={handleTrackSubmit} className="flex items-center gap-2">
               <input
                 type="text"
-                placeholder="Enter Code (e.g. BDS-2026-EM01)"
+                placeholder="Enter Code (e.g. BDS-R-0001)"
                 value={trackCode}
                 onChange={(e) => setTrackCode(e.target.value)}
                 className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B4232C]"
@@ -362,7 +402,10 @@ export const FindDonorPage: React.FC = () => {
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Past Donations</span>
                         <span className="font-bold text-slate-900">
-                          {Math.min(8, Math.max(2, donor.donationCount || 2))} times
+                          {(() => {
+                            const count = getDisplayDonationCount(donor);
+                            return `${count} ${count === 1 ? 'time' : 'times'}`;
+                          })()}
                         </span>
                       </div>
                     </div>

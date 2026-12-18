@@ -1,8 +1,9 @@
-export type SequentialIdPrefix = 'BDS-D-' | 'BDS-T-' | 'BDS-A-';
+export type SequentialIdPrefix = 'BDS-D-' | 'BDS-T-' | 'BDS-A-' | 'BDS-R-';
 
 /**
  * Generates the next unique sequential ID for Donor (BDS-D-0001),
- * Team (BDS-T-0001), or Admin (BDS-A-0001) without any randomness.
+ * Team (BDS-T-0001), Admin (BDS-A-0001), or Blood Request (BDS-R-0001)
+ * without any randomness.
  */
 export function generateNextSequentialId(
   prefix: SequentialIdPrefix,

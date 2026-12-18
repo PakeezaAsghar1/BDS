@@ -45,7 +45,8 @@ interface PageRendererProps {
 }
 
 const PageRenderer: React.FC<PageRendererProps> = ({ authScreen: _authScreen, setAuthScreen }) => {
-  const { currentPage } = useApp();
+  const { currentPage, currentUser, currentRole } = useApp();
+  const isAuthenticated = Boolean(currentUser) || currentRole !== 'guest';
 
   // Scroll to top on page change
   useEffect(() => {
@@ -89,18 +90,18 @@ const PageRenderer: React.FC<PageRendererProps> = ({ authScreen: _authScreen, se
       case 'donor-dashboard':
       case 'donor/dashboard':
       case '/donor/dashboard':
-        return <DonorDashboard />;
+        return isAuthenticated ? <DonorDashboard /> : <HomePage />;
       case 'team-dashboard':
       case 'team/dashboard':
       case '/team/dashboard':
-        return <TeamDashboard />;
+        return isAuthenticated ? <TeamDashboard /> : <HomePage />;
       case 'requester-dashboard':
-        return <RequesterDashboard />;
+        return isAuthenticated ? <RequesterDashboard /> : <HomePage />;
       case 'admin':
       case 'admin-dashboard':
       case 'admin/dashboard':
       case '/admin/dashboard':
-        return <AdminConsole />;
+        return isAuthenticated ? <AdminConsole /> : <HomePage />;
       case 'gallery':
         return <GalleryPage />;
       case 'team':
@@ -120,7 +121,8 @@ const PageRenderer: React.FC<PageRendererProps> = ({ authScreen: _authScreen, se
 };
 
 const AppContent: React.FC<{ quotaExceeded: boolean }> = ({ quotaExceeded }) => {
-  const { currentPage } = useApp();
+  const { currentPage, currentUser, currentRole } = useApp();
+  const isAuthenticated = Boolean(currentUser) || currentRole !== 'guest';
   const [authScreen, setAuthScreen] = React.useState<1 | 2>(1);
 
   // Reset to Screen 1 whenever route changes
@@ -130,15 +132,19 @@ const AppContent: React.FC<{ quotaExceeded: boolean }> = ({ quotaExceeded }) => 
 
   const isAuthPage = currentPage === 'login' || currentPage === 'register' || currentPage === 'auth';
   const isDashboardPage =
-    currentPage === 'donor-dashboard' ||
-    currentPage === 'donor/dashboard' ||
-    currentPage === '/donor/dashboard' ||
-    currentPage === 'admin' ||
-    currentPage === 'admin-dashboard' ||
-    currentPage === 'team-dashboard' ||
-    currentPage === 'team/dashboard' ||
-    currentPage === 'requester-dashboard' ||
-    currentPage?.includes('dashboard');
+    isAuthenticated &&
+    (currentPage === 'donor-dashboard' ||
+      currentPage === 'donor/dashboard' ||
+      currentPage === '/donor/dashboard' ||
+      currentPage === 'admin' ||
+      currentPage === 'admin-dashboard' ||
+      currentPage === 'admin/dashboard' ||
+      currentPage === '/admin/dashboard' ||
+      currentPage === 'team-dashboard' ||
+      currentPage === 'team/dashboard' ||
+      currentPage === '/team/dashboard' ||
+      currentPage === 'requester-dashboard' ||
+      currentPage?.includes('dashboard'));
 
   // Keep navbar on the first page of login/register (Screen 1) and hide on Screen 2; hide on donor, team, and admin dashboards
   const showNavbar = (!isAuthPage || authScreen === 1) && !isDashboardPage;

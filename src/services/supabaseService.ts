@@ -1116,9 +1116,7 @@ export const SupabaseDataService = {
 
   async saveBloodRequest(req: Partial<BloodRequest>): Promise<BloodRequest> {
     const id = req.id || `req-${Date.now().toString(36)}`;
-    const requestCode =
-      req.requestCode ||
-      `BDS-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const requestCode = req.requestCode?.trim() || 'BDS-R-0001';
 
     const fullRequest: BloodRequest = {
       id,
@@ -1239,7 +1237,7 @@ export const SupabaseDataService = {
     return newMsg;
   },
 
-  async getContactMessages(): Promise<SupabaseContactMessage[]> {
+  async getContactMessages(): Promise<SupabaseContactMessage[] | null> {
     try {
       const { data, error } = await supabase
         .from('contact_messages')
@@ -1248,7 +1246,7 @@ export const SupabaseDataService = {
       if (error) throw error;
       return data || [];
     } catch (err) {
-      return [];
+      return null;
     }
   },
 
@@ -1265,6 +1263,15 @@ export const SupabaseDataService = {
       await supabase.from('contact_messages').update(dbUpdates).eq('id', id);
     } catch (err) {
       console.warn('Supabase updateContactMessageStatus notice:', err);
+    }
+  },
+
+  async deleteContactMessage(id: string): Promise<void> {
+    try {
+      const { error } = await supabase.from('contact_messages').delete().eq('id', id);
+      if (error) console.warn('Supabase deleteContactMessage notice:', error.message);
+    } catch (err) {
+      console.warn('Supabase deleteContactMessage notice:', err);
     }
   },
 

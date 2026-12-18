@@ -39,7 +39,7 @@ import {
   SupabaseContactMessage,
   SupabaseEmergencyAlert,
 } from '../services/supabaseService';
-import { supabase } from '../lib/supabase';
+import { supabase, SUPABASE_PROJECT_ID } from '../lib/supabase';
 import { generateNextSequentialId } from '../utils/idGenerator';
 import { isCampaignPast } from '../utils/campaignUtils';
 import {
@@ -145,6 +145,7 @@ interface AppContextType {
     message: string;
   }) => Promise<SupabaseContactMessage>;
   updateContactMessageStatus: (id: string, status: 'New' | 'In Review' | 'Resolved') => void;
+  deleteContactMessage: (id: string) => Promise<void>;
   
   // Actions
   addBloodRequest: (reqData: Partial<BloodRequest>) => Promise<BloodRequest>;
@@ -322,6 +323,24 @@ const STORAGE_KEYS = {
   GALLERY_SUBMISSIONS: 'bds_uet_gallery_submissions_v1',
   CORE_TEAM: 'bds_uet_core_team_v14',
   SITE_CONTACT: 'bds_uet_site_contact_v1',
+};
+
+const clearPersistedAuthSession = () => {
+  const supabaseAuthKey = `sb-${SUPABASE_PROJECT_ID}-auth-token`;
+  try {
+    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+    localStorage.removeItem(STORAGE_KEYS.ROLE);
+    localStorage.removeItem(supabaseAuthKey);
+  } catch {
+    // ignore storage access errors
+  }
+  try {
+    sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+    sessionStorage.removeItem(STORAGE_KEYS.ROLE);
+    sessionStorage.removeItem(supabaseAuthKey);
+  } catch {
+    // ignore storage access errors
+  }
 };
 
 export const DEFAULT_SITE_CONTACT: SiteContactSettings = {
@@ -763,16 +782,37 @@ const mergeNotifications = (
     .slice(0, 150);
 };
 
+const LEGACY_REQUEST_CODE_MAP: Record<string, string> = {
+  'BDS-2026-EM09': 'BDS-R-0001',
+  'BDS-2026-TH14': 'BDS-R-0002',
+  'BDS-2026-SG42': 'BDS-R-0003',
+  'BDS-2026-CP88': 'BDS-R-0004',
+  'BDS-2026-EM15': 'BDS-R-0005',
+  'BDS-2026-TH28': 'BDS-R-0006',
+};
+
+const normalizeLegacyRequestCode = (code?: string): string => {
+  if (!code) return '';
+  const trimmed = code.trim();
+  return LEGACY_REQUEST_CODE_MAP[trimmed.toUpperCase()] || trimmed;
+};
+
 const mergeBloodRequests = (
   existing: BloodRequest[],
   incoming: BloodRequest[]
 ): BloodRequest[] => {
   const byId = new Map<string, BloodRequest>();
   for (const req of existing) {
-    if (req && req.id) byId.set(req.id, req);
+    if (req && req.id) {
+      byId.set(req.id, { ...req, requestCode: normalizeLegacyRequestCode(req.requestCode) });
+    }
   }
-  for (const inc of incoming) {
-    if (!inc || !inc.id) continue;
+  for (const rawInc of incoming) {
+    if (!rawInc || !rawInc.id) continue;
+    const inc: BloodRequest = {
+      ...rawInc,
+      requestCode: normalizeLegacyRequestCode(rawInc.requestCode),
+    };
     const prev = byId.get(inc.id);
     if (!prev) {
       byId.set(inc.id, inc);
@@ -784,6 +824,7 @@ const mergeBloodRequests = (
       byId.set(inc.id, {
         ...older,
         ...newer,
+        requestCode: newer.requestCode || older.requestCode,
         requesterEmail: newer.requesterEmail || older.requesterEmail,
         attendantBloodGroup: newer.attendantBloodGroup || older.attendantBloodGroup,
         pickAndDropFacility: newer.pickAndDropFacility || older.pickAndDropFacility,
@@ -808,10 +849,20 @@ const mergeDonationRecords = (
 ): DonationRecord[] => {
   const byId = new Map<string, DonationRecord>();
   for (const rec of existing) {
-    if (rec && rec.id) byId.set(rec.id, rec);
+    if (rec && rec.id) {
+      byId.set(
+        rec.id,
+        rec.requestCode
+          ? { ...rec, requestCode: normalizeLegacyRequestCode(rec.requestCode) }
+          : rec
+      );
+    }
   }
-  for (const inc of incoming) {
-    if (!inc || !inc.id) continue;
+  for (const rawInc of incoming) {
+    if (!rawInc || !rawInc.id) continue;
+    const inc = rawInc.requestCode
+      ? { ...rawInc, requestCode: normalizeLegacyRequestCode(rawInc.requestCode) }
+      : rawInc;
     const prev = byId.get(inc.id);
     if (!prev) {
       byId.set(inc.id, inc);
@@ -829,52 +880,13 @@ const mergeDonationRecords = (
 };
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // Load saved state or default to seeds
+  // Auth session is strictly in-memory per active tab; clear any legacy persisted keys on startup
   const [currentRole, setCurrentRole] = useState<UserRole>(() => {
-    return (localStorage.getItem(STORAGE_KEYS.ROLE) as UserRole) || 'guest';
+    clearPersistedAuthSession();
+    return 'guest';
   });
-  
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    const removedKeys = getRemovedDonorKeys();
-    const savedUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-    if (savedUser) {
-      try {
-        const parsed: User = JSON.parse(savedUser);
-        if (parsed.role === 'donor' && isRemovedDonor(parsed, removedKeys)) {
-          localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-          localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
-          return null;
-        }
-        if (
-          parsed.role === 'donor' &&
-          isDemoVerifiedDonor(parsed) &&
-          parsed.verificationStatus !== 'Rejected' &&
-          parsed.verificationStatus !== 'Unverified'
-        ) {
-          return {
-            ...parsed,
-            donorProfileId: parsed.donorProfileId || 'donor-101',
-            donorId: parsed.donorId || 'BDS-D-0001',
-            verificationStatus: 'Verified',
-          };
-        }
-        return parsed;
-      } catch {
-        // fallback
-      }
-    }
-    const savedRole = (localStorage.getItem(STORAGE_KEYS.ROLE) as UserRole) || 'guest';
-    if (savedRole === 'admin') return INITIAL_USERS[0];
-    if (savedRole === 'coordinator') return INITIAL_USERS[1];
-    if (savedRole === 'donor') {
-      if (isRemovedDonor(INITIAL_USERS[2], removedKeys)) {
-        localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
-        return null;
-      }
-      return INITIAL_USERS[2];
-    }
-    return null;
-  });
+
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   
   const [currentPage, setCurrentPage] = useState<string>('home');
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
@@ -942,7 +954,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const saved = localStorage.getItem(STORAGE_KEYS.REQUESTS);
     if (!saved) return INITIAL_REQUESTS;
     try {
-      const parsed: BloodRequest[] = JSON.parse(saved);
+      const parsed: BloodRequest[] = JSON.parse(saved).map((r: BloodRequest) => ({
+        ...r,
+        requestCode: normalizeLegacyRequestCode(r.requestCode),
+      }));
       const existingIds = new Set(parsed.map((r) => r.id));
       const missingInitial = INITIAL_REQUESTS.filter((r) => !existingIds.has(r.id));
       return missingInitial.length > 0 ? [...parsed, ...missingInitial] : parsed;
@@ -1054,7 +1069,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       } catch {
         // fallback
       }
@@ -1103,7 +1118,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const saved = localStorage.getItem(STORAGE_KEYS.DONATIONS);
     if (!saved) return INITIAL_DONATION_RECORDS;
     try {
-      const parsed: DonationRecord[] = JSON.parse(saved);
+      const parsed: DonationRecord[] = JSON.parse(saved).map((r: DonationRecord) =>
+        r.requestCode ? { ...r, requestCode: normalizeLegacyRequestCode(r.requestCode) } : r
+      );
       const existingIds = new Set(parsed.map((r) => r.id));
       const missing = INITIAL_DONATION_RECORDS.filter((r) => !existingIds.has(r.id));
       return missing.length > 0 ? [...parsed, ...missing] : parsed;
@@ -1504,18 +1521,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [donorAccounts]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.ROLE, currentRole);
-  }, [currentRole]);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.GALLERY_ITEMS, JSON.stringify(galleryItems));
     } catch {
@@ -1591,11 +1596,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           if (Array.isArray(parsed)) {
             setAdmins(parsed as User[]);
           }
-        } else if (e.key === STORAGE_KEYS.CURRENT_USER) {
-          const parsed = JSON.parse(e.newValue);
-          if (parsed && typeof parsed === 'object') {
-            setCurrentUser(parsed as User);
-          }
         } else if (e.key === STORAGE_KEYS.REQUESTS) {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) {
@@ -1610,6 +1610,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) {
             setDonors(parsed as Donor[]);
+          }
+        } else if (e.key === STORAGE_KEYS.CONTACT_MSGS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setContactMessages(parsed as SupabaseContactMessage[]);
           }
         }
       } catch {
@@ -1644,6 +1649,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const currentRoleRef = useRef<UserRole>(currentRole);
   const currentUserRef = useRef<User | null>(currentUser);
   const showToastRef = useRef(showToast);
+  const pendingAutoLogoutNoticeRef = useRef<boolean>(false);
   const refreshFromSupabaseRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
@@ -1793,7 +1799,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           emailVerifiedAt: verifiedAt,
         };
         setCurrentUser(updatedUser);
-        localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
       }
 
       recordAudit(
@@ -2342,7 +2347,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             return sortArticlesBySavedOrder([...syncedArticles, ...localOnly]);
           });
         }
-        if (remoteMessages && remoteMessages.length > 0) {
+        if (remoteMessages !== null) {
           setContactMessages(remoteMessages);
         }
 
@@ -2352,8 +2357,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           if (isRemovedDonor(activeUser, removedKeys)) {
             setCurrentUser(null);
             setCurrentRole('guest');
-            localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-            localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+            clearPersistedAuthSession();
           } else if (syncedDonorsSnapshot) {
             const matchedDonor = syncedDonorsSnapshot.find(
               (d) =>
@@ -2825,11 +2829,88 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
-  const logout = () => {
+  const performAutoLogoutOnLeave = useCallback((deferNotice: boolean): boolean => {
+    const wasAuthenticated =
+      currentUserRef.current !== null || currentRoleRef.current !== 'guest';
+    currentUserRef.current = null;
+    currentRoleRef.current = 'guest';
+    clearPersistedAuthSession();
+    supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+
+    if (!wasAuthenticated) {
+      return false;
+    }
+
     setCurrentUser(null);
     setCurrentRole('guest');
-    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-    localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+    setCurrentPage('home');
+    pendingAutoLogoutNoticeRef.current = deferNotice;
+    return true;
+  }, []);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        performAutoLogoutOnLeave(true);
+      } else if (document.visibilityState === 'visible' && pendingAutoLogoutNoticeRef.current) {
+        pendingAutoLogoutNoticeRef.current = false;
+        showToastRef.current(
+          'Logged Out Automatically',
+          'You were signed out for security when you left the tab.',
+          'info'
+        );
+      }
+    };
+
+    const handlePageHide = () => {
+      performAutoLogoutOnLeave(true);
+    };
+
+    const handleBeforeUnload = () => {
+      performAutoLogoutOnLeave(false);
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const loggedOutNow = performAutoLogoutOnLeave(false);
+      if (loggedOutNow || pendingAutoLogoutNoticeRef.current) {
+        pendingAutoLogoutNoticeRef.current = false;
+        showToastRef.current(
+          'Logged Out Automatically',
+          'You were signed out for security when you left the tab.',
+          'info'
+        );
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [performAutoLogoutOnLeave]);
+
+  // Guard against an in-flight async login finishing after the user leaves the tab
+  useEffect(() => {
+    if ((currentUser !== null || currentRole !== 'guest') && document.visibilityState === 'hidden') {
+      performAutoLogoutOnLeave(true);
+    }
+  }, [currentUser, currentRole, performAutoLogoutOnLeave]);
+
+  const logout = () => {
+    pendingAutoLogoutNoticeRef.current = false;
+    currentUserRef.current = null;
+    currentRoleRef.current = 'guest';
+    setCurrentUser(null);
+    setCurrentRole('guest');
+    clearPersistedAuthSession();
+    supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     setCurrentPage('home');
     showToast('Logged Out', 'You have been logged out securely.', 'info');
   };
@@ -4311,6 +4392,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     showToast('Inquiry Updated', `Status changed to ${status}.`, 'success');
   };
 
+  const deleteContactMessage = async (id: string): Promise<void> => {
+    const actor = currentUser ? `${currentUser.name} (BDS Coordinator)` : 'BDS Desk Coordinator';
+    const targetMsg = contactMessages.find((m) => m.id === id);
+    setContactMessages((prev) => prev.filter((m) => m.id !== id));
+    await SupabaseDataService.deleteContactMessage(id);
+    recordAudit(
+      'CONTACT_INQUIRY_DELETED',
+      `Inquiry ${id}${targetMsg ? ` from ${targetMsg.name} ("${targetMsg.subject}")` : ''} deleted by ${actor}.`,
+      id
+    );
+    showToast('Inquiry Deleted', 'The contact inquiry has been permanently removed.', 'success');
+  };
+
   // Add blood request
   const addBloodRequest = async (reqData: Partial<BloodRequest>): Promise<BloodRequest> => {
     const isOfficerOverride =
@@ -4318,8 +4412,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const initialStatus: RequestStatus = isOfficerOverride
       ? (reqData.status as RequestStatus)
       : 'Submitted';
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const requestCode = `BDS-2026-${reqData.urgency === 'Critical' ? 'EM' : 'REQ'}${randomSuffix}`;
+    const requestCode =
+      reqData.requestCode?.trim() ||
+      generateNextSequentialId('BDS-R-', [
+        ...requests.map((r) => r.requestCode),
+        ...donationRecords.map((d) => d.requestCode),
+      ]);
     const newReqPayload: Partial<BloodRequest> = {
       id: `req-${Date.now()}`,
       requestCode,
@@ -4978,7 +5076,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       donorBloodGroup: targetDonor?.bloodGroup || targetReq?.bloodGroup || 'O+',
       donorPhone: targetDonor?.phone || '',
       patientName: targetReq?.patientName || 'Emergency Patient',
-      requestCode: targetReq?.requestCode || 'BDS-REQ',
+      requestCode: targetReq?.requestCode || 'BDS-R-0001',
       requestId: requestId,
       donationDate: new Date().toISOString().split('T')[0],
       hospitalOrVenue: targetReq?.hospitalName || 'DHQ Hospital Narowal',
@@ -4989,7 +5087,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       verifiedBy: currentUser ? `${currentUser.name} (${currentRole})` : 'BDS Medical Coordinator',
       verifiedAt: new Date().toISOString(),
       certificateId: certNum,
-      notes: note || `Blood arranged and successfully delivered for ${targetReq?.patientName || 'patient'} (${targetReq?.requestCode || 'BDS-REQ'}) at ${targetReq?.hospitalName || 'DHQ Hospital Narowal'}.`,
+      notes: note || `Blood arranged and successfully delivered for ${targetReq?.patientName || 'patient'} (${targetReq?.requestCode || 'BDS-R-0001'}) at ${targetReq?.hospitalName || 'DHQ Hospital Narowal'}.`,
       createdAt: new Date().toISOString(),
     };
 
@@ -5260,7 +5358,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         availabilityStatus: status,
         emergencyAvailable: typeof emergencyAvailable === 'boolean' ? emergencyAvailable : true,
         verificationStatus: (currentUser?.verificationStatus || 'Verified') as VerificationStatus,
-        donationCount: 4,
+        donationCount:
+          donorId === 'donor-101' ||
+          currentUser?.id === 'u-donor-1' ||
+          currentUser?.email?.toLowerCase() === 'zain.abideen@student.uet.edu.pk'
+            ? 4
+            : 0,
         notificationsEnabled: true,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -5272,7 +5375,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (currentUser && (!currentUser.donorProfileId || currentUser.donorProfileId !== donorId)) {
       const updatedUser: User = { ...currentUser, donorProfileId: donorId };
       setCurrentUser(updatedUser);
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
     }
 
     try {
@@ -5730,7 +5832,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         verificationStatus: status,
       };
       setCurrentUser(updatedUser);
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
     }
 
     SupabaseDataService.updateDonor(target?.id || donorId, {
@@ -6111,7 +6212,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     ) {
       const updatedUser: User = { ...currentUser, status: nextStatus };
       setCurrentUser(updatedUser);
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(updatedUser));
     }
 
     await SupabaseDataService.updateDonor(target.id, {
@@ -6250,8 +6350,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     ) {
       setCurrentUser(null);
       setCurrentRole('guest');
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-      localStorage.setItem(STORAGE_KEYS.ROLE, 'guest');
+      clearPersistedAuthSession();
     }
 
     await SupabaseDataService.deleteDonor(resolvedDonorId);
@@ -8161,11 +8260,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     if (mergedUser) {
       setCurrentUser(mergedUser);
-      try {
-        localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(mergedUser));
-      } catch {
-        // ignore storage error
-      }
 
       if (mergedUser.role === 'admin' || currentRole === 'admin') {
         const matchedAdmin =
@@ -8311,6 +8405,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         completePasswordReset,
         submitContactMessage,
         updateContactMessageStatus,
+        deleteContactMessage,
         addBloodRequest,
         updateRequestStatus,
         assignCoordinator,

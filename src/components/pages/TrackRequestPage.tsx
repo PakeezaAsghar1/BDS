@@ -94,7 +94,7 @@ export const TrackRequestPage: React.FC = () => {
             Track Blood Request Status
           </h1>
           <p className="text-sm sm:text-base text-slate-600 mt-2">
-            Enter your unique Request Code (e.g. <span className="font-mono font-bold text-slate-900">BDS-2026-EM09</span>) to monitor live coordinator dispatch.
+            Enter your unique Request Code (e.g. <span className="font-mono font-bold text-slate-900">BDS-R-0001</span>) to monitor live coordinator dispatch.
           </p>
         </div>
 
@@ -105,7 +105,7 @@ export const TrackRequestPage: React.FC = () => {
               <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Enter Request Code (e.g. BDS-2026-EM09) or phone..."
+                placeholder="Enter Request Code (e.g. BDS-R-0001) or phone..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-[#B4232C] focus:outline-none"

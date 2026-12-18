@@ -458,20 +458,20 @@ INSERT INTO public.donors (
   donation_count, willing_to_travel_km, student_batch, affiliation, is_public
 )
 VALUES
-  ('donor-real-01', 'u-donor-real-01', 'Muhammad Hamza', 'muhammad.hamza.me25@student.uet.edu.pk', '0340-3300032', 'B+', 'Lahore', 'UET Narowal Campus', 'Lahore', 20, 'Male', 'Available', true, 'Verified', 5, 25, 'ME-25', 'Student', true),
+  ('donor-real-01', 'u-donor-real-01', 'Muhammad Hamza', 'muhammad.hamza.me25@student.uet.edu.pk', '0340-3300032', 'B+', 'Lahore', 'UET Narowal Campus', 'Lahore', 20, 'Male', 'Available', true, 'Verified', 2, 25, 'ME-25', 'Student', true),
   ('donor-real-02', 'u-donor-real-02', 'Talha Akbar', 'talha.akbar.me25@student.uet.edu.pk', '0321-3856437', 'B+', 'Khushab', 'UET Narowal Campus', 'Khushab', 20, 'Male', 'Available', true, 'Verified', 3, 25, 'ME-25', 'Student', true),
   ('donor-real-03', 'u-donor-real-03', 'Asadullah', 'asadullah.me25@student.uet.edu.pk', '0344-6356951', 'B+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 4, 20, 'ME-25', 'Student', true),
   ('donor-real-04', 'u-donor-real-04', 'Mateen', 'mateen.me25@student.uet.edu.pk', '0300-7948907', 'B+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 2, 20, 'ME-25', 'Student', true),
-  ('donor-real-05', 'u-donor-real-05', 'Rai Ahsan', 'rai.ahsan.me25@student.uet.edu.pk', '0308-6218204', 'A+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 6, 20, 'ME-25', 'Student', true),
+  ('donor-real-05', 'u-donor-real-05', 'Rai Ahsan', 'rai.ahsan.me25@student.uet.edu.pk', '0308-6218204', 'A+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 20, 'Male', 'Available', true, 'Verified', 2, 20, 'ME-25', 'Student', true),
   ('donor-real-06', 'u-donor-real-06', 'Muhammad Salman', 'muhammad.salman.me24@student.uet.edu.pk', '0320-7079224', 'A+', 'Sialkot', 'UET Narowal Campus', 'Sialkot', 21, 'Male', 'Available', true, 'Verified', 4, 25, 'ME-24', 'Student', true),
-  ('donor-real-07', 'u-donor-real-07', 'Abdul Qadoos', 'abdul.qadoos.me24@student.uet.edu.pk', '0336-0935930', 'A+', 'Chawinda', 'UET Narowal Campus', 'Chawinda', 21, 'Male', 'Available', true, 'Verified', 7, 25, 'ME-24', 'Student', true),
+  ('donor-real-07', 'u-donor-real-07', 'Abdul Qadoos', 'abdul.qadoos.me24@student.uet.edu.pk', '0336-0935930', 'A+', 'Chawinda', 'UET Narowal Campus', 'Chawinda', 21, 'Male', 'Available', true, 'Verified', 3, 25, 'ME-24', 'Student', true),
   ('donor-real-08', 'u-donor-real-08', 'Aftab Ahmed', 'aftab.ahmed.civ25@student.uet.edu.pk', '0303-8504752', 'AB+', 'Okada', 'UET Narowal Campus', 'Okada', 20, 'Male', 'Available', true, 'Verified', 3, 20, 'CIV-25', 'Student', true),
-  ('donor-real-09', 'u-donor-real-09', 'Shahnam Mughal', 'shahnam.mughal.me25@student.uet.edu.pk', '0328-7434430', 'AB+', 'Narowal', 'UET Narowal Campus', 'Narowal', 20, 'Male', 'Available', true, 'Verified', 5, 20, 'ME-25', 'Student', true),
+  ('donor-real-09', 'u-donor-real-09', 'Shahnam Mughal', 'shahnam.mughal.me25@student.uet.edu.pk', '0328-7434430', 'AB+', 'Narowal', 'UET Narowal Campus', 'Narowal', 20, 'Male', 'Available', true, 'Verified', 2, 20, 'ME-25', 'Student', true),
   ('donor-real-10', 'u-donor-real-10', 'Roman Khan', 'roman.khan@student.uet.edu.pk', '0302-6884377', 'O+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 4, 20, NULL, 'Student', true),
-  ('donor-real-11', 'u-donor-real-11', 'Muhammad Ali', 'muhammad.ali@student.uet.edu.pk', '0310-4802972', 'O+', 'Narowal', 'UET Narowal Campus', 'Narowal', 21, 'Male', 'Available', true, 'Verified', 6, 20, NULL, 'Student', true),
-  ('donor-real-12', 'u-donor-real-12', 'Ali Raza', 'ali.raza.me24@student.uet.edu.pk', '0326-6465271', 'O+', 'Arif Wala', 'UET Narowal Campus', 'Arif Wala', 21, 'Male', 'Available', true, 'Verified', 8, 25, 'ME-24', 'Student', true),
+  ('donor-real-11', 'u-donor-real-11', 'Muhammad Ali', 'muhammad.ali@student.uet.edu.pk', '0310-4802972', 'O+', 'Narowal', 'UET Narowal Campus', 'Narowal', 21, 'Male', 'Available', true, 'Verified', 2, 20, NULL, 'Student', true),
+  ('donor-real-12', 'u-donor-real-12', 'Ali Raza', 'ali.raza.me24@student.uet.edu.pk', '0326-6465271', 'O+', 'Arif Wala', 'UET Narowal Campus', 'Arif Wala', 21, 'Male', 'Available', true, 'Verified', 4, 25, 'ME-24', 'Student', true),
   ('donor-real-13', 'u-donor-real-13', 'Sohaib Zafar', 'sohaib.zafar@student.uet.edu.pk', '0325-8963394', 'O+', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 3, 20, NULL, 'Student', true),
-  ('donor-real-14', 'u-donor-real-14', 'Uzair', 'uzair.me24@student.uet.edu.pk', '0343-0502446', 'O-', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 5, 25, 'ME-24', 'Student', true)
+  ('donor-real-14', 'u-donor-real-14', 'Uzair', 'uzair.me24@student.uet.edu.pk', '0343-0502446', 'O-', 'Narowal', 'UET Narowal Campus', 'UET Narowal Campus', 21, 'Male', 'Available', true, 'Verified', 3, 25, 'ME-24', 'Student', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed Blood Requests

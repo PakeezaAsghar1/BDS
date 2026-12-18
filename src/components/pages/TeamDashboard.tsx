@@ -535,6 +535,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     resetCoreTeamToDefaults,
     contactMessages,
     updateContactMessageStatus,
+    deleteContactMessage,
     notifications,
     auditLogs,
     supabaseStatus,
@@ -931,6 +932,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
   const [contactSearch, setContactSearch] = useState('');
   const [contactStatusFilter, setContactStatusFilter] = useState<'All' | 'New' | 'In Review' | 'Resolved'>('All');
   const [selectedContactMessage, setSelectedContactMessage] = useState<SupabaseContactMessage | null>(null);
+  const [contactMessageToDelete, setContactMessageToDelete] = useState<SupabaseContactMessage | null>(null);
 
   // Filters & State for Volunteer Applications & Team tab
   const [volunteerSearch, setVolunteerSearch] = useState('');
@@ -3726,12 +3728,6 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                       <span>{isAdmin ? 'BDS Administrator' : 'BDS Team Coordinator'}</span>
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
-                    {isAdmin
-                      ? 'Executive administration, policy controls, clinical verifications, and blood safety oversight across Narowal.'
-                      : 'Coordinate live blood requests, mobilize university donors, and verify hospital transfusions across Narowal.'}
-                  </p>
-
                   {/* Coordinator Information Row */}
                   <div className="pt-2 flex flex-wrap items-center gap-y-2 gap-x-5 text-xs text-slate-600">
                     <div>
@@ -3742,40 +3738,11 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                           : currentUser?.specialId || 'BDS-T-0001'}
                       </strong>
                     </div>
-                    <div>
-                      <span className="text-slate-400">Station: </span>
-                      <strong className="text-slate-900">{coordinatorInfo.campus}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Hotline Status: </span>
-                      <strong className="text-emerald-700 font-bold inline-flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        24/7 Helpline Active
-                      </strong>
-                    </div>
                   </div>
                 </div>
 
-                {/* Right side: Stats in text form + Quick Action buttons */}
+                {/* Right side: Quick Action buttons */}
                 <div className="flex flex-col items-start lg:items-end gap-3.5 shrink-0 w-full sm:w-auto">
-                  <div className="flex items-center gap-4 text-xs sm:text-sm text-slate-700 font-medium">
-                    <div className="text-left sm:text-right">
-                      <div className="font-semibold text-slate-800 leading-tight">
-                        Active Emergencies: <span className="font-black text-[#B4232C]">{criticalRequests.length}</span>
-                      </div>
-                      <div className="font-bold text-[#B4232C] text-xs">Critical Cases</div>
-                    </div>
-
-                    <span className="text-slate-400 font-black text-base select-none leading-none">•</span>
-
-                    <div className="text-left">
-                      <div className="font-semibold text-slate-800 leading-tight">Campus Donors</div>
-                      <div className="leading-tight">
-                        <span className="font-semibold text-slate-800">Available: </span>
-                        <span className="font-black text-emerald-600">{availableDonors.length} Ready</span>
-                      </div>
-                    </div>
-                  </div>
 
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full sm:w-auto">
                     <button
@@ -8609,7 +8576,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                         </div>
 
                         {/* Direct Responder Links */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {msg.phone && (
                             <>
                               <a
@@ -8647,6 +8614,15 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                             <Mail className="w-3.5 h-3.5" />
                             <span>Email Response</span>
                           </a>
+                          <button
+                            type="button"
+                            onClick={() => setContactMessageToDelete(msg)}
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-red-700 bg-white hover:bg-red-50 border border-red-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="Delete inquiry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -13247,6 +13223,58 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
               >
                 Delete Guide
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: DELETE CONTACT INQUIRY CONFIRMATION
+      ======================================================== */}
+      {contactMessageToDelete && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setContactMessageToDelete(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-extrabold text-slate-900">Delete Contact Inquiry</h4>
+                <p className="text-xs text-slate-500">This permanently removes the inquiry.</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Are you sure you want to delete the inquiry from <strong>{contactMessageToDelete.name}</strong> (
+              <strong>"{contactMessageToDelete.subject}"</strong>)?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setContactMessageToDelete(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const idToDelete = contactMessageToDelete.id;
+                  if (selectedContactMessage?.id === idToDelete) {
+                    setSelectedContactMessage(null);
+                  }
+                  setContactMessageToDelete(null);
+                  void deleteContactMessage(idToDelete);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+              >
+                Delete Inquiry
               </button>
             </div>
           </div>

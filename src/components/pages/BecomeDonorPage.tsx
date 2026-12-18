@@ -428,7 +428,10 @@ export const BecomeDonorPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => setHasDonatedBefore(true)}
+                      onClick={() => {
+                        setHasDonatedBefore(true);
+                        if (donationCount < 1) setDonationCount(1);
+                      }}
                       className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
                         hasDonatedBefore
                           ? 'border-[#B4232C] bg-white text-slate-900 ring-2 ring-[#B4232C]/30 shadow-xs'

@@ -142,7 +142,12 @@ export const DonorDashboard: React.FC = () => {
       area: 'UET Campus',
       availabilityStatus: 'Available' as DonorAvailability,
       emergencyAvailable: true,
-      donationCount: 4,
+      donationCount:
+        currentUser.donorProfileId === 'donor-101' ||
+        currentUser.id === 'u-donor-1' ||
+        currentUser.email?.toLowerCase() === 'zain.abideen@student.uet.edu.pk'
+          ? 4
+          : 0,
       lastDonationDate: '2026-01-18',
       verificationStatus: (currentUser.verificationStatus || 'Verified') as 'Verified' | 'Pending' | 'Rejected',
       notificationsEnabled: true,

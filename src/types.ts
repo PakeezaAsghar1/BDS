@@ -132,7 +132,7 @@ export interface Donor {
 
 export interface BloodRequest {
   id: string;
-  requestCode: string; // e.g. BDS-2026-X801
+  requestCode: string; // e.g. BDS-R-0001
   requesterId?: string;
   requesterName: string;
   requesterPhone: string;
