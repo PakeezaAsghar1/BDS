@@ -4,33 +4,113 @@ import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { ToastContainer } from './components/common/Toast';
 
-// Home page loaded directly for instant initial paint; secondary pages loaded on demand
+// Core entry pages loaded directly for instant navigation and zero dynamic-import failures
 import { HomePage } from './components/pages/HomePage';
+import { AuthPage } from './components/pages/AuthPage';
 
-const FindDonorPage = lazy(() => import('./components/pages/FindDonorPage').then(m => ({ default: m.FindDonorPage })));
-const BecomeDonorPage = lazy(() => import('./components/pages/BecomeDonorPage').then(m => ({ default: m.BecomeDonorPage })));
-const RequestBloodPage = lazy(() => import('./components/pages/RequestBloodPage').then(m => ({ default: m.RequestBloodPage })));
-const TrackRequestPage = lazy(() => import('./components/pages/TrackRequestPage').then(m => ({ default: m.TrackRequestPage })));
-const CampaignsPage = lazy(() => import('./components/pages/CampaignsPage').then(m => ({ default: m.CampaignsPage })));
-const CampaignDetailPage = lazy(() => import('./components/pages/CampaignDetailPage').then(m => ({ default: m.CampaignDetailPage })));
-const VolunteersPage = lazy(() => import('./components/pages/VolunteersPage').then(m => ({ default: m.VolunteersPage })));
-const GuidePage = lazy(() => import('./components/pages/GuidePage').then(m => ({ default: m.GuidePage })));
-const ArticleDetailPage = lazy(() => import('./components/pages/ArticleDetailPage').then(m => ({ default: m.ArticleDetailPage })));
-const StoriesPage = lazy(() => import('./components/pages/StoriesPage').then(m => ({ default: m.StoriesPage })));
-const AboutPage = lazy(() => import('./components/pages/AboutPage').then(m => ({ default: m.AboutPage })));
-const ContactPage = lazy(() => import('./components/pages/ContactPage').then(m => ({ default: m.ContactPage })));
-const PrivacyPolicyPage = lazy(() => import('./components/pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
-const TermsPage = lazy(() => import('./components/pages/TermsPage').then(m => ({ default: m.TermsPage })));
-const GalleryPage = lazy(() => import('./components/pages/GalleryPage').then(m => ({ default: m.GalleryPage })));
-const TeamPage = lazy(() => import('./components/pages/TeamPage').then(m => ({ default: m.TeamPage })));
-const AuthPage = lazy(() => import('./components/pages/AuthPage').then(m => ({ default: m.AuthPage })));
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>,
+  retries = 2,
+  delayMs = 800
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await importer();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  });
+}
+
+interface PageErrorBoundaryState {
+  hasError: boolean;
+}
+
+interface PageErrorBoundaryProps {
+  children: React.ReactNode;
+  resetKey: string;
+  silent?: boolean;
+}
+
+class PageErrorBoundary extends React.Component<PageErrorBoundaryProps, PageErrorBoundaryState> {
+  declare props: Readonly<PageErrorBoundaryProps>;
+  declare setState: (nextState: Partial<PageErrorBoundaryState>) => void;
+  state: PageErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): PageErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      if (this.props.silent) return null;
+      return (
+        <div className="flex-1 min-h-[50vh] flex flex-col items-center justify-center p-8 text-center">
+          <div className="max-w-sm w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <h2 className="text-lg font-extrabold text-slate-900">Unable to load this page</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              A temporary network interruption prevented this section from loading. Please try again.
+            </p>
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false })}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#B4232C] hover:bg-[#8F1D25] text-white transition-colors cursor-pointer"
+              >
+                Try Again
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+              >
+                Reload Page
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const FindDonorPage = lazyWithRetry(() => import('./components/pages/FindDonorPage').then(m => ({ default: m.FindDonorPage })));
+const BecomeDonorPage = lazyWithRetry(() => import('./components/pages/BecomeDonorPage').then(m => ({ default: m.BecomeDonorPage })));
+const RequestBloodPage = lazyWithRetry(() => import('./components/pages/RequestBloodPage').then(m => ({ default: m.RequestBloodPage })));
+const TrackRequestPage = lazyWithRetry(() => import('./components/pages/TrackRequestPage').then(m => ({ default: m.TrackRequestPage })));
+const CampaignsPage = lazyWithRetry(() => import('./components/pages/CampaignsPage').then(m => ({ default: m.CampaignsPage })));
+const CampaignDetailPage = lazyWithRetry(() => import('./components/pages/CampaignDetailPage').then(m => ({ default: m.CampaignDetailPage })));
+const VolunteersPage = lazyWithRetry(() => import('./components/pages/VolunteersPage').then(m => ({ default: m.VolunteersPage })));
+const GuidePage = lazyWithRetry(() => import('./components/pages/GuidePage').then(m => ({ default: m.GuidePage })));
+const ArticleDetailPage = lazyWithRetry(() => import('./components/pages/ArticleDetailPage').then(m => ({ default: m.ArticleDetailPage })));
+const StoriesPage = lazyWithRetry(() => import('./components/pages/StoriesPage').then(m => ({ default: m.StoriesPage })));
+const AboutPage = lazyWithRetry(() => import('./components/pages/AboutPage').then(m => ({ default: m.AboutPage })));
+const ContactPage = lazyWithRetry(() => import('./components/pages/ContactPage').then(m => ({ default: m.ContactPage })));
+const PrivacyPolicyPage = lazyWithRetry(() => import('./components/pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const TermsPage = lazyWithRetry(() => import('./components/pages/TermsPage').then(m => ({ default: m.TermsPage })));
+const GalleryPage = lazyWithRetry(() => import('./components/pages/GalleryPage').then(m => ({ default: m.GalleryPage })));
+const TeamPage = lazyWithRetry(() => import('./components/pages/TeamPage').then(m => ({ default: m.TeamPage })));
 
 // Private heavy dashboards loaded on demand
-const DonorDashboard = lazy(() => import('./components/pages/DonorDashboard').then(m => ({ default: m.DonorDashboard })));
-const RequesterDashboard = lazy(() => import('./components/pages/RequesterDashboard').then(m => ({ default: m.RequesterDashboard })));
-const AdminConsole = lazy(() => import('./components/pages/AdminConsole').then(m => ({ default: m.AdminConsole })));
-const TeamDashboard = lazy(() => import('./components/pages/TeamDashboard').then(m => ({ default: m.TeamDashboard })));
-const Chatbot = lazy(() => import('./components/common/Chatbot').then(m => ({ default: m.Chatbot })));
+const DonorDashboard = lazyWithRetry(() => import('./components/pages/DonorDashboard').then(m => ({ default: m.DonorDashboard })));
+const RequesterDashboard = lazyWithRetry(() => import('./components/pages/RequesterDashboard').then(m => ({ default: m.RequesterDashboard })));
+const AdminConsole = lazyWithRetry(() => import('./components/pages/AdminConsole').then(m => ({ default: m.AdminConsole })));
+const TeamDashboard = lazyWithRetry(() => import('./components/pages/TeamDashboard').then(m => ({ default: m.TeamDashboard })));
+const Chatbot = lazyWithRetry(() => import('./components/common/Chatbot').then(m => ({ default: m.Chatbot })));
 
 const PageLoader: React.FC = () => (
   <div className="flex-1 min-h-[50vh] flex flex-col items-center justify-center p-8 text-center">
@@ -117,7 +197,11 @@ const PageRenderer: React.FC<PageRendererProps> = ({ authScreen: _authScreen, se
     }
   };
 
-  return <Suspense fallback={<PageLoader />}>{renderContent()}</Suspense>;
+  return (
+    <PageErrorBoundary resetKey={currentPage}>
+      <Suspense fallback={<PageLoader />}>{renderContent()}</Suspense>
+    </PageErrorBoundary>
+  );
 };
 
 const AppContent: React.FC<{ quotaExceeded: boolean }> = ({ quotaExceeded }) => {
@@ -173,9 +257,11 @@ const AppContent: React.FC<{ quotaExceeded: boolean }> = ({ quotaExceeded }) => 
         <PageRenderer authScreen={authScreen} setAuthScreen={setAuthScreen} />
       </main>
       {showFooter && <Footer />}
-      <Suspense fallback={null}>
-        <Chatbot />
-      </Suspense>
+      <PageErrorBoundary resetKey="chatbot" silent>
+        <Suspense fallback={null}>
+          <Chatbot />
+        </Suspense>
+      </PageErrorBoundary>
       <ToastContainer />
     </div>
   );

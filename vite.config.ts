@@ -22,15 +22,13 @@ export default defineConfig(() => {
       target: 'esnext',
       minify: 'esbuild',
       cssCodeSplit: true,
+      reportCompressedSize: false,
       chunkSizeWarningLimit: 1200,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules/xlsx')) {
               return 'vendor-xlsx';
-            }
-            if (id.includes('node_modules/@vis.gl/react-google-maps')) {
-              return 'vendor-maps';
             }
             if (id.includes('node_modules/canvas-confetti')) {
               return 'vendor-confetti';

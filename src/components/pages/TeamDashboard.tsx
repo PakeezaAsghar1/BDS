@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { useApp } from '../../context/AppContext';
 import { BloodGroupBadge } from '../common/BloodGroupBadge';
@@ -2669,15 +2669,168 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
     }));
   };
 
-  const unreadNotifCountsByTab = useMemo(() => {
-    const counts: Partial<Record<TeamTab, number>> = {};
+  const seenAlertsStorageKey = `bds_uet_seen_nav_alerts_${isAdmin ? 'admin' : 'team'}_${currentUser?.id || 'guest'}`;
+
+  const [seenAlertKeysByTab, setSeenAlertKeysByTab] = useState<Partial<Record<TeamTab, string[]>>>(() => {
+    try {
+      const saved = localStorage.getItem(seenAlertsStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(seenAlertsStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          setSeenAlertKeysByTab(parsed);
+          return;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setSeenAlertKeysByTab({});
+  }, [seenAlertsStorageKey]);
+
+  const unreadNotifIdsByTab = useMemo(() => {
+    const idsByTab: Partial<Record<TeamTab, string[]>> = {};
     for (const n of notifications || []) {
       if (n.read) continue;
       const meta = getNotificationMeta(n);
-      counts[meta.tab] = (counts[meta.tab] || 0) + 1;
+      if (!idsByTab[meta.tab]) idsByTab[meta.tab] = [];
+      idsByTab[meta.tab]!.push(n.id);
+    }
+    return idsByTab;
+  }, [notifications]);
+
+  const unreadNotifCountsByTab = useMemo(() => {
+    const counts: Partial<Record<TeamTab, number>> = {};
+    for (const [tab, ids] of Object.entries(unreadNotifIdsByTab) as [TeamTab, string[]][]) {
+      counts[tab] = ids.length;
     }
     return counts;
-  }, [notifications]);
+  }, [unreadNotifIdsByTab]);
+
+  const activeAlertKeysByTab = useMemo<Partial<Record<TeamTab, string[]>>>(() => {
+    const keysFor = (tab: TeamTab, extra: string[] = []): string[] => {
+      const notifKeys = (unreadNotifIdsByTab[tab] || []).map((id) => `notif:${id}`);
+      return [...extra, ...notifKeys];
+    };
+
+    return {
+      'donor-management': keysFor('donor-management'),
+      'donor-verification': keysFor(
+        'donor-verification',
+        pendingDonors.map((d) => `donor:${d.id}`)
+      ),
+      'donors-directory': keysFor('donors-directory'),
+      requests: keysFor(
+        'requests',
+        activeRequests.map((r) => `req:${r.id}`)
+      ),
+      'emergency-matching': keysFor(
+        'emergency-matching',
+        criticalRequests.map((r) => `crit:${r.id}`)
+      ),
+      'donation-record': keysFor('donation-record'),
+      drives: keysFor('drives'),
+      'gallery-management': keysFor(
+        'gallery-management',
+        pendingGallerySubmissions.map((g) => `gal:${g.id}`)
+      ),
+      'guide-approvals': keysFor(
+        'guide-approvals',
+        pendingArticles.map((a) => `art:${a.id}`)
+      ),
+      'donation-verifications': keysFor(
+        'donation-verifications',
+        pendingDonationRecords.map((r) => `donrec:${r.id}`)
+      ),
+      volunteers: keysFor(
+        'volunteers',
+        (volunteers || [])
+          .filter((v) => v.status === 'Pending Review')
+          .map((v) => `vol:${v.id}`)
+      ),
+      'contact-inquiries': keysFor(
+        'contact-inquiries',
+        (contactMessages || [])
+          .filter((m) => m.status === 'New')
+          .map((m) => `msg:${m.id}`)
+      ),
+      'team-management': keysFor(
+        'team-management',
+        isAdmin ? pendingTeamAccounts.map((t) => `team:${t.id}`) : []
+      ),
+      'admin-management': keysFor('admin-management'),
+    };
+  }, [
+    unreadNotifIdsByTab,
+    pendingDonors,
+    activeRequests,
+    criticalRequests,
+    pendingGallerySubmissions,
+    pendingArticles,
+    pendingDonationRecords,
+    volunteers,
+    contactMessages,
+    pendingTeamAccounts,
+    isAdmin,
+  ]);
+
+  const markTabNotificationsVisited = useCallback(
+    (tab: TeamTab) => {
+      const currentKeys = activeAlertKeysByTab[tab] || [];
+      if (currentKeys.length > 0) {
+        setSeenAlertKeysByTab((prev) => {
+          const existing = prev[tab] || [];
+          const existingSet = new Set(existing);
+          const additions = currentKeys.filter((k) => !existingSet.has(k));
+          if (additions.length === 0) return prev;
+          const nextForTab = [...existing, ...additions].slice(-300);
+          const next = { ...prev, [tab]: nextForTab };
+          try {
+            localStorage.setItem(seenAlertsStorageKey, JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+      }
+
+      const unreadIds = unreadNotifIdsByTab[tab] || [];
+      for (const notifId of unreadIds) {
+        markNotificationRead(notifId);
+      }
+    },
+    [activeAlertKeysByTab, unreadNotifIdsByTab, markNotificationRead, seenAlertsStorageKey]
+  );
+
+  const hasUnseenTabAlert = useCallback(
+    (tab: TeamTab): boolean => {
+      const currentKeys = activeAlertKeysByTab[tab] || [];
+      if (currentKeys.length === 0) return false;
+      const seenSet = new Set(seenAlertKeysByTab[tab] || []);
+      return currentKeys.some((k) => !seenSet.has(k));
+    },
+    [activeAlertKeysByTab, seenAlertKeysByTab]
+  );
+
+  const prevActiveTabRef = useRef<TeamTab>(activeTab);
+  useEffect(() => {
+    if (prevActiveTabRef.current !== activeTab) {
+      prevActiveTabRef.current = activeTab;
+      markTabNotificationsVisited(activeTab);
+    }
+  }, [activeTab, markTabNotificationsVisited]);
 
   interface SidebarNavItem {
     id: TeamTab;
@@ -2710,7 +2863,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
           label: 'Donor management',
           icon: SlidersHorizontal,
           badge: donors.length > 0 ? donors.length : undefined,
-          hasNotification: (unreadNotifCountsByTab['donor-management'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('donor-management'),
         },
         {
           id: 'donor-verification',
@@ -2721,15 +2874,14 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               ? pendingDonors.length
               : unreadNotifCountsByTab['donor-verification'] || undefined,
           badgeColor: 'bg-amber-500 text-white',
-          hasNotification:
-            pendingDonors.length > 0 || (unreadNotifCountsByTab['donor-verification'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('donor-verification'),
         },
         {
           id: 'donors-directory',
           label: 'Donors Directory',
           icon: Users,
           badge: unreadNotifCountsByTab['donors-directory'] || undefined,
-          hasNotification: (unreadNotifCountsByTab['donors-directory'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('donors-directory'),
         },
       ],
     },
@@ -2752,8 +2904,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               : activeRequests.length > 0
               ? 'bg-rose-600 text-white'
               : undefined,
-          hasNotification:
-            activeRequests.length > 0 || (unreadNotifCountsByTab['requests'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('requests'),
         },
         {
           id: 'emergency-matching',
@@ -2764,16 +2915,14 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               ? criticalRequests.length
               : unreadNotifCountsByTab['emergency-matching'] || undefined,
           badgeColor: 'bg-red-600 text-white',
-          hasNotification:
-            criticalRequests.length > 0 ||
-            (unreadNotifCountsByTab['emergency-matching'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('emergency-matching'),
         },
         {
           id: 'donation-record',
           label: 'Donation record',
           icon: History,
           badge: donationRecords.length > 0 ? donationRecords.length : undefined,
-          hasNotification: (unreadNotifCountsByTab['donation-record'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('donation-record'),
         },
       ],
     },
@@ -2787,7 +2936,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
           label: 'Blood Drives & Events',
           icon: Megaphone,
           badge: campaigns.length > 0 ? campaigns.length : undefined,
-          hasNotification: (unreadNotifCountsByTab['drives'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('drives'),
         },
         {
           id: 'gallery-management',
@@ -2806,9 +2955,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
             (unreadNotifCountsByTab['gallery-management'] || 0) > 0
               ? 'bg-amber-500 text-white'
               : undefined,
-          hasNotification:
-            pendingGallerySubmissions.length > 0 ||
-            (unreadNotifCountsByTab['gallery-management'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('gallery-management'),
         },
         {
           id: 'guide-approvals',
@@ -2819,8 +2966,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               ? pendingArticles.length
               : unreadNotifCountsByTab['guide-approvals'] || undefined,
           badgeColor: 'bg-amber-500 text-white',
-          hasNotification:
-            pendingArticles.length > 0 || (unreadNotifCountsByTab['guide-approvals'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('guide-approvals'),
         },
       ],
     },
@@ -2838,9 +2984,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               ? pendingDonationRecords.length
               : unreadNotifCountsByTab['donation-verifications'] || undefined,
           badgeColor: 'bg-amber-500 text-white',
-          hasNotification:
-            pendingDonationRecords.length > 0 ||
-            (unreadNotifCountsByTab['donation-verifications'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('donation-verifications'),
         },
         {
           id: 'volunteers',
@@ -2851,8 +2995,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               ? volunteerPendingCount
               : unreadNotifCountsByTab['volunteers'] || undefined,
           badgeColor: 'bg-purple-600 text-white',
-          hasNotification:
-            volunteerPendingCount > 0 || (unreadNotifCountsByTab['volunteers'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('volunteers'),
         },
         {
           id: 'contact-inquiries',
@@ -2863,9 +3006,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
               ? newContactMessagesCount
               : unreadNotifCountsByTab['contact-inquiries'] || undefined,
           badgeColor: 'bg-red-600 text-white',
-          hasNotification:
-            newContactMessagesCount > 0 ||
-            (unreadNotifCountsByTab['contact-inquiries'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('contact-inquiries'),
         },
       ],
     },
@@ -2891,9 +3032,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
             (unreadNotifCountsByTab['team-management'] || 0) > 0
               ? 'bg-amber-500 text-white'
               : undefined,
-          hasNotification:
-            (isAdmin && pendingTeamAccounts.length > 0) ||
-            (unreadNotifCountsByTab['team-management'] || 0) > 0,
+          hasNotification: hasUnseenTabAlert('team-management'),
         },
         ...(isAdmin
           ? [
@@ -2902,7 +3041,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
                 label: 'Admin Management',
                 icon: Shield,
                 badge: admins.length > 0 ? admins.length : undefined,
-                hasNotification: (unreadNotifCountsByTab['admin-management'] || 0) > 0,
+                hasNotification: hasUnseenTabAlert('admin-management'),
               },
             ]
           : []),
@@ -2930,6 +3069,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ isAdmin = false })
           key={`${keyPrefix}${item.id}`}
           type="button"
           onClick={() => {
+            markTabNotificationsVisited(item.id);
             setActiveTab(item.id);
             if (isMobileDrawer) setMobileMenuOpen(false);
           }}
